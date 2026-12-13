@@ -8,13 +8,14 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 360
     env:
+      BUILD_POOL: "4"
       WINEARCH: win32
       WINEPREFIX: /home/runner/.wine-bfme
       WINEDEBUG: "-all"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Install WineHQ stable
@@ -31,5 +32,19 @@ jobs:
         run: python3 -m pip install -r tools/requirements.txt
       - name: Validate ledger
         run: python3 tools/check_csv.py
+      - name: Restore native compilation cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/match
+          key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            bfme-match-v1-${{ runner.os }}-
       - name: Verify retail baseline
+        timeout-minutes: 330
         run: bash build.sh
+      - name: Save native compilation cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/match
+          key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
