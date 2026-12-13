@@ -44,6 +44,27 @@ jobs:
           key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             bfme-match-v1-${{ runner.os }}-
+      - name: Test shared UpgradeMuxData table correction
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("game/GameEngine/Source/Common/WideBuildFieldParsePair.cpp")
+          s = p.read_text()
+          anchor = "#define WIDE_FIELD_PARSE_PAIR("
+          assert s.count(anchor) == 1
+          s = s.replace(anchor, "extern const FieldParse g_bfmeBaseTableABF[];\n\n#define WIDE_FIELD_PARSE_PAIR_SHARED(NAME, FIRST, SECOND, TABLE_A, TABLE_B) \\\n    extern const WideFieldParse WideTblA##NAME[]; \\\n    extern const WideFieldParse WideTblB##NAME[]; \\\n    class Rva##NAME { public: static void buildFieldParse(WideMulti &p); }; \\\n    void Rva##NAME::buildFieldParse(WideMulti &p) { \\\n        MultiIniFieldParse &m = reinterpret_cast<MultiIniFieldParse &>(p); \\\n        m.add(reinterpret_cast<const FieldParse *>(TABLE_A), FIRST); \\\n        m.add(reinterpret_cast<const FieldParse *>(TABLE_B), SECOND); \\\n    }\n\n" + anchor)
+          import re
+          names = "001246A0 001FAB70 002800A0 002D2E80 002D37D0 002D3E00 002D4170 002D4B00 002D4FA0 002D5580 002D5EE0 002D66A0 002D6D60 002D7740 002D7A70 002D9310 002D93B0 002D9730".split()
+          for n in names:
+              a = "WideTblA" + n if n == "002D6D60" else "g_bfmeBaseTableABF"
+              b = "g_bfmeBaseTableABF" if n == "002D6D60" else "WideTblB" + n
+              s, count = re.subn(r"WIDE_FIELD_PARSE_PAIR\( "+n+r", (\d+), (\d+) \)", lambda m: f"WIDE_FIELD_PARSE_PAIR_SHARED( {n}, {m[1]}, {m[2]}, {a}, {b} )", s)
+              assert count == 1, n
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- game/GameEngine/Source/Common/WideBuildFieldParsePair.cpp > build/widetbl-candidate.patch
+          bash build.sh game/GameEngine/Source/Common/WideBuildFieldParsePair.cpp
       - name: Verify retail baseline
         timeout-minutes: 330
         run: bash build.sh
@@ -62,6 +83,7 @@ jobs:
           path: |
             build/dir32-source-evidence.txt
             build/dir32-ledger-evidence.txt
+            build/widetbl-candidate.patch
             build/dir32_unowned.txt
             build/reloc_names.generated.csv
           if-no-files-found: warn
