@@ -1,0 +1,35 @@
+name: Fork byte verification
+on:
+  push:
+    branches: [alex/ci-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      WINEARCH: win32
+      WINEPREFIX: /home/runner/.wine-bfme
+      WINEDEBUG: "-all"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install WineHQ stable
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo mkdir -pm755 /etc/apt/keyrings
+          sudo wget -O /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key
+          sudo wget -P /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/ubuntu/dists/noble/winehq-noble.sources
+          sudo apt-get update
+          sudo apt-get install -y --install-recommends winehq-stable xvfb
+          wine --version
+          xvfb-run -a wineboot -i
+      - name: Install Python dependencies
+        run: python3 -m pip install -r tools/requirements.txt
+      - name: Validate ledger
+        run: python3 tools/check_csv.py
+      - name: Verify retail baseline
+        run: bash build.sh
