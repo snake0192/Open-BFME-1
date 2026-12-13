@@ -44,6 +44,27 @@ jobs:
           key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             bfme-match-v1-${{ runner.os }}-
+      - name: Test weather scene and shadow symbol correction
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("game/GameEngine/Source/Common/Rva006E6A80.cpp")
+          s = p.read_text()
+          for old, new in [
+              ("extern Gen_0039B020 *g_012F0FE0;", "struct RetailGlobalWeatherSystem;\nextern RetailGlobalWeatherSystem *TheGlobalWeatherSystem;"),
+              ("extern Sink006E2540 *g_012F8058;", "class RTS3DScene;\nclass W3DDisplay { public: static RTS3DScene *m_3DScene; };\nstatic inline Sink006E2540 *sceneAt() { return (Sink006E2540 *)W3DDisplay::m_3DScene; }"),
+              ("extern State006E2540 *g_01306EEC;", "class W3DShadowManager;\nextern W3DShadowManager *TheW3DShadowManager;"),
+              ("g_012F0FE0", "((Gen_0039B020 *)TheGlobalWeatherSystem)"),
+              ("g_012F8058", "sceneAt()"),
+              ("g_01306EEC", "((State006E2540 *)TheW3DShadowManager)")
+          ]:
+              assert old in s, old
+              s = s.replace(old, new)
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- game/GameEngine/Source/Common/Rva006E6A80.cpp > build/weather-candidate.patch
+          bash build.sh game/GameEngine/Source/Common/Rva006E6A80.cpp
       - name: Test shared UpgradeMuxData table correction
         run: |
           python3 - <<'PY'
@@ -83,6 +104,7 @@ jobs:
           path: |
             build/dir32-source-evidence.txt
             build/dir32-ledger-evidence.txt
+            build/weather-candidate.patch
             build/widetbl-candidate.patch
             build/dir32_unowned.txt
             build/reloc_names.generated.csv
