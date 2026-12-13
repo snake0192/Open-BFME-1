@@ -32,6 +32,11 @@ jobs:
         run: python3 -m pip install -r tools/requirements.txt
       - name: Validate ledger
         run: python3 tools/check_csv.py
+      - name: Locate DIR32 source declarations and ledger owners
+        run: |
+          mkdir -p build
+          git grep -n -E 'WideTbl[A-B]|WideFieldParse|TheBroadcastStealthInheritedFieldParse|AttackPriorityInfo|g_012F0FE0|g_012F8058|g_01306EEC|Rva0134B280Browser' -- game targets/game/reverse/dir32_addresses.csv targets/game/reverse/data_rows.csv > build/dir32-source-evidence.txt || test "$?" = 1
+          git grep -n -i -E '010898A0|004268F5|01304BCC|01127A34|010EB560|0111BD80|0110DE08|012EF538|012EF548|012EF570|012EF550|0134B280|012F0FE0|012F8058|01306EEC|011DFE5C' -- targets/game/reverse > build/dir32-ledger-evidence.txt || test "$?" = 1
       - name: Restore native compilation cache
         uses: actions/cache/restore@v4
         with:
@@ -55,6 +60,8 @@ jobs:
         with:
           name: verification-diagnostics
           path: |
+            build/dir32-source-evidence.txt
+            build/dir32-ledger-evidence.txt
             build/dir32_unowned.txt
             build/reloc_names.generated.csv
           if-no-files-found: warn
