@@ -87,42 +87,33 @@ jobs:
           git diff --check
           git diff -- game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp > build/browser-storage-candidate.patch
           bash build.sh game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp
-      - name: Test four Object module key guard corrections
-        id: object_keys
-        continue-on-error: true
+      - name: Test ScriptEngine destructor callback identity
+        id: script_dtor
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import subprocess
-          p = Path("game/GameEngine/Source/GameLogic/Object/Object.cpp")
-          original_source = p.read_text()
-          includes = "#include \"GameLogic/Module/ObjectDefectionHelper.h\"\n#include \"GameLogic/Module/ObjectRepulsorHelper.h\"\n#include \"GameLogic/Module/ObjectSMCHelper.h\"\n#include \"GameLogic/Module/ObjectWeaponStatusHelper.h\""
-          assert original_source.count(includes) == 1
-          prefix = "extern unsigned int g_Va012EF538;\n#define BFME_OBJECT_KEY_FLAG_ObjectDefectionHelper g_Va012EF538\nextern unsigned int g_Va012EF548;\n#define BFME_OBJECT_KEY_FLAG_ObjectRepulsorHelper g_Va012EF548\nextern unsigned int g_Va012EF570;\n#define BFME_OBJECT_KEY_FLAG_ObjectSMCHelper g_Va012EF570\nextern unsigned int g_Va012EF550;\n#define BFME_OBJECT_KEY_FLAG_ObjectWeaponStatusHelper g_Va012EF550"
-          suffix = "#undef BFME_OBJECT_KEY_FLAG_ObjectDefectionHelper\n#undef BFME_OBJECT_KEY_FLAG_ObjectRepulsorHelper\n#undef BFME_OBJECT_KEY_FLAG_ObjectSMCHelper\n#undef BFME_OBJECT_KEY_FLAG_ObjectWeaponStatusHelper"
-          macro = "#define MAKE_STANDARD_MODULE_MACRO( cls ) \\\npublic: \\\n\tstatic Module* friend_newModuleInstance( Thing *thing, const ModuleData* moduleData ) { return ::new cls( thing, moduleData ); } \\\n\tvirtual NameKeyType getModuleNameKey() const { static NameKeyType nk; CANDIDATE_BODY return nk; } \\\nprotected: \\\n\tvirtual void crc( Xfer *xfer ); \\\n\tvirtual void xfer( Xfer *xfer ); \\\n\tvirtual void loadPostProcess( void );"
-          restore = "#define MAKE_STANDARD_MODULE_MACRO( cls ) \\\npublic: \\\n\tstatic Module* friend_newModuleInstance( Thing *thing, const ModuleData* moduleData ) { return ::new cls( thing, moduleData ); } \\\n\tvirtual NameKeyType getModuleNameKey() const { static NameKeyType nk = NAMEKEY(#cls); return nk; } \\\nprotected: \\\n\tvirtual void crc( Xfer *xfer ); \\\n\tvirtual void xfer( Xfer *xfer ); \\\n\tvirtual void loadPostProcess( void );"
-          variants = ["unsigned int flags = BFME_OBJECT_KEY_FLAG_##cls; if (!(flags & 1u)) { flags |= 1u; nk = NAMEKEY(#cls); BFME_OBJECT_KEY_FLAG_##cls = flags; }","unsigned int flags = BFME_OBJECT_KEY_FLAG_##cls; if (!(flags & 1u)) { nk = NAMEKEY(#cls); BFME_OBJECT_KEY_FLAG_##cls = flags | 1u; }","if (!(BFME_OBJECT_KEY_FLAG_##cls & 1u)) { BFME_OBJECT_KEY_FLAG_##cls |= 1u; nk = NAMEKEY(#cls); }","if (!(BFME_OBJECT_KEY_FLAG_##cls & 1u)) { nk = NAMEKEY(#cls); BFME_OBJECT_KEY_FLAG_##cls |= 1u; }"]
-          for i, body in enumerate(variants, 1):
-              replacement = prefix + "\n#undef MAKE_STANDARD_MODULE_MACRO\n" + macro.replace("CANDIDATE_BODY", body) + "\n" + includes + "\n#undef MAKE_STANDARD_MODULE_MACRO\n" + restore + "\n" + suffix
-              p.write_text(original_source.replace(includes, replacement))
-              subprocess.run(["git", "diff", "--check"], check=True)
-              with Path(f"build/object-key-candidate-{i}.patch").open("w") as out:
-                  subprocess.run(["git", "diff", "--", str(p)], stdout=out, check=True)
-              with Path(f"build/object-key-candidate-{i}.log").open("w") as out:
-                  rc = subprocess.run(["bash", "build.sh", str(p)], stdout=out, stderr=subprocess.STDOUT).returncode
-              print(f"Object key candidate {i}: exit {rc}", flush=True)
-              if rc == 0:
-                  Path("build/object-key-verified-variant.txt").write_text(str(i) + "\n")
-                  break
-          else:
-              p.write_text(original_source)
-              raise SystemExit("No Object.cpp guard candidate passed scoped verification")
+          p = Path("game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp")
+          s = p.read_text()
+          # The verified constructor uses this exact class name for the
+          # same 256-element array; see identity_evidence/0034C5E0-one-class-ctor-dtor.md.
+          assert s.count("AttackPriorityInfo") == 3
+          p.write_text(s.replace("AttackPriorityInfo", "Rva0034C5E0"))
           PY
-      - name: Require both scoped correction tests
+          git diff --check
+          git diff -- game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp > build/script-dtor-candidate.patch
+          if bash build.sh game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp > build/script-dtor-candidate.log 2>&1; then
+            cat build/script-dtor-candidate.log
+          else
+            cat build/script-dtor-candidate.log
+            git restore -- game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp
+            echo "::warning::ScriptEngine candidate rejected; unchanged source restored"
+          fi
+      - name: Capture W3DPropDraw original scoped failure
         run: |
-          test "${{ steps.browser_storage.outcome }}" = success
-          test "${{ steps.object_keys.outcome }}" = success
+          bash build.sh game/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DPropDraw.cpp > build/w3d-prop-guard.log 2>&1 || true
+          cat build/w3d-prop-guard.log
+      - name: Require browser scoped correction
+        run: test "${{ steps.browser_storage.outcome }}" = success
       - name: Verify retail baseline
         timeout-minutes: 330
         run: bash build.sh
@@ -144,8 +135,8 @@ jobs:
             build/dir32_unowned.txt
             build/dir32_unowned_sources.tsv
             build/browser-storage-candidate.patch
-            build/object-key-candidate-*.patch
-            build/object-key-candidate-*.log
-            build/object-key-verified-variant.txt
+            build/script-dtor-candidate.patch
+            build/script-dtor-candidate.log
+            build/w3d-prop-guard.log
             build/reloc_names.generated.csv
           if-no-files-found: warn
