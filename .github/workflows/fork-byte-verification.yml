@@ -1,7 +1,7 @@
 name: Fork byte verification
 on:
   push:
-    branches: [alex/dir32-diagnostics]
+    branches: [alex/metadata-ownership]
   workflow_dispatch:
 concurrency:
   group: bfme-verification-${{ github.ref }}
@@ -21,26 +21,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Locate DIR32 source declarations and ledger owners
-        run: |
-          mkdir -p build
-          git grep -n -E 'WideTbl[A-B]|WideFieldParse|TheBroadcastStealthInheritedFieldParse|AttackPriorityInfo|g_012F0FE0|g_012F8058|g_01306EEC|Rva0134B280Browser' -- game targets/game/reverse/dir32_addresses.csv targets/game/reverse/data_rows.csv > build/dir32-source-evidence.txt || test "$?" = 1
-          git grep -n -i -E '010898A0|004268F5|01304BCC|01127A34|010EB560|0111BD80|0110DE08|012EF538|012EF548|012EF570|012EF550|0134B280|012F0FE0|012F8058|01306EEC|011DFE5C' -- targets/game/reverse > build/dir32-ledger-evidence.txt || test "$?" = 1
-      - name: Collect remaining DIR32 declarations and source paths
-        run: |
-          pattern='ObjectDefectionHelper|ObjectRepulsorHelper|ObjectSMCHelper|ObjectWeaponStatusHelper|W3DPropDraw|AttackPriorityInfo|AptPalantir|GameLogic|Rva00694E00|S4Dtor005B37C0|HotKeyManager|Rva0134B280Browser|XferException|g_Va012EF538|g_Va012EF548|g_Va012EF570|g_Va012EF550|g_Va01304BCC'
-          git grep -n -E "$pattern" -- game > build/remaining-dir32-references.txt || test "$?" = 1
-          git grep -l -E "$pattern" -- game > build/remaining-dir32-paths.txt || test "$?" = 1
-          git grep -n -E 'getModuleNameKey|getClassMemoryPool' -- game | grep -E 'ObjectDefectionHelper|ObjectRepulsorHelper|ObjectSMCHelper|ObjectWeaponStatusHelper|W3DPropDraw' > build/remaining-dir32-priority.txt || test "$?" = 1
-      - name: Upload early source diagnostics
-        uses: actions/upload-artifact@v4
-        with:
-          name: remaining-dir32-source-diagnostics
-          path: |
-            build/remaining-dir32-*.txt
-            build/dir32-source-evidence.txt
-            build/dir32-ledger-evidence.txt
-          if-no-files-found: error
       - name: Install WineHQ stable
         run: |
           sudo dpkg --add-architecture i386
@@ -62,81 +42,106 @@ jobs:
           key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             bfme-match-v1-${{ runner.os }}-
-      - name: Verify banked source corrections
+      - name: Inspect three metadata ownership conflicts
+        timeout-minutes: 30
         run: |
-          bash build.sh game/GameEngine/Source/Common/Rva006E6A80.cpp
-          bash build.sh game/GameEngine/Source/Common/WideBuildFieldParsePair.cpp
-      - name: Test browser COM storage identity correction
-        id: browser_storage
-        continue-on-error: true
-        run: |
-          python3 - <<'PY'
+          mkdir -p build
+          set -o pipefail
+          python3 -u - <<'PY' 2>&1 | tee build/metadata-probe.log
           from pathlib import Path
-          p = Path("game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp")
-          s = p.read_text()
-          old = "extern IFEBrowserEngine2Ptr Rva0134B280Browser;"
-          new = """class Rva00958D30;
-          struct Rva00959410Ptr { Rva00958D30 *m_p; };
-          extern Rva00959410Ptr Rva00959410Dispatch;
-          // Use the existing four-byte COM pointer storage with this TU's interface view.
-          typedef char BrowserStorageSizeCheck[sizeof(IFEBrowserEngine2Ptr) == sizeof(Rva00959410Ptr) ? 1 : -1];
-          #define Rva0134B280Browser (reinterpret_cast<IFEBrowserEngine2Ptr &>(Rva00959410Dispatch))"""
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, new))
+          import sys, json, struct, csv, subprocess
+          sys.path.insert(0, "tools")
+          import build, reloc_ledger as rl, dir32_record_guard as guard
+          targets = [
+              (0x010EB560, "??_7GameLogic@@6BSnapshot@@@", [
+                  "game/GameEngine/Source/GameLogic/System/GameLogicConstructor.cpp",
+                  "game/GameEngine/Source/GameLogic/System/GameLogicDestructorThunk.cpp"]),
+              (0x0111BD80, "??_7Rva00694E00@@6BSubsystemInterface@@@", [
+                  "game/GameEngine/Source/Common/S2DualVptrDerivedCtors.cpp"]),
+              (0x011DFE5C, "__TI1?AVXferException@@", [
+                  "game/GameEngine/Source/Common/System/XferVersionTransfer.cpp",
+                  "game/GameEngine/Source/GameLogic/Object/Rva001D48A0Xfer.cpp"]),
+          ]
+          paths = sorted({p for _,_,ss in targets for p in ss})
+          rows = build.load_function_rows()
+          selected = [r for r in rows if r["source"] in paths]
+          image = rl.Image()
+          recorded = build.read_dir32_addresses()
+          identities = build.dir32_identities(recorded)
+          symbol_map = build.load_symbol_map()
+          with Path("targets/game/reverse/data_rows.csv").open(newline="", encoding="utf-8") as f:
+              data = list(csv.DictReader(f))
+          def va(row):
+              return int(row["address"],16)+(0x400000 if row["address_kind"]=="rva" else 0)
+          owners = {}
+          for r in rows:
+              owners.setdefault(int(r["target_rva"],16),[]).append(r)
+          results = []
+          for address,name,sources in targets:
+              count = 16 if name.startswith("__TI") else 4
+              entry = {"address":hex(address), "symbol":name,
+                       "retail_head":image.read(address,count).hex(),
+                       "recorded_names":[n for n,v in recorded.items() if v==address],
+                       "data_owners":[r for r in data if va(r)<address+count and va(r)+int(r["size"])>address],
+                       "existing_gate_verdict":build.unrecorded_dir32_problem(name,address,identities,symbol_map),
+                       "sources":sources}
+              if name.startswith("??_7"):
+                  entry["retail_table_targets"]=[{"rva":hex(rva),"rows":owners.get(rva,[])}
+                      for rva in sorted(guard.vtable_slot_targets(address,set(recorded.values())|{va(r) for r in data}))]
+              else:
+                  entry["retail_throwinfo_words"]=[hex(x) for x in struct.unpack("<4I",image.read(address,16))]
+                  entry["catchable_array_head"]=image.read(0x011DFE54,8).hex()
+                  entry["retail_unwind_rows"]=owners.get(0x00065C70,[])
+              results.append(entry)
+          Path("build/metadata-retail-evidence.json").write_text(json.dumps(results,indent=2))
+          for p in paths:
+              source=build.ROOT/p
+              obj=build.obj_path(source)
+              if not build.compile_is_current(source,obj):
+                  ok, log, rc=build.try_compile_source(source,obj)
+                  print(p,log,flush=True)
+                  if not ok:
+                      raise SystemExit(f"compile failed: {p}: {rc}")
+          try:
+              build.verify_functions(only=paths,selected_rows=selected)
+          except SystemExit as exc:
+              print("Baseline byte check:",exc,flush=True)
+          refs=list(build.dir32_references(selected))
+          for entry,(address,name,sources) in zip(results,targets):
+              entry["actual_references"]=[{"source":r["source"],"function":r["name"],"rva":r["target_rva"],"offset":hex(off),"symbol":sym}
+                  for r,off,sym,base in refs if base==address]
+              entry["objects"]=[]
+              for p in sources:
+                  obj=build.obj_path(build.ROOT/p)
+                  sections,symbols=rl.parse_coff(obj.read_bytes())
+                  defs=[]
+                  for sym in symbols.values():
+                      if sym["section"]<=0 or (sym["name"]!=name and not (name.startswith("__TI") and ("XferException" in sym["name"] or "g_guardTargetTypeThrowInfo" in sym["name"]) and sym["name"].startswith(("__TI","__CTA","__CT","??_R","?g_guardTargetTypeThrowInfo")))):
+                          continue
+                      sec=sections[sym["section"]-1]
+                      defs.append({"symbol":sym,"section":sec["name"],"size":sec["size"],"flags":hex(sec["flags"]),
+                          "head":sec["body"][sym["value"]:sym["value"]+64].hex() if sec["body"] is not None else None,
+                          "relocations":[{"offset":hex(off),"type":hex(kind),"symbol":symbols.get(idx)} for off,idx,kind in sec["relocs"] if sym["value"]<=off<sym["value"]+64]})
+                  entry["objects"].append({"source":p,"definitions":defs})
+              print(json.dumps(entry),flush=True)
+          Path("build/metadata-coff-evidence.json").write_text(json.dumps(results,indent=2))
+          print("Evidence only. No source, ledger, or verifier gate has been modified.")
+          
           PY
-          git diff --check
-          git diff -- game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp > build/browser-storage-candidate.patch
-          bash build.sh game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp
-      - name: Test ScriptEngine destructor callback identity
-        id: script_dtor
+      - name: Read current linking queue without claiming upstream work
+        if: ${{ always() }}
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp")
-          s = p.read_text()
-          # The verified constructor uses this exact class name for the
-          # same 256-element array; see identity_evidence/0034C5E0-one-class-ctor-dtor.md.
-          assert s.count("AttackPriorityInfo") == 3
-          p.write_text(s.replace("AttackPriorityInfo", "Rva0034C5E0"))
-          PY
-          git diff --check
-          git diff -- game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp > build/script-dtor-candidate.patch
-          if bash build.sh game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp > build/script-dtor-candidate.log 2>&1; then
-            cat build/script-dtor-candidate.log
-          else
-            cat build/script-dtor-candidate.log
-            git restore -- game/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngineDtor.cpp
-            echo "::warning::ScriptEngine candidate rejected; unchanged source restored"
-          fi
-      - name: Capture W3DPropDraw original scoped failure
-        run: |
-          bash build.sh game/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DPropDraw.cpp > build/w3d-prop-guard.log 2>&1 || true
-          cat build/w3d-prop-guard.log
-      - name: Require browser scoped correction
-        run: test "${{ steps.browser_storage.outcome }}" = success
-      - name: Verify retail baseline
-        timeout-minutes: 330
-        run: bash build.sh
-      - name: Save native compilation cache
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@v4
-        with:
-          path: build/match
-          key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
-
+          mkdir -p build
+          python3 tools/link_check.py --next --limit 20 > build/next-linking-blockers.txt 2>&1 || true
+          cat build/next-linking-blockers.txt
       - name: Upload verification diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: verification-diagnostics
           path: |
-            build/dir32-source-evidence.txt
-            build/dir32-ledger-evidence.txt
-            build/dir32_unowned.txt
-            build/dir32_unowned_sources.tsv
-            build/browser-storage-candidate.patch
-            build/script-dtor-candidate.patch
-            build/script-dtor-candidate.log
-            build/w3d-prop-guard.log
-            build/reloc_names.generated.csv
+            build/metadata-retail-evidence.json
+            build/metadata-coff-evidence.json
+            build/metadata-probe.log
+            build/next-linking-blockers.txt
           if-no-files-found: warn
