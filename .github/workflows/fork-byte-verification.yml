@@ -1,7 +1,7 @@
 name: Fork byte verification
 on:
   push:
-    branches: [alex/dir32-diagnostics]
+    branches: [alex/vtable-candidates]
   workflow_dispatch:
 concurrency:
   group: bfme-verification-${{ github.ref }}
@@ -62,70 +62,90 @@ jobs:
           key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             bfme-match-v1-${{ runner.os }}-
-      - name: Verify banked source corrections
-        run: |
-          bash build.sh game/GameEngine/Source/Common/Rva006E6A80.cpp
-          bash build.sh game/GameEngine/Source/Common/WideBuildFieldParsePair.cpp
-      - name: Test browser COM storage identity correction
-        id: browser_storage
-        continue-on-error: true
+      - name: Test evidenced vtable identity promotions
+        timeout-minutes: 45
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp")
-          s = p.read_text()
-          old = "extern IFEBrowserEngine2Ptr Rva0134B280Browser;"
-          new = """class Rva00958D30;
-          struct Rva00959410Ptr { Rva00958D30 *m_p; };
-          extern Rva00959410Ptr Rva00959410Dispatch;
-          // Use the existing four-byte COM pointer storage with this TU's interface view.
-          typedef char BrowserStorageSizeCheck[sizeof(IFEBrowserEngine2Ptr) == sizeof(Rva00959410Ptr) ? 1 : -1];
-          #define Rva0134B280Browser (reinterpret_cast<IFEBrowserEngine2Ptr &>(Rva00959410Dispatch))"""
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, new))
+          import subprocess, re, csv
+          ledger = Path("targets/game/reverse/functions.csv")
+          addresses = Path("targets/game/reverse/dir32_addresses.csv")
+          def one(s, old, new):
+              assert s.count(old) == 1, old
+              return s.replace(old, new)
+          def row_edit(rva, source, old, new):
+              s = ledger.read_text()
+              lines = s.splitlines(keepends=True)
+              found = []
+              for i, line in enumerate(lines):
+                  cols = next(csv.reader([line]))
+                  if len(cols) > 5 and cols[2].upper() == rva.upper() and cols[4] == source:
+                      found.append(i)
+              assert len(found) == 1, (rva, found)
+              i = found[0]
+              line = lines[i]
+              if line.startswith(old + ","):
+                  line = new + line[len(old):]
+              if "object-symbol=" + old in line:
+                  line = line.replace("object-symbol=" + old, "object-symbol=" + new)
+              assert line.startswith(new + ","), line
+              lines[i] = line
+              ledger.write_text("".join(lines))
+          def trial(label, sources, apply):
+              files = [Path(p) for p in sources] + [ledger, addresses]
+              original = {p: p.read_bytes() for p in files}
+              try:
+                  apply()
+                  subprocess.run(["git", "diff", "--check"], check=True)
+                  with Path(f"build/{label}.patch").open("w") as out:
+                      subprocess.run(["git", "diff", "--", *map(str, files)], stdout=out, check=True)
+                  with Path(f"build/{label}.log").open("w") as out:
+                      subprocess.run(["python3", "tools/check_csv.py"], stdout=out, stderr=subprocess.STDOUT, check=True)
+                      subprocess.run(["bash", "build.sh", *sources], stdout=out, stderr=subprocess.STDOUT, check=True)
+                  result = "PASS scoped checks"
+              except Exception as e:
+                  result = "FAIL " + str(e)
+              finally:
+                  for p, data in original.items():
+                      p.write_bytes(data)
+              print(label + ": " + result, flush=True)
+              return result
+          apt = "game/GameEngine/Source/GameClient/GUI/AptPalantirDestructor.cpp"
+          apt_ctor = "game/GameEngine/Source/GameClient/GUI/AptPalantirConstructor.cpp"
+          hot = "game/GameEngine/Source/Common/S4TwoMemberDestructors.cpp"
+          def apt_patch():
+              p = Path(apt)
+              old = "Rva0079D1D0AptPalantir"
+              assert old in p.read_text()
+              p.write_text(p.read_text().replace(old, "AptPalantir"))
+              row_edit("0x0079D1D0", apt, "??1Rva0079D1D0AptPalantir@@UAE@XZ", "??1AptPalantir@@UAE@XZ")
+              s = addresses.read_text()
+              addresses.write_text(one(s, "??_7Rva0079D1D0AptPalantir@@6BSnapshot@@@,0x01127A34", "??_7AptPalantir@@6BSnapshot@@@,0x01127A34"))
+          def hot_patch():
+              p = Path(hot)
+              old = "S4_TWO_MEMBER_DTOR_NOPAD_A( 005B37C0, SubsystemInterface, 005B33B0, 0xB, 005B33B0 )"
+              new = """// Retail identity established by the dedicated HotKeyManager vtable and deleting destructor.
+          struct HotKeyManager : SubsystemInterface
+          {
+              S4Mem005B33B0 m_first;
+              char m_padB[ 0xB ];
+              S4Mem005B33B0 m_second;
+              virtual ~HotKeyManager();
+          };
+          HotKeyManager::~HotKeyManager()
+          {
+          }"""
+              p.write_text(one(p.read_text(), old, new))
+              row_edit("0x005B37C0", hot, "??1S4Dtor005B37C0@@UAE@XZ", "??1HotKeyManager@@UAE@XZ")
+          results = [
+              ("apt-palantir", trial("apt-palantir", [apt, apt_ctor], apt_patch)),
+              ("hotkey-manager", trial("hotkey-manager", [hot], hot_patch)),
+          ]
+          Path("build/vtable-candidate-results.txt").write_text("\n".join(f"{k}: {v}" for k,v in results)+"\n")
+          if any(not v.startswith("PASS") for k,v in results):
+              raise SystemExit(1)
+          
           PY
-          git diff --check
-          git diff -- game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp > build/browser-storage-candidate.patch
-          bash build.sh game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp
-      - name: Test four Object module key guard corrections
-        id: object_keys
-        continue-on-error: true
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import subprocess
-          p = Path("game/GameEngine/Source/GameLogic/Object/Object.cpp")
-          original_source = p.read_text()
-          includes = "#include \"GameLogic/Module/ObjectDefectionHelper.h\"\n#include \"GameLogic/Module/ObjectRepulsorHelper.h\"\n#include \"GameLogic/Module/ObjectSMCHelper.h\"\n#include \"GameLogic/Module/ObjectWeaponStatusHelper.h\""
-          assert original_source.count(includes) == 1
-          prefix = "extern unsigned int g_Va012EF538;\n#define BFME_OBJECT_KEY_FLAG_ObjectDefectionHelper g_Va012EF538\nextern unsigned int g_Va012EF548;\n#define BFME_OBJECT_KEY_FLAG_ObjectRepulsorHelper g_Va012EF548\nextern unsigned int g_Va012EF570;\n#define BFME_OBJECT_KEY_FLAG_ObjectSMCHelper g_Va012EF570\nextern unsigned int g_Va012EF550;\n#define BFME_OBJECT_KEY_FLAG_ObjectWeaponStatusHelper g_Va012EF550"
-          suffix = "#undef BFME_OBJECT_KEY_FLAG_ObjectDefectionHelper\n#undef BFME_OBJECT_KEY_FLAG_ObjectRepulsorHelper\n#undef BFME_OBJECT_KEY_FLAG_ObjectSMCHelper\n#undef BFME_OBJECT_KEY_FLAG_ObjectWeaponStatusHelper"
-          macro = "#define MAKE_STANDARD_MODULE_MACRO( cls ) \\\npublic: \\\n\tstatic Module* friend_newModuleInstance( Thing *thing, const ModuleData* moduleData ) { return ::new cls( thing, moduleData ); } \\\n\tvirtual NameKeyType getModuleNameKey() const { static NameKeyType nk; CANDIDATE_BODY return nk; } \\\nprotected: \\\n\tvirtual void crc( Xfer *xfer ); \\\n\tvirtual void xfer( Xfer *xfer ); \\\n\tvirtual void loadPostProcess( void );"
-          restore = "#define MAKE_STANDARD_MODULE_MACRO( cls ) \\\npublic: \\\n\tstatic Module* friend_newModuleInstance( Thing *thing, const ModuleData* moduleData ) { return ::new cls( thing, moduleData ); } \\\n\tvirtual NameKeyType getModuleNameKey() const { static NameKeyType nk = NAMEKEY(#cls); return nk; } \\\nprotected: \\\n\tvirtual void crc( Xfer *xfer ); \\\n\tvirtual void xfer( Xfer *xfer ); \\\n\tvirtual void loadPostProcess( void );"
-          variants = ["unsigned int flags = BFME_OBJECT_KEY_FLAG_##cls; if (!(flags & 1u)) { flags |= 1u; nk = NAMEKEY(#cls); BFME_OBJECT_KEY_FLAG_##cls = flags; }","unsigned int flags = BFME_OBJECT_KEY_FLAG_##cls; if (!(flags & 1u)) { nk = NAMEKEY(#cls); BFME_OBJECT_KEY_FLAG_##cls = flags | 1u; }","if (!(BFME_OBJECT_KEY_FLAG_##cls & 1u)) { BFME_OBJECT_KEY_FLAG_##cls |= 1u; nk = NAMEKEY(#cls); }","if (!(BFME_OBJECT_KEY_FLAG_##cls & 1u)) { nk = NAMEKEY(#cls); BFME_OBJECT_KEY_FLAG_##cls |= 1u; }"]
-          for i, body in enumerate(variants, 1):
-              replacement = prefix + "\n#undef MAKE_STANDARD_MODULE_MACRO\n" + macro.replace("CANDIDATE_BODY", body) + "\n" + includes + "\n#undef MAKE_STANDARD_MODULE_MACRO\n" + restore + "\n" + suffix
-              p.write_text(original_source.replace(includes, replacement))
-              subprocess.run(["git", "diff", "--check"], check=True)
-              with Path(f"build/object-key-candidate-{i}.patch").open("w") as out:
-                  subprocess.run(["git", "diff", "--", str(p)], stdout=out, check=True)
-              with Path(f"build/object-key-candidate-{i}.log").open("w") as out:
-                  rc = subprocess.run(["bash", "build.sh", str(p)], stdout=out, stderr=subprocess.STDOUT).returncode
-              print(f"Object key candidate {i}: exit {rc}", flush=True)
-              if rc == 0:
-                  Path("build/object-key-verified-variant.txt").write_text(str(i) + "\n")
-                  break
-          else:
-              p.write_text(original_source)
-              raise SystemExit("No Object.cpp guard candidate passed scoped verification")
-          PY
-      - name: Require both scoped correction tests
-        run: |
-          test "${{ steps.browser_storage.outcome }}" = success
-          test "${{ steps.object_keys.outcome }}" = success
-      - name: Verify retail baseline
-        timeout-minutes: 330
-        run: bash build.sh
       - name: Save native compilation cache
         if: ${{ !cancelled() }}
         uses: actions/cache/save@v4
@@ -143,6 +163,11 @@ jobs:
             build/dir32-ledger-evidence.txt
             build/dir32_unowned.txt
             build/dir32_unowned_sources.tsv
+            build/apt-palantir.patch
+            build/apt-palantir.log
+            build/hotkey-manager.patch
+            build/hotkey-manager.log
+            build/vtable-candidate-results.txt
             build/browser-storage-candidate.patch
             build/object-key-candidate-*.patch
             build/object-key-candidate-*.log
