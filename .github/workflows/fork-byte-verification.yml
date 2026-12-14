@@ -74,23 +74,24 @@ jobs:
               assert s.count(old) == 1, old
               return s.replace(old, new)
           def row_edit(rva, source, old, new):
-              s = ledger.read_text()
-              lines = s.splitlines(keepends=True)
-              found = []
-              for i, line in enumerate(lines):
-                  cols = next(csv.reader([line]))
-                  if len(cols) > 5 and cols[2].upper() == rva.upper() and cols[4] == source:
-                      found.append(i)
+              # Preserve every byte outside the selected record, including CRLF
+              # terminators and embedded newlines in unrelated quoted records.
+              raw = ledger.read_bytes()
+              key = ("," + rva + ",").encode()
+              path_key = ("," + source + ",").encode()
+              lines = raw.splitlines(keepends=True)
+              found = [i for i, line in enumerate(lines) if key in line and path_key in line and (line.startswith(old.encode() + b",") or line.startswith(new.encode() + b","))]
               assert len(found) == 1, (rva, found)
               i = found[0]
               line = lines[i]
-              if line.startswith(old + ","):
-                  line = new + line[len(old):]
-              if "object-symbol=" + old in line:
-                  line = line.replace("object-symbol=" + old, "object-symbol=" + new)
-              assert line.startswith(new + ","), line
+              if line.startswith(old.encode() + b","):
+                  line = new.encode() + line[len(old):]
+              line = line.replace(("object-symbol=" + old).encode(), ("object-symbol=" + new).encode())
+              assert line.startswith(new.encode() + b","), line
+              assert line != lines[i], "no identity change"
+              assert line.endswith(b"\r\n") == lines[i].endswith(b"\r\n")
               lines[i] = line
-              ledger.write_text("".join(lines))
+              ledger.write_bytes(b"".join(lines))
           def trial(label, sources, apply):
               files = [Path(p) for p in sources] + [ledger, addresses]
               original = {p: p.read_bytes() for p in files}
@@ -105,6 +106,9 @@ jobs:
                   result = "PASS scoped checks"
               except Exception as e:
                   result = "FAIL " + str(e)
+                  log = Path(f"build/{label}.log")
+                  if log.exists():
+                      print(log.read_text(errors="replace")[-12000:], flush=True)
               finally:
                   for p, data in original.items():
                       p.write_bytes(data)
@@ -119,8 +123,8 @@ jobs:
               assert old in p.read_text()
               p.write_text(p.read_text().replace(old, "AptPalantir"))
               row_edit("0x0079D1D0", apt, "??1Rva0079D1D0AptPalantir@@UAE@XZ", "??1AptPalantir@@UAE@XZ")
-              s = addresses.read_text()
-              addresses.write_text(one(s, "??_7Rva0079D1D0AptPalantir@@6BSnapshot@@@,0x01127A34", "??_7AptPalantir@@6BSnapshot@@@,0x01127A34"))
+              s = addresses.read_bytes()
+              addresses.write_bytes(one(s, b"??_7Rva0079D1D0AptPalantir@@6BSnapshot@@@,0x01127A34", b"??_7AptPalantir@@6BSnapshot@@@,0x01127A34"))
           def hot_patch():
               p = Path(hot)
               old = "S4_TWO_MEMBER_DTOR_NOPAD_A( 005B37C0, SubsystemInterface, 005B33B0, 0xB, 005B33B0 )"
