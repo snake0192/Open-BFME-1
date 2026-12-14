@@ -9,16 +9,20 @@
 struct Triple006E2540 { float x, y, z; void set(float a, float b, float c) { x = a; y = b; z = c; } };
 class Open2Triple5;
 class Gen_0039B020 { public: unsigned char bfmeFlag() const; };
-extern Gen_0039B020 *g_012F0FE0;
+struct RetailGlobalWeatherSystem;
+extern RetailGlobalWeatherSystem *TheGlobalWeatherSystem;
 class Sink006E2540
 {
 public:
     void write(const Open2Triple5 *);
     void adjust(Triple006E2540 *, bool);
 };
-extern Sink006E2540 *g_012F8058;
+class RTS3DScene;
+class W3DDisplay { public: static RTS3DScene *m_3DScene; };
+static inline Sink006E2540 *sceneAt() { return (Sink006E2540 *)W3DDisplay::m_3DScene; }
 struct State006E2540 { int pad; unsigned color; };
-extern State006E2540 *g_01306EEC;
+class W3DShadowManager;
+extern W3DShadowManager *TheW3DShadowManager;
 class Client006E2540
 {
 public:
@@ -82,7 +86,7 @@ void Rva006E2540::rva006E6A80()
     if (unchanged)
         return;
 
-    int mode = *(const int *)((const char *)g_012F0FE0 + 0xc);
+    int mode = *(const int *)((const char *)((Gen_0039B020 *)TheGlobalWeatherSystem) + 0xc);
     if (mode == 1 || mode == 2)
     {
         if (fac != 1 && fac != 2)
@@ -98,7 +102,7 @@ void Rva006E2540::rva006E6A80()
         fac = mode;
     }
 
-    unsigned char on = g_012F0FE0 ? g_012F0FE0->bfmeFlag() : 0;
+    unsigned char on = ((Gen_0039B020 *)TheGlobalWeatherSystem) ? ((Gen_0039B020 *)TheGlobalWeatherSystem)->bfmeFlag() : 0;
     if (!on && fb8)
     {
         fb8 = false;
@@ -108,11 +112,11 @@ void Rva006E2540::rva006E6A80()
         fc4.set(0, 0, 0);
         if (f4c)
         {
-            g_012F8058->write((const Open2Triple5 *)&fd0);
-            if (g_01306EEC)
-                g_01306EEC->color = fe8;
+            sceneAt()->write((const Open2Triple5 *)&fd0);
+            if (((State006E2540 *)TheW3DShadowManager))
+                ((State006E2540 *)TheW3DShadowManager)->color = fe8;
         }
-        g_012F8058->adjust(&fdc, true);
+        sceneAt()->adjust(&fdc, true);
         fd0.x = 0;
         fd0.y = 0;
         fd0.z = 0;
