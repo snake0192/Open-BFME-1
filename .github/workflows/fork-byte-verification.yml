@@ -1,19 +1,18 @@
-name: Fork byte verification
+name: Modern hybrid prototype
 on:
   push:
-    branches: [alex/ci-verification]
+    branches: [alex/modern-hybrid]
   workflow_dispatch:
-concurrency:
-  group: bfme-verification-${{ github.ref }}
-  cancel-in-progress: true
 permissions:
   contents: read
+concurrency:
+  group: bfme-hybrid-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  verify:
+  prototype:
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 45
     env:
-      BUILD_POOL: "4"
       WINEARCH: win32
       WINEPREFIX: /home/runner/.wine-bfme
       WINEDEBUG: "-all"
@@ -21,26 +20,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Locate DIR32 source declarations and ledger owners
-        run: |
-          mkdir -p build
-          git grep -n -E 'WideTbl[A-B]|WideFieldParse|TheBroadcastStealthInheritedFieldParse|AttackPriorityInfo|g_012F0FE0|g_012F8058|g_01306EEC|Rva0134B280Browser' -- game targets/game/reverse/dir32_addresses.csv targets/game/reverse/data_rows.csv > build/dir32-source-evidence.txt || test "$?" = 1
-          git grep -n -i -E '010898A0|004268F5|01304BCC|01127A34|010EB560|0111BD80|0110DE08|012EF538|012EF548|012EF570|012EF550|0134B280|012F0FE0|012F8058|01306EEC|011DFE5C' -- targets/game/reverse > build/dir32-ledger-evidence.txt || test "$?" = 1
-      - name: Collect remaining DIR32 declarations and source paths
-        run: |
-          pattern='ObjectDefectionHelper|ObjectRepulsorHelper|ObjectSMCHelper|ObjectWeaponStatusHelper|W3DPropDraw|AttackPriorityInfo|AptPalantir|GameLogic|Rva00694E00|S4Dtor005B37C0|HotKeyManager|Rva0134B280Browser|XferException|g_Va012EF538|g_Va012EF548|g_Va012EF570|g_Va012EF550|g_Va01304BCC'
-          git grep -n -E "$pattern" -- game > build/remaining-dir32-references.txt || test "$?" = 1
-          git grep -l -E "$pattern" -- game > build/remaining-dir32-paths.txt || test "$?" = 1
-          git grep -n -E 'getModuleNameKey|getClassMemoryPool' -- game | grep -E 'ObjectDefectionHelper|ObjectRepulsorHelper|ObjectSMCHelper|ObjectWeaponStatusHelper|W3DPropDraw' > build/remaining-dir32-priority.txt || test "$?" = 1
-      - name: Upload early source diagnostics
-        uses: actions/upload-artifact@v4
-        with:
-          name: remaining-dir32-source-diagnostics
-          path: |
-            build/remaining-dir32-*.txt
-            build/dir32-source-evidence.txt
-            build/dir32-ledger-evidence.txt
-          if-no-files-found: error
       - name: Install WineHQ stable
         run: |
           sudo dpkg --add-architecture i386
@@ -53,37 +32,27 @@ jobs:
           xvfb-run -a wineboot -i
       - name: Install Python dependencies
         run: python3 -m pip install -r tools/requirements.txt
-      - name: Validate ledger
+      - name: Validate untouched reconstruction ledger
         run: python3 tools/check_csv.py
-      - name: Restore native compilation cache
-        uses: actions/cache/restore@v4
-        with:
-          path: build/match
-          key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            bfme-match-v1-${{ runner.os }}-
-      - name: Verify banked source corrections
+      - name: Verify mod detours and compiled payloads
         run: |
-          bash build.sh game/GameEngine/Source/Common/Rva006E6A80.cpp
-          bash build.sh game/GameEngine/Source/Common/WideBuildFieldParsePair.cpp
-      - name: Verify retail baseline
-        timeout-minutes: 330
-        run: bash build.sh
-      - name: Save native compilation cache
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@v4
-        with:
-          path: build/match
-          key: bfme-match-v1-${{ runner.os }}-${{ github.sha }}
-
-      - name: Upload verification diagnostics
-        if: ${{ always() }}
+          python3 -m pip install pytest
+          python3 -m pytest -q -rs tools/tests/test_cave.py tools/tests/test_mods_build.py
+      - name: Build supported hybrid bundle
+        run: |
+          mkdir -p build/hybrid
+          python3 tools/modbuild.py --dist
+          test -s mods/dist/lotrbfme.exe
+          test -s mods/dist/apt/options.big
+          cp -a mods/dist/. build/hybrid/
+          git rev-parse HEAD > build/hybrid/SOURCE-COMMIT.txt
+          (cd build/hybrid && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - name: Confirm baseline game and reconstruction sources are untouched
+        run: git diff --exit-code -- game targets/game/reverse inputs/baselines
+      - name: Upload private-test prototype build
         uses: actions/upload-artifact@v4
         with:
-          name: verification-diagnostics
-          path: |
-            build/dir32-source-evidence.txt
-            build/dir32-ledger-evidence.txt
-            build/dir32_unowned.txt
-            build/reloc_names.generated.csv
-          if-no-files-found: warn
+          name: bfme-modern-hybrid-0.1-dev
+          path: build/hybrid/
+          if-no-files-found: error
+          retention-days: 14
