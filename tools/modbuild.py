@@ -526,6 +526,13 @@ def build_replaycam(pe, feature_dir, probe=False):
     ), probe=probe)
 
 
+def build_playercam_observe(pe, feature_dir, probe=False):
+    return build_feature(pe, ROOT / "mods/experiments/player-camera/playercam_observe.cpp",
+                         "replaycam_update", (
+        (TARGET_INGAMEUI_UPDATE, "replaycam_update", ("ecx",)),
+    ), probe=False)
+
+
 def build_replayctl(pe, feature_dir, probe=False):
     return build_feature(pe, feature_dir / "src/replayctl.cpp", "replayctl_frame", (
         (TARGET_REPLAYFRAME, "replayctl_frame", ("ecx",)),
@@ -651,6 +658,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "057-playercam-observe": (build_playercam_observe,
+                              "read-only camera-state experiment; replaces 043 in private test builds"),
     "055-ac-attack-view": (build_ac_attack_view,
                            "live-tested AC fix; broader horde combat effects remain untested"),
     "056-ac-transition-trace": (build_ac_transition_trace,
