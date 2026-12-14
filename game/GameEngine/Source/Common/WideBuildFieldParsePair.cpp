@@ -141,6 +141,18 @@ extern const FieldParse TerrainScorchFXNuggetFieldParse[] =
 	{ 0, 0, 0, 0 }
 };
 
+extern const FieldParse g_bfmeBaseTableABF[];
+
+#define WIDE_FIELD_PARSE_PAIR_SHARED(NAME, FIRST, SECOND, TABLE_A, TABLE_B) \
+    extern const WideFieldParse WideTblA##NAME[]; \
+    extern const WideFieldParse WideTblB##NAME[]; \
+    class Rva##NAME { public: static void buildFieldParse(WideMulti &p); }; \
+    void Rva##NAME::buildFieldParse(WideMulti &p) { \
+        MultiIniFieldParse &m = reinterpret_cast<MultiIniFieldParse &>(p); \
+        m.add(reinterpret_cast<const FieldParse *>(TABLE_A), FIRST); \
+        m.add(reinterpret_cast<const FieldParse *>(TABLE_B), SECOND); \
+    }
+
 #define WIDE_FIELD_PARSE_PAIR( NAME, FIRST, SECOND )                      	extern const WideFieldParse WideTblA##NAME[];                         	extern const WideFieldParse WideTblB##NAME[];                         	class Rva##NAME                                                       	{                                                                     	public:                                                               		static void buildFieldParse( WideMulti &p );                      	};                                                                    	void Rva##NAME::buildFieldParse( WideMulti &p )                       	{                                                                     		MultiIniFieldParse &m = reinterpret_cast<MultiIniFieldParse &>( p ); 	m.add( reinterpret_cast<const FieldParse *>( WideTblA##NAME ), FIRST );	m.add( reinterpret_cast<const FieldParse *>( WideTblB##NAME ), SECOND );	}
 
 // Retail tables and pointer spellings are verified in identity_evidence/010f2480-FXListFieldParse.md.
@@ -263,24 +275,24 @@ extern const FieldParse CameraShakerVolumeFXNuggetFieldParse[] =
         m.add(TABLE_B, 0); \
     }
 
-WIDE_FIELD_PARSE_PAIR( 001246A0, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 001FAB70, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002800A0, 40, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D2E80, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D37D0, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D3E00, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D4170, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D4B00, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D4FA0, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D5580, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D5EE0, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D66A0, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D6D60, 0, 16 )
-WIDE_FIELD_PARSE_PAIR( 002D7740, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D7A70, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D9310, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D93B0, 8, 0 )
-WIDE_FIELD_PARSE_PAIR( 002D9730, 8, 0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 001246A0, 8, 0, g_bfmeBaseTableABF, WideTblB001246A0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 001FAB70, 8, 0, g_bfmeBaseTableABF, WideTblB001FAB70 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002800A0, 40, 0, g_bfmeBaseTableABF, WideTblB002800A0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D2E80, 8, 0, g_bfmeBaseTableABF, WideTblB002D2E80 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D37D0, 8, 0, g_bfmeBaseTableABF, WideTblB002D37D0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D3E00, 8, 0, g_bfmeBaseTableABF, WideTblB002D3E00 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D4170, 8, 0, g_bfmeBaseTableABF, WideTblB002D4170 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D4B00, 8, 0, g_bfmeBaseTableABF, WideTblB002D4B00 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D4FA0, 8, 0, g_bfmeBaseTableABF, WideTblB002D4FA0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D5580, 8, 0, g_bfmeBaseTableABF, WideTblB002D5580 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D5EE0, 8, 0, g_bfmeBaseTableABF, WideTblB002D5EE0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D66A0, 8, 0, g_bfmeBaseTableABF, WideTblB002D66A0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D6D60, 0, 16, WideTblA002D6D60, g_bfmeBaseTableABF )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D7740, 8, 0, g_bfmeBaseTableABF, WideTblB002D7740 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D7A70, 8, 0, g_bfmeBaseTableABF, WideTblB002D7A70 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D9310, 8, 0, g_bfmeBaseTableABF, WideTblB002D9310 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D93B0, 8, 0, g_bfmeBaseTableABF, WideTblB002D93B0 )
+WIDE_FIELD_PARSE_PAIR_SHARED( 002D9730, 8, 0, g_bfmeBaseTableABF, WideTblB002D9730 )
 NAMED_FIELD_PARSE_PAIR( 00427490, EvaEventFXNuggetFieldParse, FXNuggetFieldParse )
 NAMED_FIELD_PARSE_PAIR( 004274C0, SoundFXNuggetFieldParse, FXNuggetFieldParse )
 NAMED_FIELD_PARSE_PAIR( 004274F0, RayEffectFXNuggetFieldParse, FXNuggetFieldParse )
