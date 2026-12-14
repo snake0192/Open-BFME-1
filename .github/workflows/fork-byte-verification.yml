@@ -65,7 +65,8 @@ jobs:
       - name: Probe native guard ownership and cross-object reference spelling
         timeout-minutes: 45
         run: |
-          python3 - <<'PY' 2>&1 | tee build/guard-probe.log
+          set -o pipefail
+          python3 -u - <<'PY' 2>&1 | tee build/guard-probe.log
           from pathlib import Path
           import sys, json, subprocess, traceback
           sys.path.insert(0, "tools")
