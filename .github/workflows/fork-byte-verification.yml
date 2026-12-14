@@ -1,7 +1,7 @@
 name: Fork byte verification
 on:
   push:
-    branches: [alex/ci-verification]
+    branches: [alex/dir32-diagnostics]
   workflow_dispatch:
 concurrency:
   group: bfme-verification-${{ github.ref }}
@@ -85,5 +85,6 @@ jobs:
             build/dir32-source-evidence.txt
             build/dir32-ledger-evidence.txt
             build/dir32_unowned.txt
+            build/dir32_unowned_sources.tsv
             build/reloc_names.generated.csv
           if-no-files-found: warn
