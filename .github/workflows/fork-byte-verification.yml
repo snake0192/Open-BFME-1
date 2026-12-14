@@ -1,12 +1,12 @@
-name: Modern widescreen experiment
+name: Modern player camera observer
 on:
   push:
-    branches: [alex/widescreen-prototype]
+    branches: [alex/player-camera-observer]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: bfme-widescreen-${{ github.ref }}
+  group: bfme-playercam-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   prototype:
@@ -50,37 +50,44 @@ jobs:
           python3 tools/modbuild.py --dist
           echo '9af8b6219ec8037363918f712ac66f34d1f60f3de7897d0f23571fd6ac0e1faa  mods/dist/lotrbfme.exe' | sha256sum -c
           echo 'f4188c7361ca63ad9e4c1e284266fbd3a2f81e5422ab6380e2be2326c8a8a1b5  mods/dist/apt/options.big' | sha256sum -c
-      - name: Build separate HorPlus experiment
+      - name: Exhaustive camera gate test
         run: |
-          mkdir -p build/widescreen-experiment/apt
-          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus -o build/widescreen-experiment/lotrbfme.exe | tee build/widescreen-experiment/BUILD.txt
-          cp mods/dist/apt/options.big build/widescreen-experiment/apt/options.big
-          git rev-parse HEAD > build/widescreen-experiment/SOURCE-COMMIT.txt
+          g++ -std=c++03 -Wall -Wextra -Werror -O2 mods/experiments/player-camera/test_player_camera_gate.cpp -o /tmp/playercam-policy
+          /tmp/playercam-policy
+      - name: Verify HorPlus hooks
+        run: python3 -m pytest -q -rs tools/tests/test_horplus_mod.py
+      - name: Build isolated observer with HorPlus
+        run: |
+          set -o pipefail
+          mkdir -p build/playercam-observer/apt
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 057-playercam-observe --only 040-horplus -o build/playercam-observer/lotrbfme.exe | tee build/playercam-observer/BUILD.txt
+          cp mods/dist/apt/options.big build/playercam-observer/apt/options.big
+          git rev-parse HEAD > build/playercam-observer/SOURCE-COMMIT.txt
           python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
-          root = Path('build/widescreen-experiment')
-          digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-          exe = root / 'lotrbfme.exe'
-          assert exe.stat().st_size == Path('mods/dist/lotrbfme.exe').stat().st_size
-          assert digest(exe) != digest(Path('mods/dist/lotrbfme.exe'))
+          root = Path('build/playercam-observer')
           log = (root / 'BUILD.txt').read_text()
-          assert log.count('040-horplus: detour ') == 4, 'Expected exactly four HorPlus detours'
+          assert log.count('057-playercam-observe: detour ') == 1
+          assert log.count('040-horplus: detour ') == 4
+          assert '043-replaycam: detour ' not in log
+          digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
           (root / 'manifest.json').write_text(json.dumps({
-              'status': 'experimental; no runtime validation',
-              'control_sha256': digest(Path('mods/dist/lotrbfme.exe')),
-              'experiment_sha256': digest(exe),
+              'status': 'read-only diagnostic, no player-camera controls; runtime untested',
+              'experiment_sha256': digest(root / 'lotrbfme.exe'),
               'options_sha256': digest(root / 'apt/options.big'),
-              'features': ['020-gameresult','031-earlysend','033-retrytime','048-advancedgfx','039-replayctl','042-tracksfix','043-replaycam','040-horplus']
+              'log': 'PlayerCameraGate.jsonl in game working directory',
+              'gate_order': ['active_view','engine_input','script_input','legacy_input','foreground','no_modal','no_text_focus','script_movement','object_lock','drawable_lock','slave_mode','camera_disabled'],
+              'unknown': 'neither mask bit set; modal and text focus intentionally unknown'
           }, indent=2) + '\n')
           PY
-          (cd build/widescreen-experiment && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd build/playercam-observer && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
-      - name: Upload experiment only
+      - name: Upload diagnostic experiment
         uses: actions/upload-artifact@v4
         with:
-          name: bfme-widescreen-experiment-0.3-dev
-          path: build/widescreen-experiment/
+          name: bfme-playercam-observer-0.4-dev
+          path: build/playercam-observer/
           if-no-files-found: error
           retention-days: 14
