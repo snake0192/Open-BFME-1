@@ -3890,8 +3890,10 @@ def verify_dir32_consistency(rows, *, propose=True):
     from collections import defaultdict
     whitelist_path = DIR32_WHITELIST
     sym2base = defaultdict(set)
+    diagnostic_refs = defaultdict(list)
     for _row, _offset, sym, base in dir32_references(rows):
         sym2base[sym].add(base)
+        diagnostic_refs[sym].append((_row["source"], _row["name"], _row["target_rva"], _offset, base))
     # The record counts as one more reference: a header edit can move every reference
     # to a symbol at once, which agrees with itself and would otherwise pass.
     recorded = read_dir32_addresses()
@@ -3946,6 +3948,15 @@ def verify_dir32_consistency(rows, *, propose=True):
         report = ROOT / "build" / "dir32_unowned.txt"
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text("".join(line + "\n" for line in unowned))
+        import csv
+        with (report.parent / "dir32_unowned_sources.tsv").open("w", newline="", encoding="utf-8") as out:
+            writer = csv.writer(out, delimiter="\t")
+            writer.writerow(["symbol", "source", "function", "target_rva", "offset", "base", "problem"])
+            for line in unowned:
+                _, detail = line.split("\t", 1)
+                name, problem = detail.split(": ", 1)
+                for source, function, rva, offset, base in diagnostic_refs[name]:
+                    writer.writerow([name, source, function, rva, hex(offset), hex(base), problem])
         print(f"DIR32 consistency: FAIL {len(unowned)} unrecorded name(s) no ledger identity backs")
         for line in unowned[:12]:
             print("    " + line)
