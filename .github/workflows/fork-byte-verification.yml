@@ -1,12 +1,12 @@
-name: Modern hybrid prototype
+name: Modern widescreen experiment
 on:
   push:
-    branches: [alex/modern-hybrid]
+    branches: [alex/widescreen-prototype]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: bfme-hybrid-${{ github.ref }}
+  group: bfme-widescreen-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   prototype:
@@ -38,21 +38,49 @@ jobs:
         run: |
           python3 -m pip install pytest
           python3 -m pytest -q -rs tools/tests/test_cave.py tools/tests/test_mods_build.py
-      - name: Build supported hybrid bundle
+      - name: Check Windows launcher syntax
+        shell: pwsh
         run: |
-          mkdir -p build/hybrid
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'tools/windows/Start-Modern.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
+      - name: Reproduce tested control build
+        run: |
           python3 tools/modbuild.py --dist
-          test -s mods/dist/lotrbfme.exe
-          test -s mods/dist/apt/options.big
-          cp -a mods/dist/. build/hybrid/
-          git rev-parse HEAD > build/hybrid/SOURCE-COMMIT.txt
-          (cd build/hybrid && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
-      - name: Confirm baseline game and reconstruction sources are untouched
-        run: git diff --exit-code -- game targets/game/reverse inputs/baselines
-      - name: Upload private-test prototype build
+          echo '9af8b6219ec8037363918f712ac66f34d1f60f3de7897d0f23571fd6ac0e1faa  mods/dist/lotrbfme.exe' | sha256sum -c
+          echo 'f4188c7361ca63ad9e4c1e284266fbd3a2f81e5422ab6380e2be2326c8a8a1b5  mods/dist/apt/options.big' | sha256sum -c
+      - name: Build separate HorPlus experiment
+        run: |
+          mkdir -p build/widescreen-experiment/apt
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus -o build/widescreen-experiment/lotrbfme.exe | tee build/widescreen-experiment/BUILD.txt
+          cp mods/dist/apt/options.big build/widescreen-experiment/apt/options.big
+          git rev-parse HEAD > build/widescreen-experiment/SOURCE-COMMIT.txt
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path('build/widescreen-experiment')
+          digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          exe = root / 'lotrbfme.exe'
+          assert exe.stat().st_size == Path('mods/dist/lotrbfme.exe').stat().st_size
+          assert digest(exe) != digest(Path('mods/dist/lotrbfme.exe'))
+          log = (root / 'BUILD.txt').read_text()
+          assert log.count('040-horplus: detour ') == 4, 'Expected exactly four HorPlus detours'
+          (root / 'manifest.json').write_text(json.dumps({
+              'status': 'experimental; no runtime validation',
+              'control_sha256': digest(Path('mods/dist/lotrbfme.exe')),
+              'experiment_sha256': digest(exe),
+              'options_sha256': digest(root / 'apt/options.big'),
+              'features': ['020-gameresult','031-earlysend','033-retrytime','048-advancedgfx','039-replayctl','042-tracksfix','043-replaycam','040-horplus']
+          }, indent=2) + '\n')
+          PY
+          (cd build/widescreen-experiment && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - name: Confirm baseline and reconstruction remain unchanged
+        run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
+      - name: Upload experiment only
         uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern-hybrid-0.1-dev
-          path: build/hybrid/
+          name: bfme-widescreen-experiment-0.3-dev
+          path: build/widescreen-experiment/
           if-no-files-found: error
           retention-days: 14
