@@ -66,6 +66,25 @@ jobs:
         run: |
           bash build.sh game/GameEngine/Source/Common/Rva006E6A80.cpp
           bash build.sh game/GameEngine/Source/Common/WideBuildFieldParsePair.cpp
+      - name: Test browser COM storage identity correction
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp")
+          s = p.read_text()
+          old = "extern IFEBrowserEngine2Ptr Rva0134B280Browser;"
+          new = """class Rva00958D30;
+          struct Rva00959410Ptr { Rva00958D30 *m_p; };
+          extern Rva00959410Ptr Rva00959410Dispatch;
+          // Use the existing four-byte COM pointer storage with this TU's interface view.
+          typedef char BrowserStorageSizeCheck[sizeof(IFEBrowserEngine2Ptr) == sizeof(Rva00959410Ptr) ? 1 : -1];
+          #define Rva0134B280Browser (reinterpret_cast<IFEBrowserEngine2Ptr &>(Rva00959410Dispatch))"""
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new))
+          PY
+          git diff --check
+          git diff -- game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp > build/browser-storage-candidate.patch
+          bash build.sh game/Libraries/Source/WWVegas/WW3D2/DX8WebBrowserInitialize.cpp
       - name: Verify retail baseline
         timeout-minutes: 330
         run: bash build.sh
@@ -86,5 +105,6 @@ jobs:
             build/dir32-ledger-evidence.txt
             build/dir32_unowned.txt
             build/dir32_unowned_sources.tsv
+            build/browser-storage-candidate.patch
             build/reloc_names.generated.csv
           if-no-files-found: warn
