@@ -1,0 +1,42 @@
+name: Windows display assistant verification
+on:
+  push:
+    branches: [alex/windows-display-detection]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 tools/check_csv.py
+  resolution:
+    needs: ledger
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify Windows PowerShell 5.1 parser and self tests
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'tools/windows/Set-ModernResolution.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
+          & .\tools\windows\Set-ModernResolution.ps1 -SelfTest
+      - name: Read-only monitor enumeration
+        shell: powershell
+        run: |
+          & .\tools\windows\Set-ModernResolution.ps1 -ListOnly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bfme-resolution-assistant-experiment
+          path: tools/windows/Set-ModernResolution.ps1
+          if-no-files-found: error
+          retention-days: 14
