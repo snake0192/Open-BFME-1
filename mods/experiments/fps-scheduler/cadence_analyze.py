@@ -1,0 +1,83 @@
+"""Analyze schema 1 cadence logs; no claim that updates equal Presents."""
+import argparse
+import json
+from pathlib import Path
+from statistics import median
+
+U32 = 2**32-1
+FIELDS = ("seq", "mode", "f", "cf", "phase", "anim", "advance", "net")
+
+def uint(v, limit):
+    if isinstance(v, str) and v.isascii() and v.isdecimal():
+        v = int(v)
+    if type(v) is not int or not 0 <= v <= limit:
+        raise ValueError("invalid unsigned integer")
+    return v
+
+def analyze(lines):
+    freq = None
+    segments, current = [], []
+    reasons = {}
+    prev = None
+    def split(reason):
+        nonlocal current
+        if current:
+            segments.append(current)
+        current = []
+        reasons[reason] = reasons.get(reason, 0) + 1
+    for line in lines:
+        d = json.loads(line)
+        if d["ev"] == "open":
+            if freq is not None or d["schema"] != 1:
+                raise ValueError("multiple sessions or unsupported schema")
+            freq = uint(d["qfreq"], 2**63-1)
+            if not freq:
+                raise ValueError("zero frequency")
+            continue
+        if freq is None or d["ev"] != "tick":
+            raise ValueError("unexpected record")
+        x = {k: uint(d[k], U32) for k in FIELDS}
+        x["q"] = uint(d["q"], 2**63-1)
+        if prev is None and x["seq"] != 1:
+            raise ValueError("missing initial samples")
+        if prev and (x["seq"] != prev["seq"]+1 or x["q"] < prev["q"]):
+            raise ValueError("sample gap, reset or backwards clock")
+        eligible = x["mode"] in (0, 2) and x["net"] == 0 and x["advance"] == 1 and U32 not in (x["f"], x["cf"], x["anim"])
+        if not eligible:
+            split("noneligible")
+        else:
+            if current:
+                a = current[-1]
+                if x["mode"] != a["mode"] or x["q"]-a["q"] > freq//4 or any(x[k]<a[k] for k in ("f","cf","anim")):
+                    split("transition, stall or reset")
+            current.append(x)
+        prev = x
+    if current:
+        segments.append(current)
+    if freq is None:
+        raise ValueError("missing header")
+    results = []
+    for s in segments:
+        a,b = s[0],s[-1]
+        seconds = (b["q"]-a["q"])/freq
+        if seconds < 10 or b["f"] == a["f"] or b["cf"] == a["cf"]:
+            continue
+        # Exact observed deltas, no assumption of nominal 30 or 38 Hz.
+        rates = {k:(b[k]-a[k])/seconds for k in ("f","cf","anim")}
+        # Analytical target counts, not a replay of actual scheduler polling.
+        results.append(dict(mode=a["mode"], first_seq=a["seq"], last_seq=b["seq"],
+            seconds=seconds, update_hz=(len(s)-1)/seconds,
+            logic_hz=rates["f"], client_hz=rates["cf"], animation_ms_per_s=rates["anim"],
+            hypothetical_60_draw_deadlines=int(seconds*60),
+            median_update_interval_ms=median((y["q"]-x["q"])*1000/freq for x,y in zip(s,s[1:]))))
+    return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
+        caveat="Eligible counters do not prove active gameplay; inspect scenario and pauses. Updates are not FPS. 60 deadlines are theoretical, not achieved frames. Partial final batch may be lost.")
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("log",type=Path)
+    a=p.parse_args()
+    with a.log.open(encoding="utf-8-sig") as f:
+        print(json.dumps(analyze(f),indent=2))
+if __name__=="__main__":
+    main()
