@@ -1,0 +1,27 @@
+name: FPS scheduler policy
+on:
+  push:
+    branches: [alex/fps-scheduler]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m pip install -r tools/requirements.txt
+      - run: python3 tools/check_csv.py
+  scheduler:
+    needs: ledger
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compile and run policy tests
+        shell: bash
+        run: |
+          g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_fps_scheduler.cpp -o scheduler-test.exe
+          ./scheduler-test.exe
