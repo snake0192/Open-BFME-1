@@ -1,0 +1,26 @@
+name: Render call inspection
+on:
+  push:
+    branches: [alex/fps-scheduler]
+    paths:
+      - 'mods/experiments/fps-scheduler/inspect_render_calls.py'
+      - '.github/workflows/render-call-inspection.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m pip install -r tools/requirements.txt
+      - run: python3 tools/check_csv.py
+      - name: Inspect exact baseline instructions
+        run: |
+          set -o pipefail
+          python3 mods/experiments/fps-scheduler/inspect_render_calls.py | tee render-calls.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: render-call-evidence
+          path: render-calls.json
+          if-no-files-found: error
