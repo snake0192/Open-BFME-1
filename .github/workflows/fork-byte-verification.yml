@@ -1,4 +1,4 @@
-name: Modern cadence observer
+name: Modern dormant render gate
 on:
   push:
     branches: [alex/fps-scheduler]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: bfme-cadence-observer-${{ github.ref }}
+  group: bfme-render-gate-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   prototype:
@@ -68,33 +68,63 @@ jobs:
               assert imports.get(n)==a,(n,imports.get(n),a)
           assert p.get_data(0x6bc2b,19)==bytes.fromhex('8b038bcbc745fc00000000ff5014e9fe000000')
           PY
-      - name: Build isolated cadence observer
+      - name: Build isolated dormant render gate
         run: |
           set -o pipefail
-          mkdir -p build/cadence-observer/apt
-          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe -o build/cadence-observer/lotrbfme.exe | tee build/cadence-observer/BUILD.txt
-          cp mods/dist/apt/options.big build/cadence-observer/apt/options.big
-          git rev-parse HEAD > build/cadence-observer/SOURCE-COMMIT.txt
+          mkdir -p build/render-gate/apt
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 060-render-update-gate -o build/render-gate/lotrbfme.exe | tee build/render-gate/BUILD.txt
+          cp mods/dist/apt/options.big build/render-gate/apt/options.big
+          git rev-parse HEAD > build/render-gate/SOURCE-COMMIT.txt
           python3 - <<'PY'
           import hashlib,json
           from pathlib import Path
-          root=Path('build/cadence-observer')
+          root=Path('build/render-gate')
           log=(root/'BUILD.txt').read_text()
-          assert log.count('059-cadence-probe: detour ') == 1
+          assert log.count('060-render-update-gate: detour ') == 1
           assert log.count('040-horplus: detour ') == 4
+          assert '059-cadence-probe: detour ' not in log
           assert '058-engine-update-probe: detour ' not in log
           assert '038-fpsrender: detour ' not in log
           assert '036-fpsprobe-timing: detour ' not in log
           assert '057-playercam-observe: detour ' not in log
+          import pefile, struct, sys
+          sys.path.insert(0,'mods/experiments/fps-scheduler')
+          from render_update_gate import SITE, ORIGINAL, gate, entry_jump
+          control=pefile.PE('build/fps-control/lotrbfme.exe')
+          candidate=pefile.PE(str(root/'lotrbfme.exe'))
+          assert control.get_data(SITE,5)==ORIGINAL
+          patch=candidate.get_data(SITE,5)
+          assert patch[0]==0xe9
+          stub=SITE+5+struct.unpack('<i',patch[1:])[0]
+          code=candidate.get_data(stub,27)
+          flag_va=struct.unpack('<I',code[3:7])[0]
+          assert code==gate(stub,flag_va)
+          assert patch==entry_jump(stub)
+          flag=flag_va-candidate.OPTIONAL_HEADER.ImageBase
+          assert candidate.get_data(flag,1)==b'\x00'
+          sec=candidate.get_section_by_rva(stub)
+          assert sec.Name.rstrip(b'\x00')==b'.bfmemod'
+          assert candidate.get_section_by_rva(flag).VirtualAddress==sec.VirtualAddress
+          assert candidate.get_data(0x714719,5)==control.get_data(0x714719,5)==bytes.fromhex('8b11ff5234')
+          # Every byte outside the five-byte site and appended cave is unchanged.
+          c=bytearray(control.__data__)
+          e=bytearray(candidate.__data__)
+          off=control.get_offset_from_rva(SITE)
+          e[off:off+5]=c[off:off+5]
+          cave_off=sec.PointerToRawData
+          assert c[:cave_off]==e[:cave_off]
+          assert len(c)==len(e)
+          assert c[cave_off: candidate.get_offset_from_rva(flag)]==e[cave_off: candidate.get_offset_from_rva(flag)]
+          print(f'PASS: dormant flag RVA {flag:#x}, gate RVA {stub:#x}, original particle call intact')
           digest=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-          (root/'manifest.json').write_text(json.dumps({'status':'read-only cadence observer, runtime untested','control_sha256':digest(Path('build/fps-control/lotrbfme.exe')),'experiment_sha256':digest(root/'lotrbfme.exe'),'options_sha256':digest(root/'apt/options.big'),'log_environment':'BFME_CADENCE_PATH','batch_updates':128,'limits':'normal return samples only; partial batch lost; no additional frames or simulation steps'},indent=2)+'\n')
+          (root/'manifest.json').write_text(json.dumps({'status':'dormant render gate, runtime untested','control_sha256':digest(Path('build/fps-control/lotrbfme.exe')),'experiment_sha256':digest(root/'lotrbfme.exe'),'options_sha256':digest(root/'apt/options.big'),'flag_rva':hex(flag),'gate_rva':hex(stub),'limits':'flag initialized zero; no runtime writer; no additional frames or simulation steps'},indent=2)+'\n')
           PY
-          (cd build/cadence-observer && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd build/render-gate && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-cadence-observer-0.8-dev
-          path: build/cadence-observer/
+          name: bfme-render-gate-0.9-dev
+          path: build/render-gate/
           if-no-files-found: error
           retention-days: 14
