@@ -24,7 +24,10 @@ function New-ResolutionBytes([byte[]]$Bytes, [int]$Width, [int]$Height) {
     if ($keys.Count -ne 1 -or $pattern.Matches($text).Count -ne 1) {
         throw 'Resolution fehlt, ist mehrdeutig oder ungueltig; keine Aenderung.'
     }
-    $new = $pattern.Replace($text, ('1' + "$Width $Height" + '2'), 1)
+    # Splice just the matched line, avoiding replacement-string expansion.
+    $match = $pattern.Match($text)
+    $line = $match.Groups[1].Value + "$Width $Height" + $match.Groups[2].Value
+    $new = $text.Substring(0, $match.Index) + $line + $text.Substring($match.Index + $match.Length)
     return ,($enc.GetBytes($bom + $new))
 }
 
