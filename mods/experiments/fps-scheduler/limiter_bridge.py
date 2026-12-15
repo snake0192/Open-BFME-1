@@ -20,7 +20,7 @@ def bridge(stub, callback_slot, original=ORIGINAL):
     # Save flags/GPRs, load optional pointer; skip call when null.
     # cdecl arguments right-to-left: limit (ESI), now (EDI), previous.
     # Restore original registers/flags before executing original Sleep.
-    code=bytearray(b"\x9c\x60\xa1"+struct.pack("<I",callback_slot)+b"\x85\xc0\x74\x0d")
+    code=bytearray(b"\x9c\x60\xa1"+struct.pack("<I",callback_slot)+b"\x85\xc0\x74\x0e")
     code+=b"\x56\x57\xff\x35"+struct.pack("<I",PREVIOUS)+b"\xfc\xff\xd0\x83\xc4\x0c"
     code+=b"\x61\x9d"+ORIGINAL
     code+=jump(stub+len(code),RESUME)
