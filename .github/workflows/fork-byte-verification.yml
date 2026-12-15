@@ -1,12 +1,12 @@
-name: Modern player camera observer
+name: Modern offline FPS baseline
 on:
   push:
-    branches: [alex/player-camera-observer]
+    branches: [alex/offline-fps-research]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: bfme-playercam-${{ github.ref }}
+  group: bfme-offline-fps-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   prototype:
@@ -50,44 +50,50 @@ jobs:
           python3 tools/modbuild.py --dist
           echo '9af8b6219ec8037363918f712ac66f34d1f60f3de7897d0f23571fd6ac0e1faa  mods/dist/lotrbfme.exe' | sha256sum -c
           echo 'f4188c7361ca63ad9e4c1e284266fbd3a2f81e5422ab6380e2be2326c8a8a1b5  mods/dist/apt/options.big' | sha256sum -c
-      - name: Exhaustive camera gate test
-        run: |
-          g++ -std=c++03 -Wall -Wextra -Werror -O2 mods/experiments/player-camera/test_player_camera_gate.cpp -o /tmp/playercam-policy
-          /tmp/playercam-policy
       - name: Verify HorPlus hooks
         run: python3 -m pytest -q -rs tools/tests/test_horplus_mod.py
-      - name: Build isolated observer with HorPlus
+      - name: Build and verify known widescreen control
+        run: |
+          mkdir -p build/fps-control
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus -o build/fps-control/lotrbfme.exe
+          echo '63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803  build/fps-control/lotrbfme.exe' | sha256sum -c
+      - name: Build isolated timing-only measurement
         run: |
           set -o pipefail
-          mkdir -p build/playercam-observer/apt
-          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 057-playercam-observe --only 040-horplus -o build/playercam-observer/lotrbfme.exe | tee build/playercam-observer/BUILD.txt
-          cp mods/dist/apt/options.big build/playercam-observer/apt/options.big
-          git rev-parse HEAD > build/playercam-observer/SOURCE-COMMIT.txt
+          mkdir -p build/fps-baseline/apt
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 036-fpsprobe-timing -o build/fps-baseline/lotrbfme.exe | tee build/fps-baseline/BUILD.txt
+          cp mods/dist/apt/options.big build/fps-baseline/apt/options.big
+          git rev-parse HEAD > build/fps-baseline/SOURCE-COMMIT.txt
           python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
-          root = Path('build/playercam-observer')
+          root = Path('build/fps-baseline')
           log = (root / 'BUILD.txt').read_text()
-          assert log.count('057-playercam-observe: detour ') == 1
+          assert log.count('036-fpsprobe-timing: detour ') == 1
           assert log.count('040-horplus: detour ') == 4
-          assert '043-replaycam: detour ' not in log
+          assert log.count('043-replaycam: detour ') == 1
+          assert '038-fpsrender: detour ' not in log
+          assert '057-playercam-observe: detour ' not in log
           digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          control = digest(Path('build/fps-control/lotrbfme.exe'))
+          experiment = digest(root / 'lotrbfme.exe')
+          assert control != experiment
           (root / 'manifest.json').write_text(json.dumps({
-              'status': 'read-only diagnostic, no player-camera controls; runtime untested',
-              'experiment_sha256': digest(root / 'lotrbfme.exe'),
+              'status': 'timing measurement only; Windows runtime untested',
+              'control_sha256': control,
+              'experiment_sha256': experiment,
               'options_sha256': digest(root / 'apt/options.big'),
-              'log': 'PlayerCameraGate.jsonl in game working directory',
-              'gate_order': ['active_view','engine_input','script_input','legacy_input','foreground','no_modal','no_text_focus','script_movement','object_lock','drawable_lock','slave_mode','camera_disabled'],
-              'unknown': 'neither mask bit set; modal and text focus intentionally unknown'
+              'log_environment': 'BFME_FPS_PATH',
+              'limits': 'no FPS limit change; no GPU pixel readback; CRC and surface metadata still sampled; AA must be off; pre-Present count is not actual display refresh'
           }, indent=2) + '\n')
           PY
-          (cd build/playercam-observer && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd build/fps-baseline && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
-      - name: Upload diagnostic experiment
+      - name: Upload timing experiment
         uses: actions/upload-artifact@v4
         with:
-          name: bfme-playercam-observer-0.4-dev
-          path: build/playercam-observer/
+          name: bfme-fps-baseline-0.6-dev
+          path: build/fps-baseline/
           if-no-files-found: error
           retention-days: 14
