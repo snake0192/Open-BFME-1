@@ -1,11 +1,12 @@
 name: Render call inspection
 on:
   push:
-    branches: [alex/fps-scheduler]
+    branches: [alex/limiter-bridge]
     paths:
       - 'mods/experiments/fps-scheduler/inspect_render_calls.py'
       - '.github/workflows/render-call-inspection.yml'
       - 'mods/experiments/fps-scheduler/inspect_limiter.py'
+      - 'mods/experiments/fps-scheduler/inspect_display_updates.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,10 +25,15 @@ jobs:
         run: |
           set -o pipefail
           python3 mods/experiments/fps-scheduler/inspect_limiter.py | tee limiter-calls.txt
+      - name: Inspect display update calls
+        run: |
+          set -o pipefail
+          python3 mods/experiments/fps-scheduler/inspect_display_updates.py | tee display-updates.txt
       - uses: actions/upload-artifact@v4
         with:
           name: render-call-evidence
           path: |
             render-calls.json
             limiter-calls.txt
+            display-updates.txt
           if-no-files-found: error
