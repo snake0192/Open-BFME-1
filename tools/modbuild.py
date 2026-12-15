@@ -559,6 +559,31 @@ def build_fpsprobe_timing(pe, feature_dir, probe=False):
     ), probe=probe, defines=("FPSPROBE_TIMING_ONLY=1",))
 
 
+def build_render_update_gate(pe, feature_dir, probe=False):
+    # Experimental dormant gate. No runtime writer, no extra render pass.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "render_update_gate", feature_dir.parent.parent / "experiments" /
+        "fps-scheduler" / "render_update_gate.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    original = pe.read(mod.SITE, len(mod.ORIGINAL))
+    if pe.image_base != 0x400000 or original != mod.ORIGINAL:
+        raise SystemExit("render update gate: unexpected original instructions")
+    # Independently guard the particle queue site; never patch it.
+    if pe.read(0x714719, 5) != bytes.fromhex("8b11ff5234"):
+        raise SystemExit("render update gate: particle queue context changed")
+    flag = pe.alloc(b"\x00")
+    stub = pe.next_rva()
+    code = mod.gate(stub, pe.image_base + flag, original)
+    if pe.alloc(code) != stub:
+        raise SystemExit("render update gate: allocation moved")
+    pe.write(mod.SITE, mod.entry_jump(stub))
+    return dict(code_rva=stub, code_len=len(code), detours=[
+        dict(target=mod.SITE, code_rva=stub, code_len=len(code),
+             entry="render_update_gate_dormant")])
+
+
 def build_cadence_probe(pe, feature_dir, probe=False):
     expected = bytes.fromhex("8b038bcbc745fc00000000ff5014e9fe000000")
     if pe.read(0x0006BC2B, len(expected)) != expected:
@@ -686,6 +711,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "060-render-update-gate": (build_render_update_gate,
+                              "dormant experimental gate; no runtime writer or extra frames"),
     "059-cadence-probe": (build_cadence_probe,
                           "read-only cadence observer; separate from engine profiler"),
     "058-engine-update-probe": (build_engine_update_probe,
