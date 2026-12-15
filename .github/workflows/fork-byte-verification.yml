@@ -1,12 +1,12 @@
-name: Modern offline FPS baseline
+name: Modern engine update profiler
 on:
   push:
-    branches: [alex/offline-fps-research]
+    branches: [alex/engine-profiler]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: bfme-offline-fps-${{ github.ref }}
+  group: bfme-engine-profiler-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   prototype:
@@ -57,43 +57,43 @@ jobs:
           mkdir -p build/fps-control
           python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus -o build/fps-control/lotrbfme.exe
           echo '63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803  build/fps-control/lotrbfme.exe' | sha256sum -c
-      - name: Build isolated timing-only measurement
+      - name: Check profiler imports and baseline call site
+        run: |
+          python3 - <<'PY'
+          import pefile
+          p = pefile.PE('build/fps-control/lotrbfme.exe')
+          assert p.OPTIONAL_HEADER.ImageBase == 0x400000
+          imports = {i.name.decode(): i.address for d in p.DIRECTORY_ENTRY_IMPORT for i in d.imports if i.name}
+          for n, a in {'QueryPerformanceCounter':0x01358eb4,'QueryPerformanceFrequency':0x01358eb8,'GetCurrentThreadId':0x01358d7c,'getenv':0x013593fc,'fopen':0x013593bc,'fprintf':0x013593c0,'fflush':0x013593a8}.items():
+              assert imports.get(n)==a,(n,imports.get(n),a)
+          assert p.get_data(0x6bc2b,19)==bytes.fromhex('8b038bcbc745fc00000000ff5014e9fe000000')
+          PY
+      - name: Build isolated engine update profiler
         run: |
           set -o pipefail
-          mkdir -p build/fps-baseline/apt
-          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 036-fpsprobe-timing -o build/fps-baseline/lotrbfme.exe | tee build/fps-baseline/BUILD.txt
-          cp mods/dist/apt/options.big build/fps-baseline/apt/options.big
-          git rev-parse HEAD > build/fps-baseline/SOURCE-COMMIT.txt
+          mkdir -p build/engine-profiler/apt
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 058-engine-update-probe -o build/engine-profiler/lotrbfme.exe | tee build/engine-profiler/BUILD.txt
+          cp mods/dist/apt/options.big build/engine-profiler/apt/options.big
+          git rev-parse HEAD > build/engine-profiler/SOURCE-COMMIT.txt
           python3 - <<'PY'
-          import hashlib, json
+          import hashlib,json
           from pathlib import Path
-          root = Path('build/fps-baseline')
-          log = (root / 'BUILD.txt').read_text()
-          assert log.count('036-fpsprobe-timing: detour ') == 1
+          root=Path('build/engine-profiler')
+          log=(root/'BUILD.txt').read_text()
+          assert log.count('058-engine-update-probe: detour ') == 2
           assert log.count('040-horplus: detour ') == 4
-          assert log.count('043-replaycam: detour ') == 1
           assert '038-fpsrender: detour ' not in log
+          assert '036-fpsprobe-timing: detour ' not in log
           assert '057-playercam-observe: detour ' not in log
-          digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-          control = digest(Path('build/fps-control/lotrbfme.exe'))
-          experiment = digest(root / 'lotrbfme.exe')
-          assert control != experiment
-          (root / 'manifest.json').write_text(json.dumps({
-              'status': 'timing measurement only; Windows runtime untested',
-              'control_sha256': control,
-              'experiment_sha256': experiment,
-              'options_sha256': digest(root / 'apt/options.big'),
-              'log_environment': 'BFME_FPS_PATH',
-              'limits': 'no FPS limit change; no GPU pixel readback; CRC and surface metadata still sampled; AA must be off; pre-Present count is not actual display refresh'
-          }, indent=2) + '\n')
+          digest=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          (root/'manifest.json').write_text(json.dumps({'status':'experimental update wall-time profiler, runtime untested','control_sha256':digest(Path('build/fps-control/lotrbfme.exe')),'experiment_sha256':digest(root/'lotrbfme.exe'),'options_sha256':digest(root/'apt/options.big'),'log_environment':'BFME_ENGINE_PROFILE_PATH','batch_updates':128,'limits':'normal return only; stops on unmatched scope; partial batch lost; elapsed wall time includes driver waits; no GPU timing'},indent=2)+'\n')
           PY
-          (cd build/fps-baseline && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd build/engine-profiler && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
-      - name: Upload timing experiment
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: bfme-fps-baseline-0.6-dev
-          path: build/fps-baseline/
+          name: bfme-engine-profiler-0.7-dev
+          path: build/engine-profiler/
           if-no-files-found: error
           retention-days: 14
