@@ -5,6 +5,7 @@ on:
     paths:
       - 'mods/experiments/fps-scheduler/inspect_render_calls.py'
       - '.github/workflows/render-call-inspection.yml'
+      - 'mods/experiments/fps-scheduler/inspect_limiter.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,8 +20,14 @@ jobs:
         run: |
           set -o pipefail
           python3 mods/experiments/fps-scheduler/inspect_render_calls.py | tee render-calls.json
+      - name: Inspect limiter loop
+        run: |
+          set -o pipefail
+          python3 mods/experiments/fps-scheduler/inspect_limiter.py | tee limiter-calls.txt
       - uses: actions/upload-artifact@v4
         with:
           name: render-call-evidence
-          path: render-calls.json
+          path: |
+            render-calls.json
+            limiter-calls.txt
           if-no-files-found: error
