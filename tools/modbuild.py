@@ -559,6 +559,30 @@ def build_fpsprobe_timing(pe, feature_dir, probe=False):
     ), probe=probe, defines=("FPSPROBE_TIMING_ONLY=1",))
 
 
+def build_limiter_bridge(pe, feature_dir, probe=False):
+    # Dormant bridge: null callback, original Sleep always executes.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "limiter_bridge", feature_dir.parent.parent / "experiments" /
+        "fps-scheduler" / "limiter_bridge.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    original = pe.read(mod.SITE, len(mod.ORIGINAL))
+    if pe.image_base != 0x400000 or original != mod.ORIGINAL:
+        raise SystemExit("limiter bridge: unexpected original instructions")
+    if pe.read(0x6bf58, 5) != bytes.fromhex("e887c2fdff"):
+        raise SystemExit("limiter bridge: following clock call changed")
+    slot = pe.alloc(bytes(4))
+    stub = pe.next_rva()
+    code = mod.bridge(stub, pe.image_base + slot, original)
+    if pe.alloc(code) != stub:
+        raise SystemExit("limiter bridge: allocation moved")
+    pe.write(mod.SITE, mod.entry(stub))
+    return dict(code_rva=stub, code_len=len(code), detours=[
+        dict(target=mod.SITE, code_rva=stub, code_len=len(code),
+             entry="limiter_bridge_dormant")])
+
+
 def build_render_update_gate(pe, feature_dir, probe=False):
     # Experimental dormant gate. No runtime writer, no extra render pass.
     import importlib.util
@@ -711,6 +735,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "061-limiter-bridge": (build_limiter_bridge,
+                          "dormant limiter bridge; null callback, no extra frames"),
     "060-render-update-gate": (build_render_update_gate,
                               "dormant experimental gate; no runtime writer or extra frames"),
     "059-cadence-probe": (build_cadence_probe,
