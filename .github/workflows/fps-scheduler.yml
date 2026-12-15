@@ -30,3 +30,8 @@ jobs:
         run: |
           cd mods/experiments/fps-scheduler
           python -m unittest -v test_cadence_analyze.py
+      - name: Test extra render pass policy
+        shell: bash
+        run: |
+          g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_render_pass_policy.cpp -o render-policy.exe
+          ./render-policy.exe
