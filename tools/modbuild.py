@@ -559,6 +559,16 @@ def build_fpsprobe_timing(pe, feature_dir, probe=False):
     ), probe=probe, defines=("FPSPROBE_TIMING_ONLY=1",))
 
 
+def build_cadence_probe(pe, feature_dir, probe=False):
+    expected = bytes.fromhex("8b038bcbc745fc00000000ff5014e9fe000000")
+    if pe.read(0x0006BC2B, len(expected)) != expected:
+        raise SystemExit("cadence observer: original update call site changed")
+    return build_feature(pe, feature_dir.parent.parent / "experiments" /
+                         "fps-scheduler" / "cadence_probe.cpp",
+                         "cadence_sample", ((0x0006BC39, "cadence_sample", ()),),
+                         probe=probe)
+
+
 def build_engine_update_probe(pe, feature_dir, probe=False):
     # Verified against the SHA-256-matched widescreen control image.
     # Before: mov eax,[ebx]; mov ecx,ebx; mov [ebp-4],0.
@@ -676,6 +686,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "059-cadence-probe": (build_cadence_probe,
+                          "read-only cadence observer; separate from engine profiler"),
     "058-engine-update-probe": (build_engine_update_probe,
                                 "private engine update wall-time measurement; opt-in environment path"),
     "057-playercam-observe": (build_playercam_observe,
