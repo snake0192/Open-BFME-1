@@ -1,0 +1,34 @@
+import json
+import unittest
+from cadence_analyze import analyze
+
+def fixture(n=601):
+    yield json.dumps(dict(ev="open",schema=1,qfreq="3000000"))
+    for i in range(n):
+        yield json.dumps(dict(ev="tick",q=str(i*100000),seq=i+1,mode=2,f=i//6,cf=i,phase=i%6,anim=i*33,advance=1,net=0))
+
+class Tests(unittest.TestCase):
+    def test_rates(self):
+        r=analyze(fixture())["segments"][0]
+        self.assertAlmostEqual(r["logic_hz"],5)
+        self.assertAlmostEqual(r["client_hz"],30)
+        self.assertAlmostEqual(r["animation_ms_per_s"],990)
+        self.assertEqual(r["hypothetical_60_draw_deadlines"],1200)
+    def test_short(self):
+        self.assertEqual(analyze(fixture(100))["segments"],[])
+    def test_duplicate(self):
+        x=list(fixture())
+        with self.assertRaises(ValueError): analyze(x+x)
+    def test_gap(self):
+        x=list(fixture());del x[20]
+        with self.assertRaises(ValueError): analyze(x)
+    def test_reset(self):
+        x=list(fixture());d=json.loads(x[301]);d["f"]=0;x[301]=json.dumps(d)
+        self.assertIn("transition, stall or reset",analyze(x)["splits"])
+    def test_network(self):
+        x=list(fixture());x[1:]=[json.dumps(dict(json.loads(v),net=1)) for v in x[1:]]
+        self.assertEqual(analyze(x)["segments"],[])
+    def test_clock(self):
+        x=list(fixture());d=json.loads(x[20]);d["q"]="0";x[20]=json.dumps(d)
+        with self.assertRaises(ValueError): analyze(x)
+if __name__=="__main__": unittest.main()
