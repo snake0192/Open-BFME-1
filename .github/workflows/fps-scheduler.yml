@@ -25,3 +25,8 @@ jobs:
         run: |
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_fps_scheduler.cpp -o scheduler-test.exe
           ./scheduler-test.exe
+      - name: Test cadence log analyzer
+        shell: bash
+        run: |
+          cd mods/experiments/fps-scheduler
+          python -m unittest -v test_cadence_analyze.py
