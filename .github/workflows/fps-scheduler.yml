@@ -35,3 +35,9 @@ jobs:
         run: |
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_render_pass_policy.cpp -o render-policy.exe
           ./render-policy.exe
+      - name: Emulate conditional mid-function update gate
+        shell: bash
+        run: |
+          python -m pip install unicorn
+          cd mods/experiments/fps-scheduler
+          python -m unittest -v test_render_update_gate.py
