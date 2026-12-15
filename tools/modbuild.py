@@ -559,6 +559,24 @@ def build_fpsprobe_timing(pe, feature_dir, probe=False):
     ), probe=probe, defines=("FPSPROBE_TIMING_ONLY=1",))
 
 
+def build_engine_update_probe(pe, feature_dir, probe=False):
+    # Verified against the SHA-256-matched widescreen control image.
+    # Before: mov eax,[ebx]; mov ecx,ebx; mov [ebp-4],0.
+    # Original indirect update call stays in place. After: normal-return jump.
+    # Exception paths bypass the end hook; next begin fails closed.
+    for rva, expected in (
+            (0x0006BC2B, "8b038bcbc745fc00000000ff5014e9fe000000"),
+            (0x0006E910, "5153568bf1")):
+        if pe.read(rva, len(bytes.fromhex(expected))) != bytes.fromhex(expected):
+            raise SystemExit(f"engine profiler baseline mismatch at 0x{rva:08X}")
+    return build_feature(pe, feature_dir.parent.parent / "experiments" /
+                         "engine-profiler" / "engine_update_probe.cpp",
+                         "profile_update_begin", (
+        (0x0006BC2B, "profile_update_begin", ()),
+        (0x0006BC39, "profile_update_end", ()),
+    ), probe=probe)
+
+
 def build_fpsrender(pe, feature_dir, probe=False):
     """One field store, no pokes: the render rate doubled, the simulation
     sub-step count left exactly as retail has it."""
@@ -658,6 +676,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "058-engine-update-probe": (build_engine_update_probe,
+                                "private engine update wall-time measurement; opt-in environment path"),
     "057-playercam-observe": (build_playercam_observe,
                               "read-only camera-state experiment; replaces 043 in private test builds"),
     "055-ac-attack-view": (build_ac_attack_view,
