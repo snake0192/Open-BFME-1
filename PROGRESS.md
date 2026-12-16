@@ -2,6 +2,25 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## Handoff to ChatGPT · 2026-12-16
+
+The next decision depends on the first offline Windows game test of the
+combined 0.9-dev build. No result has been reported for this package.
+Start with [NEXT_STEPS.md](NEXT_STEPS.md). Keep simulation speed unchanged.
+
+| Commit | Change |
+| --- | --- |
+| `140008e9bf` | Added x87, XMM and MXCSR preservation around the optional callback and emulated both terrain call boundaries. |
+| `618360b630` | Made unknown scene state deny extra passes and added deadline checks and counters to the controller model. |
+| `356b951862` | Consolidated push checks and verified the complete candidate against the control. This is the Windows test source. |
+| `4f8fd279ec` | Added render evidence and Windows instructions. Only documentation changed. |
+
+At handoff, local verification on `4f8fd279ec` passed again. The ledger
+contained 173,472 functions, 92,376 symbols and 2,454 data rows. All 19
+Python scheduler tests and all four C++03 test programs passed. The
+[documentation run](https://github.com/snake0192/Open-BFME-1/actions/runs/49809651767)
+was still running when checked. Use the verified build below for the test.
+
 ## Verified checkpoint
 
 Source commit 356b951862f595f5e38ec4f23edad0847ca3b49d passed all five jobs in
@@ -36,4 +55,4 @@ controller and counters are models only. Earlier smoke tests used other
 builds. Preserve stable distribution, German campaigns and baseline.
 
 ## Handoff protocol
-One writing agent at a time. Scheduled ChatGPT development is paused for Codex handoff; user can resume it when Codex stops. Before editing, fetch current branch, inspect latest commits and CI, read AGENTS.md and NEXT_STEPS.md. Do not overwrite newer work or push to master. Update this file with actual source SHA, CI run links, tests, limitations and next task before handing back. Never claim unrun tests. Keep stable distribution and baseline untouched. No upstream PRs, no untested release, no active extra frames until evidence supports safety.
+One writing agent at a time. Codex hands the next development session to ChatGPT. Check for an active writer before resuming. Before editing, fetch current branch, inspect latest commits and CI, read AGENTS.md and NEXT_STEPS.md. Do not overwrite newer work or push to master. Update this file with actual source SHA, CI run links, tests, limitations and next task before handing back. Never claim unrun tests. Keep stable distribution and baseline untouched. No upstream PRs, no untested release, no active extra frames until evidence supports safety.
