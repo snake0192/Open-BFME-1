@@ -52,11 +52,30 @@ does not establish that repeating the surrounding work is safe.
   945f09 and loops at 945f14. Repeating flush may change object lifetimes.
   Skipping it wholesale could leave queued work or stale device state.
 
+## Static paths and model constraints
+
+The display inspector uses display_paths.py to follow forward branches,
+merge identical event sequences and check 112 distinct signatures. It
+assumes calls return normally and explores both outcomes without proving
+that all conditions can coexist. It checks lock pairing, no End_Render on
+failed or suppressed entry, and the early, normal and absent UI sequences.
+The independent nested sites confirm the visibility call, shadow store,
+particle queue, disposal path and both clock stores in the original binary.
+These are static observations. No probes write into a running game.
+
+The model accepts only a fresh, monotonically numbered snapshot, on the
+owner thread with explicit FX state support, an unlocked UI and pinned
+resources. A snapshot change aborts an in-progress scope. The draw policy
+excludes visibility recomputation, terrain upload, particle queueing,
+scene flush and deletion even with all synthetic evidence set to SAFE.
+An alternative presentation route would need to consume prepared data.
+
 ## Decision
 
 Keep the callback null, marker zero and terrain experiment offline.
-The C++ controller is a model. A checkpoint needs measured remaining
-cost including cleanup. A failed checkpoint latches a fault and requires
+The C++ controller is a model. A normal completion reserves cleanup time.
+Checkpoints supply remaining work cost separately. Both must fit strictly
+before the next normal deadline. A failed checkpoint latches a fault and requires
 the caller to leave scope immediately. Counters do not measure real GPU
 time. Before considering a writer, establish immutable visibility and
 draw inputs, resource lifetime across flush, device and UI ownership,

@@ -97,3 +97,6 @@ for site,(call,thunk,target) in SITES.items():
     for i in nested:
         if any(o.type==X86_OP_MEM and o.access & CS_AC_WRITE for o in i.operands):
             print(f"explicit write {i.address:#x} {i.mnemonic} {i.op_str}")
+
+from display_paths import report
+report(pe, ins)

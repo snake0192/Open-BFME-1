@@ -13,45 +13,53 @@ struct Telemetry {
 class Controller {
     Telemetry counters_;
     bool ready_, busy_, fault_;
-    Time earliest_, deadline_, last_;
+    Time earliest_, deadline_, last_, generation_, cleanup_;
     unsigned char flag_;
     Controller(const Controller &);
     Controller &operator=(const Controller &);
 public:
     Controller():ready_(false),busy_(false),fault_(false),earliest_(0),
-      deadline_(0),last_(0),flag_(0) {}
-    void normalCompleted(Time now,Time nextNormal) {
+      deadline_(0),last_(0),generation_(0),cleanup_(0),flag_(0) {}
+    // Reserve cleanup separately so callers cannot accidentally spend it
+    // on a later stage. A generation identifies a single completed snapshot.
+    void normalCompleted(Time now,Time nextNormal,Time generation,Time cleanup) {
         if(busy_ || now<last_) { fault_=true;ready_=false;return; }
         last_=now;
         ready_=false;
-        if(fault_ || nextNormal<=now) return;
+        if(fault_ || generation<=generation_) {invalidate();return;}
+        generation_=generation;
+        if(nextNormal<=now || !cleanup || cleanup>=nextNormal-now) return;
+        cleanup_=cleanup;
         // Midpoint of measured remaining interval, not a new simulation clock.
         earliest_=now+(nextNormal-now)/2;
         deadline_=nextNormal;
         ready_=true;
     }
     void invalidate() {ready_=false;fault_=true;}
+    bool fits(Time now,Time cost) const {
+        return now<deadline_ && cleanup_<deadline_-now &&
+               cost && cost<deadline_-now-cleanup_;
+    }
     bool begin(Time now,Time cost,const Context &c) {
         if(busy_) {++counters_.nested;return false;}
         if(now<last_) {invalidate();return false;}
         last_=now;
         if(fault_ || !ready_) return false;
-        if(!allowedExtra(c)) {ready_=false;return false;}
+        if(c.generation!=generation_ || !allowedExtra(c)) {ready_=false;return false;}
         if(now<earliest_) return false;
-        if(now>=deadline_ || !cost || cost>=deadline_-now) {
+        if(!fits(now,cost)) {
             ++counters_.budgetDenied;ready_=false;return false;
         }
         ++counters_.entered;ready_=false;busy_=true;flag_=1;return true;
     }
-    // Caller includes cleanup margin in remainingCost. Never add to now:
-    // a wrapped sum could otherwise admit work beyond the deadline.
+    // remainingCost excludes the protected cleanup reserve.
     bool checkpoint(Time now,Time remainingCost,const Context &c) {
         if(!busy_ || fault_) return false;
-        if(now<last_ || !allowedExtra(c)) {
+        if(now<last_ || c.generation!=generation_ || !allowedExtra(c)) {
             ++counters_.aborted;invalidate();return false;
         }
         last_=now;
-        if(now>=deadline_ || !remainingCost || remainingCost>=deadline_-now) {
+        if(!fits(now,remainingCost)) {
             ++counters_.budgetDenied;
             ++counters_.aborted;invalidate();return false;
         }

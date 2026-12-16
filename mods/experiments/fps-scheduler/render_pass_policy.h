@@ -9,9 +9,14 @@ enum Operation { SIMULATION, CAMERA_UPDATE, PARTICLE_UPDATE, ANIMATION_ADVANCE,
  PARTICLE_QUEUE, SCENE_FLUSH, PENDING_DELETE, RENDER_ENTRY, RENDER_EXIT, COUNT };
 struct Context {
  Evidence offline, active, device, snapshot, idle, normalComplete;
+ // Issued by a future snapshot producer, never a wrapping game clock.
+ unsigned long long generation;
+ Evidence ownerThread, fxStateSupported, uiUnlocked, resourcesPinned;
  Evidence operation[COUNT];
  Context():offline(UNKNOWN),active(UNKNOWN),device(UNKNOWN),snapshot(UNKNOWN),
-           idle(UNKNOWN),normalComplete(UNKNOWN) {
+           idle(UNKNOWN),normalComplete(UNKNOWN),generation(0),
+           ownerThread(UNKNOWN),fxStateSupported(UNKNOWN),uiUnlocked(UNKNOWN),
+           resourcesPinned(UNKNOWN) {
   for(int i=0;i<COUNT;++i) operation[i]=UNKNOWN;
  }
 };
@@ -19,6 +24,8 @@ inline bool update(Operation o) {return o>=SIMULATION && o<=OBJECT_FRAME_UPDATE;
 inline bool allowedExtra(const Context &c) {
  if(c.offline!=SAFE || c.active!=SAFE || c.device!=SAFE ||
  c.snapshot!=SAFE || c.idle!=SAFE || c.normalComplete!=SAFE) return false;
+ if(!c.generation || c.ownerThread!=SAFE || c.fxStateSupported!=SAFE ||
+    c.uiUnlocked!=SAFE || c.resourcesPinned!=SAFE) return false;
  for(int i=VIEW_DRAW;i<COUNT;++i) if(c.operation[i]!=SAFE) return false;
  return true;
 }
@@ -26,7 +33,10 @@ inline bool execute(Pass p,Operation o,const Context &c) {
  if(o<SIMULATION || o>=COUNT) return false;
  if(p==NORMAL) return true;
  if(p!=EXTRA || !allowedExtra(c)) return false;
- return !update(o);
+ // Only consume prepared draw data. The retail flush performs disposal.
+ // Even a positive review of a boundary cannot authorize replaying mutations.
+ return !update(o) && o!=PENDING_DELETE && o!=SCENE_FLUSH &&
+        o!=PARTICLE_QUEUE && o!=VISIBILITY_CHECK && o!=TERRAIN_UPLOAD;
 }
 }
 #endif

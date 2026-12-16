@@ -1,0 +1,62 @@
+# BFME Modern 0.9-dev graphics investigation
+
+The reported completion line has no confirmed location, map or resolution.
+The Windows report establishes that the dormant build ran. It does not
+identify a regression. The tests below use the SHA-256 checked BFME 1.03
+image. All addresses are RVAs except explicit VAs.
+
+## Building completion
+
+* DozerActionDoActionState_update.cpp clears construction state and model
+  flags, reevaluates the visual condition, notifies the owner and runs build
+  completion callbacks. In the local branch, 2b9706 pushes 4.0, numeric
+  event 1 and the position at object offset 38h. The call at 2b9711 goes
+  through 8b8e to Radar::createEvent at 108140. That function can call
+  internalCreateEvent at 107d60 through 280d8.
+* The table row at VA 12abc5c contains type 1 and RGBA endpoints
+  (128,128,255,255) and (128,255,255,255). Neither proves a visible
+  color. W3DRadarDrawEvents.cpp calls type 1 GENERIC while the producer
+  calls it CONSTRUCTION. The compare at 6c3304 and the call at 6c3314
+  lead to 6c1c70, which passes the string PingGeneric at VA 111d810.
+  Active event processing can play sound, create a ping, position it and
+  fade it. Suppressing that event could remove legitimate feedback.
+* Another minimap path at 6c0fa0 projects the tactical camera into four
+  view-box points and copies them into the Palantir. It is separate from
+  event positioning. The Hor+ camera may affect the input to this path.
+* If the line is in world space, inspect model changes, projected shadows
+  and terrain. The display reaches shroud and taint before Begin_Render.
+  Current evidence does not connect a specific completion to a terrain
+  write or a visible pixel. The dozer path need not be the path used by
+  the reported faction or structure.
+
+## UI coordinates
+
+| Layer | Retail behavior | Implication |
+| --- | --- | --- |
+| World | 040 changes the tactical camera plane, including a filtered direct transform path. | World field of view supplies no HUD layout rule. |
+| APT | 7833e0 caches movie and device dimensions, computes independent axis scales and reciprocals, and scales the matrix including translation. 7831b0 transforms one point. | A 1024×768 synthetic movie on 1920×1080 uses 1.875 horizontally and 1.40625 vertically. A square would be 4/3 as wide as high under that matrix. Actual movie dimensions are unknown. |
+| Menus and HUD | Main menu 51f3a0 and options 563370 construct separate APT screens. Feature 048 changes the options panel. The Palantir accepts radar and view-box data. | Verify menu, HUD and pointer separately, including German labels. A shared blanket scale risks applying the transform twice. |
+| Native windows | 4795f0 sums parent offsets and includes both far edges. | Moving only the displayed pixels can leave controls outside their hit targets. |
+| Minimap | 107c50 subtracts the window origin. 107ab0 uses the fitted rectangle from 106fc0. 6c0ed0 converts 128-cell positions with inverted Y. 106c60 clamps input to 0–127. | The extreme coordinate 128 before clamping is not evidence of an out-of-bounds write. |
+
+The tests execute the retail APT scale routine with simulated dimension
+queries through a resize and return to 4:3. A separate offline uniform fit
+in gui_geometry.py gives 240-pixel side margins in the synthetic 16:9 case.
+It pairs drawing with inverse clicks and rejects margins. It does not move
+the in-game HUD.
+
+A reproducible boundary case uses a 128×384 radar widget and 1024×2048 map.
+The fitted Y interval is 64–320. Retail clicks at those edges yield 106
+and 21 because the taller-map branch divides Y by the entire widget height.
+The reference inverse yields 127 and 0 after clamping. Both yield 64 at
+center. This synthetic tall widget is not established for the user's HUD.
+Do not infer the reported widescreen issue from this case.
+
+## Verification
+
+Run `python3 -m unittest -v test_graphics_paths` in this directory with
+tools/requirements.txt installed. The staged build compares twelve code
+ranges across baseline, Hor+ control and dormant candidate. The separate
+full-image verifier checks all candidate differences from control, including
+the scene, limiter and display detours. Equal instructions cannot establish
+identical runtime inputs, timing or device behavior.
