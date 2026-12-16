@@ -64,7 +64,7 @@ for start,size in ((0x71bbc0,572),(0x727e00,684),(0x727a80,708)):
     for i in body:
         if i.mnemonic.startswith("call") or i.mnemonic.startswith("ret"):
             resolved=""
-            if i.operands and i.operands[0].type==X86_OP_IMM:
+            if i.mnemonic=="call" and i.operands[0].type==X86_OP_IMM:
                 dst=i.operands[0].imm
                 thunk=list(cs.disasm(pe.get_data(dst,5),dst))
                 if thunk and thunk[0].mnemonic=="jmp" and thunk[0].operands[0].type==X86_OP_IMM:
@@ -77,3 +77,23 @@ print("Inner display indirect call inventory:")
 for i in ins:
     if i.mnemonic=="call" and i.operands[0].type!=X86_OP_IMM:
         print(f"{i.address:08x} {i.bytes.hex()} {i.op_str}")
+
+# Check the actual call context before relying on the offline mock ABI.
+from terrain_probe import SITES
+import struct
+for site,(call,thunk,target) in SITES.items():
+    setup=bytes.fromhex("8d542420 52 8bcd c744243c00000000")
+    assert pe.get_data(site-len(setup),len(setup))==setup
+    assert pe.get_data(site,5)==call
+    assert site+5+struct.unpack("<i",call[1:])[0]==thunk
+    assert pe.get_data(thunk,5)==b"\xe9"+struct.pack("<i",target-thunk-5)
+    assert pe.get_data(site+5,5)==bytes.fromhex("8a4535 84c0")
+    nested=list(cs.disasm(pe.get_data(target,708),target))
+    assert sum(i.size for i in nested)==708
+    returns=[i for i in nested if i.mnemonic.startswith("ret")]
+    assert returns and all(i.bytes==bytes.fromhex("c20400") for i in returns)
+    print(f"Interpolation {site:#x} -> {target:#x}, ECX=EBP, one stack argument, RET 4")
+    from capstone import CS_AC_WRITE
+    for i in nested:
+        if any(o.type==X86_OP_MEM and o.access & CS_AC_WRITE for o in i.operands):
+            print(f"explicit write {i.address:#x} {i.mnemonic} {i.op_str}")

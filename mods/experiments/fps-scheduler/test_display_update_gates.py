@@ -72,5 +72,48 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(entry(site,STUB)),len(original))
         with self.assertRaises(ValueError):
             gate(0,STUB,FLAG,b"")
-if __name__=="__main__":
-    unittest.main()
+
+class TerrainTests(unittest.TestCase):
+    def test_interpolation_boundary(self):
+        from terrain_probe import SITES, probe
+        for site,(original,thunk,target) in SITES.items():
+            with self.assertRaises(ValueError):
+                probe(site,STUB,FLAG,bytes(5))
+            for flags in (0x202,0x247,0xad7):
+                reference=None
+                for marker in (None,0,2,255,1):
+                    u=Uc(UC_ARCH_X86,UC_MODE_32)
+                    for addr in {a & ~0xfff for a in (BASE+site,BASE+STUB,BASE+thunk,BASE+target,FLAG,STACK)}:
+                        u.mem_map(addr,0x1000)
+                    patch=b"\xe8"+struct.pack("<i",STUB-site-5)
+                    u.mem_write(BASE+site,original if marker is None else patch)
+                    u.mem_write(BASE+STUB,probe(site,STUB,FLAG,original))
+                    u.mem_write(FLAG,bytes([marker or 0]))
+                    u.mem_write(BASE+thunk,b"\xe9"+struct.pack("<i",target-thunk-5))
+                    u.mem_write(BASE+target,bytes.fromhex("ff4104 31c0 c20400"))
+                    esp=STACK+0x800
+                    u.mem_write(esp,struct.pack("<I",esp+0x24))
+                    initial=[1,2,OBJ,esp+0x24,5,6,OBJ,esp,flags]
+                    for r,v in zip(REGS,initial):
+                        u.reg_write(r,v)
+                    end=BASE+site+5
+                    u.emu_start(BASE+site,end if marker==1 else BASE+target,count=10)
+                    if marker!=1:
+                        self.assertEqual(u.reg_read(UC_X86_REG_EIP),BASE+target)
+                        self.assertEqual(u.mem_read(esp-4,8),struct.pack("<II",end,esp+0x24))
+                        self.assertEqual(u.reg_read(UC_X86_REG_ECX),OBJ)
+                        self.assertEqual(u.reg_read(UC_X86_REG_EFLAGS),flags)
+                        u.emu_start(BASE+target,end,count=5)
+                    self.assertEqual(u.reg_read(UC_X86_REG_EIP),end)
+                    regs=[u.reg_read(r) for r in REGS]
+                    self.assertEqual(regs[-2],esp+4)
+                    self.assertEqual(u.mem_read(OBJ+4,1),bytes([int(marker!=1)]))
+                    if marker is None:
+                        reference=regs
+                    if marker==1:
+                        initial[-2]+=4
+                        self.assertEqual(regs,initial)
+                    else:
+                        self.assertEqual(regs,reference)
+
+if __name__=="__main__": unittest.main()
