@@ -5,10 +5,15 @@ enum Pass { NORMAL, EXTRA };
 enum Evidence { UNKNOWN, SAFE, UNSAFE };
 enum Operation { SIMULATION, CAMERA_UPDATE, PARTICLE_UPDATE, ANIMATION_ADVANCE,
  TERRAIN_TRACK_UPDATE, UI_UPDATE, OBJECT_FRAME_UPDATE, VIEW_DRAW,
- SHADOW_DRAW, PARTICLE_DRAW, UI_DRAW, PRESENT, COUNT };
+ SHADOW_DRAW, PARTICLE_DRAW, UI_DRAW, PRESENT, TERRAIN_UPLOAD, VISIBILITY_CHECK,
+ PARTICLE_QUEUE, SCENE_FLUSH, PENDING_DELETE, RENDER_ENTRY, RENDER_EXIT, COUNT };
 struct Context {
  Evidence offline, active, device, snapshot, idle, normalComplete;
  Evidence operation[COUNT];
+ Context():offline(UNKNOWN),active(UNKNOWN),device(UNKNOWN),snapshot(UNKNOWN),
+           idle(UNKNOWN),normalComplete(UNKNOWN) {
+  for(int i=0;i<COUNT;++i) operation[i]=UNKNOWN;
+ }
 };
 inline bool update(Operation o) {return o>=SIMULATION && o<=OBJECT_FRAME_UPDATE;}
 inline bool allowedExtra(const Context &c) {

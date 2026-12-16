@@ -4,6 +4,8 @@
 using namespace bfme_render;
 int main() {
  Context c;
+ assert(!allowedExtra(c));
+ for(int i=0;i<COUNT;++i) assert(c.operation[i]==UNKNOWN);
  c.offline=c.active=c.device=c.snapshot=c.idle=c.normalComplete=SAFE;
  for(int i=0;i<COUNT;++i)c.operation[i]=SAFE;
  assert(allowedExtra(c));
