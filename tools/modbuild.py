@@ -608,6 +608,47 @@ def build_render_update_gate(pe, feature_dir, probe=False):
              entry="render_update_gate_dormant")])
 
 
+def build_display_update_gates(pe, feature_dir, probe=False):
+    """Requires 060 earlier in the same build. Reuse its exact zero marker."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "display_update_gates", feature_dir.parent.parent / "experiments" /
+        "fps-scheduler" / "display_update_gates.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    patch = pe.read(0x71445f, 5)
+    if pe.image_base != mod.BASE or patch[0] != 0xe9:
+        raise SystemExit("display gates require 060-render-update-gate first")
+    existing = 0x714464 + struct.unpack("<i", patch[1:])[0]
+    if not pe.cave_rva <= existing < pe.cave_rva + pe.cave_used:
+        raise SystemExit("display gates: unexpected scene gate address")
+    head = pe.read(existing, 10)
+    if head[:3] != bytes.fromhex("9c803d") or head[7:] != bytes.fromhex("01740b"):
+        raise SystemExit("display gates: unexpected scene gate signature")
+    flag_va = struct.unpack("<I", head[3:7])[0]
+    flag = flag_va - pe.image_base
+    if not pe.cave_rva <= flag < existing or pe.read(flag, 1) != bytes(1):
+        raise SystemExit("display gates: invalid shared marker")
+    # Validate both regions before modifying either. Incoming branch at
+    # 0x6eb54c targets the beginning of the particle region, not its interior.
+    if pe.read(0x6eb54c, 2) != bytes.fromhex("750f"):
+        raise SystemExit("display gates: original camera branch changed")
+    for site, original in mod.REGIONS.items():
+        if pe.read(site, len(original)) != original:
+            raise SystemExit("display gates: original region changed")
+    detours = []
+    for site, original in sorted(mod.REGIONS.items()):
+        stub = pe.next_rva()
+        code = mod.gate(site, stub, flag_va, original)
+        if pe.alloc(code) != stub:
+            raise SystemExit("display gates: allocation moved")
+        pe.write(site, mod.entry(site, stub))
+        detours.append(dict(target=site, code_rva=stub, code_len=len(code),
+                            entry="display_update_gate_dormant"))
+    return dict(code_rva=detours[0]["code_rva"],
+                code_len=sum(d["code_len"] for d in detours), detours=detours)
+
+
 def build_cadence_probe(pe, feature_dir, probe=False):
     expected = bytes.fromhex("8b038bcbc745fc00000000ff5014e9fe000000")
     if pe.read(0x0006BC2B, len(expected)) != expected:
@@ -735,6 +776,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "062-display-update-gates": (build_display_update_gates,
+                                 "dormant camera and particle gates; requires 060"),
     "061-limiter-bridge": (build_limiter_bridge,
                           "dormant limiter bridge; null callback, no extra frames"),
     "060-render-update-gate": (build_render_update_gate,
