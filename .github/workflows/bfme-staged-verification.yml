@@ -70,6 +70,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 -m pip install -r tools/requirements.txt
+      - name: Check retail construction, radar and GUI coordinates
+        working-directory: mods/experiments/fps-scheduler
+        run: python3 -m unittest -v test_graphics_paths
       - name: Inspect exact baseline instructions
         run: |
           set -o pipefail
@@ -237,11 +240,43 @@ jobs:
           (root/'manifest.json').write_text(json.dumps({'status':'combined dormant renderer and limiter gates, runtime untested','control_sha256':digest(Path('build/fps-control/lotrbfme.exe')),'experiment_sha256':digest(root/'lotrbfme.exe'),'options_sha256':digest(root/'apt/options.big'),'flag_rva':hex(flag),'gate_rva':hex(stub),'callback_rva':hex(slot),'bridge_rva':hex(ls),'display_gates':display_gates,'limits':'flag initialized zero; no runtime writer; no additional frames or simulation steps'},indent=2)+'\n')
           PY
           (cd build/combined-gates && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - name: Compare graphics paths and reproduce the Windows-tested dormant EXE
+        run: |
+          echo 'd5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf  build/combined-gates/lotrbfme.exe' | sha256sum -c
+          python3 - <<'PYCODE'
+          import json, pefile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'mods/experiments/fps-scheduler')
+          from inspect_render_calls import BASE
+          control = Path('build/fps-control')
+          candidate = Path('build/combined-gates')
+          manifest = json.loads((candidate/'manifest.json').read_text())
+          assert manifest['experiment_sha256'] == 'd5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf'
+          images = [pefile.PE(str(p), fast_load=True) for p in
+                    (BASE, control/'lotrbfme.exe', candidate/'lotrbfme.exe')]
+          for rva, size in [(0x2b8ff0,1936), (0x108140,251), (0x107d60,510),
+                            (0x6c3170,729), (0x6c0ed0,78), (0x6c0fa0,577),
+                            (0x107ab0,327), (0x4795f0,84), (0x7833e0,642),
+                            (0x71bbc0,572), (0x727e00,684), (0x727a80,708)]:
+              original, a, b = [pe.get_data(rva,size) for pe in images]
+              assert len(original) == size and original == a == b, hex(rva)
+          PYCODE
+          mkdir -p build/fps-control/apt
+          cp build/combined-gates/apt/options.big build/fps-control/apt/
+          cp build/combined-gates/SOURCE-COMMIT.txt build/fps-control/
+          (cd build/fps-control && sha256sum lotrbfme.exe apt/options.big SOURCE-COMMIT.txt > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
       - uses: actions/upload-artifact@v4
         with:
           name: bfme-combined-gates-0.9-dev
           path: build/combined-gates/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bfme-horplus-control-0.9-dev
+          path: build/fps-control/
           if-no-files-found: error
           retention-days: 14
