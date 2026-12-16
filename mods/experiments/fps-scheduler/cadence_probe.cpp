@@ -28,8 +28,21 @@ static Sample samples[128];
 static unsigned count, seq, owner, state;
 static Tick last, frequency;
 static FILE *out;
+static Tick updateStarted;
+static unsigned updateThread, updatePending, updateFault;
+extern "C" __declspec(dllexport) void __cdecl cadence_begin() {
+    if(updateFault) return;
+    if(updatePending || !qpc(&updateStarted)) {updateFault=1;return;}
+    updateThread=tid();
+    updatePending=1;
+}
+
 extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
-    if(state==2) return;
+    if(state==2 || updateFault) return;
+    Tick updateEnded;
+    if(!updatePending || tid()!=updateThread || !qpc(&updateEnded) ||
+       updateEnded<updateStarted) {updateFault=1;return;}
+    updatePending=0;
     if(!state) {
         const char *path=env("BFME_CADENCE_PATH");
         if(!path || !*path || !qpf(&frequency) || !frequency) {state=2;return;}
@@ -43,6 +56,8 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
     if(tid()!=owner || !qpc(&now) || (seq && now<last) || seq==0xffffffffu) {
         state=2;return;
     }
+    if(print_file(out,"{\"ev\":\"update_span\",\"begin\":\"%I64u\",\"end\":\"%I64u\",\"thread\":%u}\n",
+                  updateStarted,updateEnded,updateThread)<0) {state=2;return;}
     last=now;
     Sample &s=samples[count++];
     s.time=now;s.seq=++seq;

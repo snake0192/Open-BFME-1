@@ -131,6 +131,9 @@ jobs:
       - name: Check Windows launcher syntax
         shell: pwsh
         run: |
+          $newErrors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'tools/windows/Prepare-Modern010.ps1'), [ref]$null, [ref]$newErrors)
+          if ($newErrors.Count -gt 0) { throw 'Preparation script syntax error' }
           $tokens = $null
           $errors = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'tools/windows/Start-Modern.ps1'), [ref]$tokens, [ref]$errors)
@@ -278,6 +281,14 @@ jobs:
           cp build/combined-gates/apt/options.big build/fps-control/apt/
           cp build/combined-gates/SOURCE-COMMIT.txt build/fps-control/
           (cd build/fps-control && sha256sum lotrbfme.exe apt/options.big SOURCE-COMMIT.txt > SHA256SUMS.txt)
+      - name: Build live update timing diagnostic
+        run: |
+          mkdir -p build/modern010/apt
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe -o build/modern010/lotrbfme.exe
+          cp mods/dist/apt/options.big build/modern010/apt/
+          cp tools/windows/*.ps1 build/modern010/
+          git rev-parse HEAD > build/modern010/SOURCE-COMMIT.txt
+          (cd build/modern010 && sha256sum lotrbfme.exe apt/options.big *.ps1 > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
       - uses: actions/upload-artifact@v4
@@ -298,3 +309,8 @@ jobs:
           path: build/no-horplus/
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bfme-modern010-live-diagnostics
+          path: build/modern010/
+          if-no-files-found: error

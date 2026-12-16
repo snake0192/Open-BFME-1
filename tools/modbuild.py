@@ -655,7 +655,8 @@ def build_cadence_probe(pe, feature_dir, probe=False):
         raise SystemExit("cadence observer: original update call site changed")
     return build_feature(pe, feature_dir.parent.parent / "experiments" /
                          "fps-scheduler" / "cadence_probe.cpp",
-                         "cadence_sample", ((0x0006BC39, "cadence_sample", ()),),
+                         "cadence_begin", ((0x0006BC2B, "cadence_begin", ()),
+                                           (0x0006BC39, "cadence_sample", ())),
                          probe=probe)
 
 

@@ -121,3 +121,22 @@ controller and counters are models only. Earlier smoke tests used other builds; 
 
 ## Handoff protocol
 One writing agent at a time. Check for an active writer before resuming. Before editing, fetch current branch, inspect latest commits and CI, read AGENTS.md and NEXT_STEPS.md. Do not overwrite newer work or push to master. Update this file with actual source SHA, CI run links, tests, limitations and next task before handing back. Never claim unrun tests. Keep stable distribution and baseline untouched. No upstream PRs, no untested release, no active extra frames until evidence supports safety.
+
+## Live update timing preparation
+
+The cadence probe now brackets the verified normal update call at 6bc2b
+and its return at 6bc39. Both callbacks are cdecl shim callbacks. QPC and
+GetCurrentThreadId come from the existing verified import table. Reentry,
+thread change, counter failure or reversed time disables sampling. The
+reported span includes the complete update, so render and disposal need
+separate verified boundaries. The probe still writes buffered cadence
+records and synchronous span records, whose logging overhead requires
+measurement under Windows.
+
+Prepare-Modern010.ps1 creates a separate installation copy and profile
+backup after checking the known source hash and rejecting reparse points.
+It can invoke the existing resolution assistant and writes a JSON report.
+The 60 option rejects activation pending safety evidence. The CI package
+contains a separate diagnostic EXE. The preparation script currently accepts
+the existing verified source EXEs and does not install this diagnostic EXE
+automatically. Live runtime and backup recovery require Windows validation.
