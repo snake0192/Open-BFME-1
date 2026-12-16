@@ -2,32 +2,14 @@
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## Next decision · graphics comparison
+## Next development batch — Codex
 
-The original Windows smoke test passed. The reported executable hash was
-reproduced in CI. Do not request another full smoke test.
+A/B completed; both versions reproduce the white line. See GRAPHICS_EVIDENCE.md. Do not repeat the full smoke or A/B test. No evidence that 060–062 are necessary for the symptom.
 
-1. Collect the [short A/B comparison](mods/experiments/fps-scheduler/WINDOWS_GRAPHICS_AB.md)
-   from run 49852215093. Record clip timestamps, map, faction, structure,
-   resolution, scaling and whether the line moves with the camera.
-2. If only B reproduces consistently, isolate 060, 061 and 062 using the
-   pinned Hor+ control. Keep 062 paired with its required 060 marker.
-   If both reproduce, separate common Hor+ effects from retail using a
-   4:3 reference. If neither reproduces, retain the save and avoid guessing.
-3. For a minimap line examine PingGeneric and the Palantir view box. For
-   a world-space line inspect the model transition, shadows and terrain
-   on the affected frame. Keep normal completion notifications intact.
-4. Identify the affected movie and its actual logical and device sizes
-   from the GUI report. Check German text, pointer alignment, HUD anchors
-   and minimap separately. Test changes with the native transform and hit
-   fixtures in test_graphics_paths.py. Preserve 4:3. Do not install a
-   global transform based solely on the synthetic geometry.
-5. For renderer work, next establish a read-only normal-frame record of
-   snapshot ownership, device status, lock transitions, visibility, disposal,
-   terrain clock and cleanup timing. Compare it with the static signatures.
-   Require measured Windows CPU/OS support, resource lifetime and bounded
-   cleanup before considering any callback. Keep marker zero, callback null,
-   terrain probes offline and extra rendering disabled. No stable release.
+1. Trace the Gondor farm completion path specifically, including radar event producers, PingGeneric, Palantir view box and screen-space drawing. Distinguish original behavior from shared Hor+ or other common modifications. Keep notifications intact. Design a minimal 4:3 or no-Hor+ comparison only if static evidence cannot resolve the cause. Do not assert exact pixel location from the report alone.
+2. Continue GUI inventory and aspect-aware layout/hit tests independently. User reports correct hit alignment and no distortion/offset in A/B; no global scaling patch justified. Identify actual movie sizes and HUD anchors before changes.
+3. Implement and test a bounded read-only normal-frame diagnostic model/observer for snapshot ownership, device status, lock transitions, visibility, disposal and terrain timing. Establish safe hook evidence before integrating. Keep marker zero, callback null and terrain probes offline; no extra rendering. Require measured CPU/OS support and cleanup bounds before activation.
+4. Batch independent verified work, run staged CI, update handoff with exact source and tests. Ask for targeted Windows evidence only if necessary. No stable release.
 
 ## Repeatable checks
 
