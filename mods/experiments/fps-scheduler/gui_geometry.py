@@ -44,3 +44,18 @@ def radar_cell(x, y, bounds):
         return None
     return (min(127, (x-left)*128//(right-left)),
             min(127, (bottom-y)*128//(bottom-top)))
+
+
+def hud_region(viewport, left, top, width, height, *, right=False, bottom=False):
+    """Project a measured HUD rectangle with optional screen-edge anchoring.
+
+    Insets are measured from the selected edges in logical units.
+    The returned pixel bounds serve both drawing and hit testing.
+    """
+    if (min(left, top) < 0 or width <= 0 or height <= 0 or
+            left + width > viewport.width or top + height > viewport.height):
+        raise ValueError("HUD rectangle outside logical canvas")
+    scale = viewport.transform[0]
+    x = viewport.pixels_x - (left + width)*scale if right else left*scale
+    y = viewport.pixels_y - (top + height)*scale if bottom else top*scale
+    return x, y, x + width*scale, y + height*scale

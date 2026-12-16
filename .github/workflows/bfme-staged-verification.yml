@@ -143,6 +143,13 @@ jobs:
           mkdir -p build/fps-control
           python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus -o build/fps-control/lotrbfme.exe | tee build/fps-control/BUILD.txt
           echo '63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803  build/fps-control/lotrbfme.exe' | sha256sum -c
+      - name: Build comparison without Hor+
+        run: |
+          mkdir -p build/no-horplus/apt
+          cp mods/dist/lotrbfme.exe build/no-horplus/
+          cp mods/dist/apt/options.big build/no-horplus/apt/
+          git rev-parse HEAD > build/no-horplus/SOURCE-COMMIT.txt
+          (cd build/no-horplus && sha256sum lotrbfme.exe apt/options.big SOURCE-COMMIT.txt > SHA256SUMS.txt)
       - name: Check profiler imports and baseline call site
         run: |
           python3 - <<'PY'
@@ -278,5 +285,11 @@ jobs:
         with:
           name: bfme-horplus-control-0.9-dev
           path: build/fps-control/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bfme-no-horplus-control-0.9-dev
+          path: build/no-horplus/
           if-no-files-found: error
           retention-days: 14

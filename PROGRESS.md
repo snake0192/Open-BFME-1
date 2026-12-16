@@ -2,6 +2,26 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## Gondor farm and renderer diagnostics
+
+The Windows A/B result remains the latest runtime evidence. Both variants
+showed the white line at 1920×1080 with aligned GUI input. The immediate
+build path and dozer completion have different radar behavior. The exact
+farm producer and the affected pixels remain unconfirmed. See
+[GRAPHICS_EVIDENCE.md](mods/experiments/fps-scheduler/GRAPHICS_EVIDENCE.md).
+
+The staged workflow prepares a third comparison using the existing
+hash-checked distribution without Hor+. GUI fixtures now cover
+edge-anchored HUD bounds at four resolutions. The offline normal-frame
+observer records ownership, ordered timestamps, display events and
+visibility, disposal and terrain counters. It bounds retained samples,
+counts losses and records the longest sampled cleanup. A live producer
+and measured cleanup budget are still required. Renderer activation
+remains disabled.
+
+Local checks passed for the reconstruction CSV, 31 Python tests and four
+C++03 test executables.
+
 ## Graphics and renderer checkpoint · 2026-12-16
 
 Alex reported a successful Windows 10.0.26300.0 run of the dormant 0.9-dev

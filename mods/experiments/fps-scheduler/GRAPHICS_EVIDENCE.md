@@ -64,3 +64,24 @@ ranges across baseline, Hor+ control and dormant candidate. The separate
 full-image verifier checks all candidate differences from control, including
 the scene, limiter and display detours. Equal instructions cannot establish
 identical runtime inputs, timing or device behavior.
+
+## Gondor farm follow-up
+
+Both tested executables include Hor+. Their shared screen-relative symptom
+makes the Palantir and other screen-space drawing plausible candidates.
+The available report names two clips, but their video data and the save
+are unavailable in the checkout. The matched immediate-placement path
+in Rva00101820BuildObjectNow.cpp calls Player completion and module
+onBuildComplete callbacks without the explicit radar event seen in the
+dozer producer. Completion alone therefore cannot identify PingGeneric.
+The farm-specific asset and the active producer remain unresolved.
+
+The staged run packages the hash-checked seven-feature distribution as a
+comparison without Hor+. Keep the resolution and saved scene fixed when
+comparing it with A. A visible difference would narrow the investigation
+to Hor+ and its effects on shared screen-space paths. A shared result would
+leave retail and the common modifications in scope.
+
+The offline GUI tests cover edge-anchored HUD bounds and use the same
+rectangle for display and radar input. The offsets are synthetic. Actual
+APT movie dimensions and HUD anchors still require a runtime capture.

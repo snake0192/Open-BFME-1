@@ -217,3 +217,38 @@ class DisplayFlow(unittest.TestCase):
                        ("begin", "begin-ok", "early-end", "ui=1", "ui=-1")]:
             with self.assertRaises(ValueError):
                 verify_path(("lock",) + middle + ("unlock",))
+
+
+class DiagnosticModels(unittest.TestCase):
+    def test_bounded_observer(self):
+        from dataclasses import replace
+        from normal_frame import Frame, Observer
+
+        observer = Observer(1)
+        frame = Frame(1, 7, 7, 10, 15, 20,
+                      ("lock", "device-test", "device-error", "shroud", "unlock"),
+                      0, 0, 1, 0)
+        self.assertTrue(observer.record(frame))
+        for bad in (frame, replace(frame, generation=2, thread=8),
+                    replace(frame, generation=2, started=20, cleanup_started=30),
+                    replace(frame, generation=2, started=20, cleanup_started=20,
+                            taint_ticks=1)):
+            self.assertFalse(observer.record(bad))
+        later = replace(frame, generation=3, started=20, cleanup_started=22, ended=30)
+        self.assertTrue(observer.record(later))
+        self.assertEqual(observer.frames, (later,))
+        self.assertEqual((observer.missing, observer.evicted, observer.rejected,
+                          observer.max_cleanup), (1, 1, 4, 8))
+
+    def test_bottom_right_hud(self):
+        from gui_geometry import hud_region
+
+        for w, h in ((1024, 768), (1920, 1080), (2560, 1080), (1280, 1024)):
+            viewport = Viewport(1024, 768, w, h)
+            bounds = hud_region(viewport, 16, 20, 128, 128, right=True, bottom=True)
+            x, y, right, bottom = bounds
+            self.assertEqual(right-x, bottom-y)
+            self.assertEqual(right, w-16*viewport.transform[0])
+            self.assertEqual(bottom, h-20*viewport.transform[0])
+            self.assertEqual(radar_cell((x+right)/2, (y+bottom)/2, bounds), (64, 64))
+            self.assertIsNone(radar_cell(x-1, y, bounds))
