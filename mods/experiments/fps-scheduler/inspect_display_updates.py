@@ -33,3 +33,24 @@ for i in ins:
             resolved=head[0].operands[0].imm
         print(hex(i.address),hex(target),hex(resolved))
 print("No patches emitted. Camera, adjacent update, and particle call require independent review.")
+
+# Outer draw is NOT a valid extra-pass entry: it owns tracks and W3D time.
+# Record its calls and global references to distinguish it from the inner pass.
+print("Outer draw evidence (tracks and animation clock):")
+start,size=0x6f3fc0,1184
+outer=list(cs.disasm(pe.get_data(start,size),start))
+assert sum(i.size for i in outer)==size
+for i in outer:
+    if i.mnemonic=="call" or any(o.type==X86_OP_MEM and o.mem.disp in
+        (0x12f9d98,0x12f8064,0x12baa2c,0x12bb1cc) for o in i.operands):
+        print(f"{i.address:08x} {i.bytes.hex()} {i.mnemonic} {i.op_str}")
+# Inner terrain calls from the previous verified disassembly.
+for addr, expected, target in (
+    (0x6eb5ad,"e825a295ff",0x71bbc0),
+    (0x6eb5c8,"e8372095ff",0x727e00)):
+    data=pe.get_data(addr,5)
+    assert data==bytes.fromhex(expected)
+    call=list(cs.disasm(data,addr))[0]
+    thunk=list(cs.disasm(pe.get_data(call.operands[0].imm,5),call.operands[0].imm))[0]
+    assert thunk.mnemonic=="jmp" and thunk.operands[0].imm==target
+    print(f"PASS: terrain call {addr:#x} -> {target:#x}; safety not established")
