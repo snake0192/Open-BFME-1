@@ -7,7 +7,7 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 A/B completed; both versions reproduce the white line. See GRAPHICS_EVIDENCE.md. Do not repeat the full smoke or A/B test. No evidence that 060–062 are necessary for the symptom.
 
 1. Use the existing clips if available to locate the line. Compare the
-   same save and resolution against the staged no-Hor+ artifact. Preserve
+   same save and resolution against the [verified no-Hor+ artifact](https://github.com/snake0192/Open-BFME-1/actions/runs/49861186957/artifacts/17030333575). Preserve
    completion sound and radar notifications. Trace the actual farm
    producer after identifying the affected screen region.
 2. Recover the active APT movie dimensions and HUD anchors from a real

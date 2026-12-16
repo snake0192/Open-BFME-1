@@ -20,7 +20,12 @@ and measured cleanup budget are still required. Renderer activation
 remains disabled.
 
 Local checks passed for the reconstruction CSV, 31 Python tests and four
-C++03 test executables.
+C++03 test executables. All five jobs in
+[staged CI 49861186957](https://github.com/snake0192/Open-BFME-1/actions/runs/49861186957)
+passed for commit `180f2dd120`. The no-Hor+ comparison archive was uploaded
+as artifact 17030333575. Its executable matches the pinned distribution
+SHA-256 `9af8b6219ec8037363918f712ac66f34d1f60f3de7897d0f23571fd6ac0e1faa`.
+The comparison still needs a Windows observation.
 
 ## Graphics and renderer checkpoint · 2026-12-16
 
