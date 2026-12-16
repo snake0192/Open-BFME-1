@@ -54,3 +54,26 @@ for addr, expected, target in (
     thunk=list(cs.disasm(pe.get_data(call.operands[0].imm,5),call.operands[0].imm))[0]
     assert thunk.mnemonic=="jmp" and thunk.operands[0].imm==target
     print(f"PASS: terrain call {addr:#x} -> {target:#x}; safety not established")
+
+# Terrain wrappers mix texture maintenance with interpolation. Do not skip
+# entire wrappers: identify the nested state-changing calls first.
+for start,size in ((0x71bbc0,572),(0x727e00,684),(0x727a80,708)):
+    body=list(cs.disasm(pe.get_data(start,size),start))
+    assert sum(i.size for i in body)==size
+    print("Terrain body",hex(start),size)
+    for i in body:
+        if i.mnemonic.startswith("call") or i.mnemonic.startswith("ret"):
+            resolved=""
+            if i.operands and i.operands[0].type==X86_OP_IMM:
+                dst=i.operands[0].imm
+                thunk=list(cs.disasm(pe.get_data(dst,5),dst))
+                if thunk and thunk[0].mnemonic=="jmp" and thunk[0].operands[0].type==X86_OP_IMM:
+                    dst=thunk[0].operands[0].imm
+                resolved=f" resolved={dst:#x}"
+            print(f"{i.address:08x} {i.bytes.hex()} {i.mnemonic} {i.op_str}{resolved}")
+# UI calls are not assumed pure draws. Preserve complete instruction context
+# in the report above; enumerate indirect calls for later receiver tracing.
+print("Inner display indirect call inventory:")
+for i in ins:
+    if i.mnemonic=="call" and i.operands[0].type!=X86_OP_IMM:
+        print(f"{i.address:08x} {i.bytes.hex()} {i.op_str}")
