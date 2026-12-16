@@ -68,11 +68,11 @@ jobs:
               assert imports.get(n)==a,(n,imports.get(n),a)
           assert p.get_data(0x6bc2b,19)==bytes.fromhex('8b038bcbc745fc00000000ff5014e9fe000000')
           PY
-      - name: Build isolated dormant render gate
+      - name: Build combined dormant renderer and limiter gates
         run: |
           set -o pipefail
           mkdir -p build/combined-gates/apt
-          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 060-render-update-gate --only 061-limiter-bridge -o build/combined-gates/lotrbfme.exe | tee build/combined-gates/BUILD.txt
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 060-render-update-gate --only 061-limiter-bridge --only 062-display-update-gates -o build/combined-gates/lotrbfme.exe | tee build/combined-gates/BUILD.txt
           cp mods/dist/apt/options.big build/combined-gates/apt/options.big
           git rev-parse HEAD > build/combined-gates/SOURCE-COMMIT.txt
           python3 - <<'PY'
@@ -82,6 +82,7 @@ jobs:
           log=(root/'BUILD.txt').read_text()
           assert log.count('060-render-update-gate: detour ') == 1
           assert log.count('061-limiter-bridge: detour ') == 1
+          assert log.count('062-display-update-gates: detour ') == 2
           assert log.count('040-horplus: detour ') == 4
           assert '059-cadence-probe: detour ' not in log
           assert '058-engine-update-probe: detour ' not in log
@@ -107,7 +108,7 @@ jobs:
           assert sec.Name.rstrip(b'\x00')==b'.bfmemod'
           assert candidate.get_section_by_rva(flag).VirtualAddress==sec.VirtualAddress
           assert candidate.get_data(0x714719,5)==control.get_data(0x714719,5)==bytes.fromhex('8b11ff5234')
-          # Every byte outside the five-byte site and appended cave is unchanged.
+          # Normalize only explicitly verified patch ranges before comparing.
           c=bytearray(control.__data__)
           e=bytearray(candidate.__data__)
           off=control.get_offset_from_rva(SITE)
@@ -127,13 +128,29 @@ jobs:
           lo=control.get_offset_from_rva(lb.SITE)
           e[lo:lo+len(lp)]=c[lo:lo+len(lp)]
           print(f'PASS: dormant limiter callback RVA {slot:#x}, bridge RVA {ls:#x}')
+          import display_update_gates as dg
+          display_gates={}
+          for site, original in sorted(dg.REGIONS.items()):
+              assert control.get_data(site,len(original))==original
+              dp=candidate.get_data(site,len(original))
+              assert dp[0]==0xe9
+              ds=site+5+struct.unpack('<i',dp[1:5])[0]
+              assert dp==dg.entry(site,ds)
+              assert candidate.get_section_by_rva(ds).VirtualAddress==sec.VirtualAddress
+              expected=dg.gate(site,ds,flag_va,original)
+              assert candidate.get_data(ds,len(expected))==expected
+              do=control.get_offset_from_rva(site)
+              e[do:do+len(dp)]=c[do:do+len(dp)]
+              display_gates[hex(site)]=hex(ds)
+          assert candidate.get_data(0x6eb54c,2)==bytes.fromhex('750f')
+          print('PASS: camera and particle gates share dormant scene marker',display_gates)
           cave_off=sec.PointerToRawData
           assert c[:cave_off]==e[:cave_off]
           assert len(c)==len(e)
           assert c[cave_off: candidate.get_offset_from_rva(flag)]==e[cave_off: candidate.get_offset_from_rva(flag)]
           print(f'PASS: dormant flag RVA {flag:#x}, gate RVA {stub:#x}, original particle call intact')
           digest=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-          (root/'manifest.json').write_text(json.dumps({'status':'combined dormant renderer and limiter gates, runtime untested','control_sha256':digest(Path('build/fps-control/lotrbfme.exe')),'experiment_sha256':digest(root/'lotrbfme.exe'),'options_sha256':digest(root/'apt/options.big'),'flag_rva':hex(flag),'gate_rva':hex(stub),'callback_rva':hex(slot),'bridge_rva':hex(ls),'limits':'flag initialized zero; no runtime writer; no additional frames or simulation steps'},indent=2)+'\n')
+          (root/'manifest.json').write_text(json.dumps({'status':'combined dormant renderer and limiter gates, runtime untested','control_sha256':digest(Path('build/fps-control/lotrbfme.exe')),'experiment_sha256':digest(root/'lotrbfme.exe'),'options_sha256':digest(root/'apt/options.big'),'flag_rva':hex(flag),'gate_rva':hex(stub),'callback_rva':hex(slot),'bridge_rva':hex(ls),'display_gates':display_gates,'limits':'flag initialized zero; no runtime writer; no additional frames or simulation steps'},indent=2)+'\n')
           PY
           (cd build/combined-gates && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
