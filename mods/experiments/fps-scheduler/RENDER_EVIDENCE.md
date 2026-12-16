@@ -1,0 +1,64 @@
+# BFME Modern 0.9-dev render boundaries
+
+Reproduce from the repository root with Python 3 and tools/requirements.txt.
+Run inspect_display_updates.py, inspect_render_calls.py and inspect_limiter.py
+under mods/experiments/fps-scheduler. The addresses below are RVAs unless
+marked VA. Evidence comes from the hash-checked 1.03 image and the matched
+sources in game/GameEngineDevice/Source/W3DDevice/GameClient. The historical
+CI archive redirected to a blocked download host, so the reports were
+regenerated locally.
+
+## Terrain
+
+| Site | ILT | Body | Observable state |
+| --- | --- | --- | --- |
+| 71bd4e | 1494d | 71b840 | Fog timing at VA 12f9d80 and 12f9d84, cell writes at 71b950 and 71b978 |
+| 727ff7 | e64c | 727a80 | Taint timing at VA 12f9d90 and 12f9d94, dirty list erasure, setShroudLevel at 727bd2 and 727d0d |
+
+The callers at 71bbc0 and 727e00 obtain a surface before interpolation,
+push a pointer into the local frame, copy EBP to ECX and write the SEH
+state. Both nested functions clean one argument with RET 4. Each caller
+then reloads AL from [EBP+35h], tests it, conditionally clears the field
+and fills the surface. Both lock, copy and unlock afterward. See
+W3DShroudRenderBfme.cpp, W3DTaint.cpp and Rva00727A80TaintInterpolation.cpp.
+Keeping the wrappers still repeats draw-origin, filter and surface work.
+Skipping interpolation could defer dirty entries and change timing on the
+next normal frame. The offline probe checks the call boundary only. It
+does not establish that repeating the surrounding work is safe.
+
+## Display and scene
+
+* W3DDisplayRva006EB500.cpp takes a render lock. The device check at
+  6eb537 guards camera and particle updates, but terrain follows the
+  join. The conditional at 6eb54c skips the camera pair including 755c80
+  and still reaches particle update at 6eb565. A device failure alone
+  does not prevent the rest of the display body.
+* Begin_Render at 6eb60c has failure and suppressed paths. The early UI
+  path ends at 6eb66a. The normal path ends at 6eb923. Both pass true.
+  Reentry must account for the render lock, early return, device loss,
+  couldRender, pause and freeze tests. Never call End_Render blindly.
+* UI writes the window lock at offset 38h (6eb702, 6eb737, 6eb774,
+  6eb7a8, 6eb7bb). Distinct receivers use slot 1Ch. The normal path
+  also calls UI slot 130h conditionally, updates the video panel and
+  calls the transition handler at 6eb910. A draw-only UI entry is unknown.
+* RTS3DSceneCustomizedRender.cpp checks visibility in the default pass,
+  iterates UpdateList, then traverses RenderList with possible deletion.
+  The scene update at 71445f differs from particle queueing at 714719.
+  Shadow readiness is written at 7146f3. Suppressing On_Frame_Update
+  leaves those side effects intact.
+* RTS3DSceneFlush.cpp changes device state, clears static sort lists and
+  flushes sorting. At 715adf it loads the renderer from VA 134b0e8 and
+  at 715ae5 calls 945ed0. That routine performs virtual disposal at
+  945f09 and loops at 945f14. Repeating flush may change object lifetimes.
+  Skipping it wholesale could leave queued work or stale device state.
+
+## Decision
+
+Keep the callback null, marker zero and terrain experiment offline.
+The C++ controller is a model. A checkpoint needs measured remaining
+cost including cleanup. A failed checkpoint latches a fault and requires
+the caller to leave scope immediately. Counters do not measure real GPU
+time. Before considering a writer, establish immutable visibility and
+draw inputs, resource lifetime across flush, device and UI ownership,
+and an isolated presentation route. A successful dormant smoke test
+cannot prove any of these conditions.
