@@ -4,9 +4,7 @@ Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Rea
 
 ## Handoff to ChatGPT · 2026-12-16
 
-The next decision depends on the first offline Windows game test of the
-combined 0.9-dev build. No result has been reported for this package.
-Start with [NEXT_STEPS.md](NEXT_STEPS.md). Keep simulation speed unchanged.
+Windows smoke test reported 2026-12-16: all eight checklist sections OK, exit code 0. Reported source 356b951862f595f5e38ec4f23edad0847ca3b49d; EXE SHA256 d5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf (reported, manifest comparison pending). Windows NT 10.0.26300.0. Menu/language, campaign/dialogue, camera/zoom, fog/terrain/particles, game speed, pause/resume, save/load, Alt+Tab/exit all OK. Two observations: GUI not adapted to new resolution; brief white line on map when a building finishes. Map and resolution unspecified; control comparison pending. Not a clean graphics verdict or active FPS validation. Start with NEXT_STEPS.md.
 
 | Commit | Change |
 | --- | --- |
@@ -34,7 +32,7 @@ Control SHA256 63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803.
 [Windows test package](https://github.com/snake0192/Open-BFME-1/actions/runs/49807716216/artifacts/17006166471)
 has GitHub-reported ZIP SHA256 00f7ea9c1aa4327bc8cc3681fe225cb53e9d4823ce3d6b76970b4ff996637a75.
 Download redirects returned HTTP 403 here. The executable hash is in the
-packaged manifest. No local archive or Windows runtime verification.
+packaged manifest. No local archive verification at Codex handoff; subsequent user runtime report above.
 Follow [the bundled test plan](mods/experiments/fps-scheduler/WINDOWS_TEST.md).
 
 Local checks passed for check_csv, three inspection scripts, 19 Python
@@ -51,8 +49,7 @@ legacy FP save path was emulated with four stack alignments. No callback
 is enabled and there are no extra frames. Terrain probes remain offline.
 [Render evidence](mods/experiments/fps-scheduler/RENDER_EVIDENCE.md) records
 the unresolved lifetime, UI, device and interpolation risks. The timed
-controller and counters are models only. Earlier smoke tests used other
-builds. Preserve stable distribution, German campaigns and baseline.
+controller and counters are models only. Earlier smoke tests used other builds; the combined dormant candidate now has the user report above. Preserve stable distribution, German campaigns and baseline.
 
 ## Handoff protocol
 One writing agent at a time. Codex hands the next development session to ChatGPT. Check for an active writer before resuming. Before editing, fetch current branch, inspect latest commits and CI, read AGENTS.md and NEXT_STEPS.md. Do not overwrite newer work or push to master. Update this file with actual source SHA, CI run links, tests, limitations and next task before handing back. Never claim unrun tests. Keep stable distribution and baseline untouched. No upstream PRs, no untested release, no active extra frames until evidence supports safety.
