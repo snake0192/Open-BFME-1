@@ -1,7 +1,5 @@
 name: FPS scheduler policy
 on:
-  push:
-    branches: [alex/limiter-bridge]
   workflow_dispatch:
 permissions:
   contents: read

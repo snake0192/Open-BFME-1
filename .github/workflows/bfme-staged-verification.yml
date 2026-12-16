@@ -136,8 +136,9 @@ jobs:
         run: python3 -m pytest -q -rs tools/tests/test_horplus_mod.py
       - name: Build and verify known widescreen control
         run: |
+          set -o pipefail
           mkdir -p build/fps-control
-          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus -o build/fps-control/lotrbfme.exe
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus -o build/fps-control/lotrbfme.exe | tee build/fps-control/BUILD.txt
           echo '63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803  build/fps-control/lotrbfme.exe' | sha256sum -c
       - name: Check profiler imports and baseline call site
         run: |
@@ -155,6 +156,7 @@ jobs:
           set -o pipefail
           mkdir -p build/combined-gates/apt
           python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 060-render-update-gate --only 061-limiter-bridge --only 062-display-update-gates -o build/combined-gates/lotrbfme.exe | tee build/combined-gates/BUILD.txt
+          python3 mods/experiments/fps-scheduler/verify_dormant.py build/fps-control/lotrbfme.exe build/combined-gates/lotrbfme.exe build/fps-control/BUILD.txt
           cp mods/dist/apt/options.big build/combined-gates/apt/options.big
           git rev-parse HEAD > build/combined-gates/SOURCE-COMMIT.txt
           python3 - <<'PY'

@@ -1,12 +1,5 @@
 name: Render call inspection
 on:
-  push:
-    branches: [alex/limiter-bridge]
-    paths:
-      - 'mods/experiments/fps-scheduler/inspect_render_calls.py'
-      - '.github/workflows/render-call-inspection.yml'
-      - 'mods/experiments/fps-scheduler/inspect_limiter.py'
-      - 'mods/experiments/fps-scheduler/inspect_display_updates.py'
   workflow_dispatch:
 permissions:
   contents: read

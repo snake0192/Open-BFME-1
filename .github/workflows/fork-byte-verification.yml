@@ -1,7 +1,5 @@
 name: Modern combined dormant render and limiter gates
 on:
-  push:
-    branches: [alex/limiter-bridge]
   workflow_dispatch:
 permissions:
   contents: read
