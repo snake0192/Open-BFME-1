@@ -49,6 +49,11 @@ jobs:
         run: |
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_extra_render_scope.cpp -o extra-scope.exe
           ./extra-scope.exe
+      - name: Test integrated presentation fallback
+        shell: bash
+        run: |
+          g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_presentation_session.cpp -o presentation-session.exe
+          ./presentation-session.exe
       - name: Test original limiter time budget
         shell: bash
         run: |

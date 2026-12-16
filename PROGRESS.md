@@ -2,6 +2,28 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.10-dev integration work
+
+Graphics comparison C completed successfully on Gondor farm, 1920×1080,
+100% scaling, exit 0 and expected EXE hash. The same camera-independent
+white line persists. GUI and mouse alignment were correct. The user
+explicitly deferred this graphics issue.
+
+presentation_session.h connects the cadence scheduler, original limiter
+window and render controller in an offline 30/60 presentation model.
+Resource or context loss, clock faults and overload latch fallback and
+clear the marker. It never dispatches the scheduler's simulation count
+to the engine. Tests cover a 60 Hz opportunity, resource loss while active,
+latched fallback, 30 Hz cadence, unsupported rates and a long clock gap.
+Local verification passed 31 Python tests and five C++03 executables.
+CI integration was added for Linux and Windows.
+
+Remaining work includes a live sample producer with proven ABI and
+resource lifetime, measured cleanup cost, and a 0.10 Windows launcher
+bundle with backup and diagnostic reporting. These dependencies still
+prevent activating an extra render path. The current executable remains
+the previously verified dormant candidate.
+
 ## Gondor farm and renderer diagnostics
 
 The Windows A/B result remains the latest runtime evidence. Both variants

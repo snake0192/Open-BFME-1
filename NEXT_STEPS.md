@@ -2,21 +2,16 @@
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## Next development batch — Codex
+## Next 0.10-dev integration tasks
 
-A/B completed; both versions reproduce the white line. See GRAPHICS_EVIDENCE.md. Do not repeat the full smoke or A/B test. No evidence that 060–062 are necessary for the symptom.
-
-1. Use the existing clips if available to locate the line. Compare the
-   same save and resolution against the [verified no-Hor+ artifact](https://github.com/snake0192/Open-BFME-1/actions/runs/49861186957/artifacts/17030333575). Preserve
-   completion sound and radar notifications. Trace the actual farm
-   producer after identifying the affected screen region.
-2. Recover the active APT movie dimensions and HUD anchors from a real
-   frame. Compare them with the aspect and hit fixtures. The existing
-   1920×1080 report showed aligned hit targets.
-3. Identify safe producer boundaries for normal_frame.py and measure their
-   overhead and cleanup under Windows. The observer consumes supplied
-   samples offline. Keep the limiter callback null, marker zero and
-   additional rendering disabled pending runtime safety evidence.
+Comparison C is complete. The user deferred the Gondor farm graphics issue.
+Resume work on a live normal-frame producer using the verified display
+boundaries. Establish ABI, owner-thread checks, resource lifetime and
+cleanup measurements before binding PresentationSession to a live callback.
+Exercise fallback on device loss, stale snapshots and timing overruns.
+Package the verified dormant build with the Windows launcher, resolution
+selection, installation/profile backups and a diagnostic report.
+The 30/60 session currently runs as an offline integration model.
 
 ## Repeatable checks
 

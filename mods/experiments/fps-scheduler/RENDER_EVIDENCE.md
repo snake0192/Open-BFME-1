@@ -81,3 +81,12 @@ time. Before considering a writer, establish immutable visibility and
 draw inputs, resource lifetime across flush, device and UI ownership,
 and an isolated presentation route. A successful dormant smoke test
 cannot prove any of these conditions.
+
+## 0.10 session integration
+
+PresentationSession uses scheduler cadence only for presentation opportunities.
+The native engine continues to own simulation. A limiter opportunity must
+also satisfy the controller's snapshot and cleanup budget. Context loss
+and invalid timing latch fallback and clear the local marker immediately.
+The tests supply synthetic evidence. Live ownership, pinned resources and
+cleanup timing require a producer before this model can authorize a callback.
