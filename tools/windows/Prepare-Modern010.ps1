@@ -13,7 +13,7 @@ $source=(Resolve-Path -LiteralPath $Installation).ProviderPath
 $target=[IO.Path]::GetFullPath($Destination)
 if (Test-Path -LiteralPath $target) { throw 'Ziel muss neu sein.' }
 if ($target.StartsWith($source.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Ziel ausserhalb der Installation waehlen.' }
-$items=Get-ChildItem -LiteralPath $source -Force -Recurse
+$items=@(Get-Item -LiteralPath $source -Force)+@(Get-ChildItem -LiteralPath $source -Force -Recurse)
 if ($items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) { throw 'Verknuepfung im Quellordner.' }
 $exe=Join-Path $source 'lotrbfme.exe'
 $hash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
