@@ -2,40 +2,14 @@
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## ChatGPT intake
+## Next development batch — Codex
 
-Check the conversation for a test report before asking Alex to repeat a
-run. Match it to `bfme-combined-gates-0.9-dev` from source `356b951862`.
-The ZIP digest in [PROGRESS.md](PROGRESS.md) identifies the archive.
-Compare the EXE separately with `experiment_sha256` in its manifest.
-If the artifact expires, obtain a verified replacement and update the
-run link, source and digest together before testing.
+User smoke test passed all eight checklist sections, exit 0, with two visual observations recorded in PROGRESS.md. Verify reported EXE digest against manifest when accessible. Do not ask for a repeat of the same test without a concrete reason.
 
-Record the following in PROGRESS.md when the report arrives.
-
-| Evidence | Current status |
-| --- | --- |
-| Windows version, resolution, map or save, EXE SHA256 | Awaiting report |
-| German menus, campaign, dialogue and simulation speed | Untested on this build |
-| Fog, taint, particles, camera and pause | Untested on this build |
-| Save under a new name, reload, Alt+Tab and exit | Untested on this build |
-
-## Development order
-
-1. Await the [Windows smoke test](mods/experiments/fps-scheduler/WINDOWS_TEST.md)
-   for the exact combined artifact from 49807716216. Record the observed
-   EXE hash and first failing step or all results. This is the first test
-   of this candidate. Keep the callback null and the marker zero.
-2. On regression compare with the known control on the same save and
-   settings. Isolate 060, 061 and 062 before adding any other change.
-3. On success use [the evidence notes](mods/experiments/fps-scheduler/RENDER_EVIDENCE.md)
-   to design read-only diagnostics for UI lock transitions, device loss,
-   deferred disposal, visibility and terrain timing. Verify normal playback
-   against a repeatable offline scenario before attempting interpolation.
-4. Keep terrain probes outside modbuild. A mock RET 4 does not prove that
-   delayed dirty-list processing or texture uploads are safe. Require a
-   Windows CPU/OS state check, bounded measured cleanup cost and verified
-   context before considering a real callback. No active extra rendering.
+1. Investigate brief white line on map at building completion: trace construction completion, radar/minimap and terrain/shroud render paths; compare known control and combined detours using static evidence and targeted tests. Do not assume the candidate introduced it. Identify a minimal reproducible control comparison for later Windows testing.
+2. Investigate widescreen GUI separately from world projection. Inventory layout coordinate transforms, HUD, hit testing, menus and minimap; use evidence-backed changes and tests only. Preserve German UI and 4:3 behavior.
+3. Continue independent read-only diagnostic design for UI locks, device loss, deferred disposal, visibility and terrain timing from RENDER_EVIDENCE.md. Keep terrain probes outside modbuild. No active extra rendering; callback null and marker zero. Require verified context, Windows CPU/OS state check and bounded cleanup cost before activation.
+4. Batch verified changes, run staged CI, update both handoff files and report concrete remaining blockers. Keep graphics fixes isolated from FPS experiments. Request a targeted Windows test only when needed. No stable release.
 
 ## Repeatable checks
 
