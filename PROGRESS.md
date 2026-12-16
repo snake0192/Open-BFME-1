@@ -8,7 +8,7 @@ Alex reported a successful Windows 10.0.26300.0 run of the dormant 0.9-dev
 candidate from `356b951862f595f5e38ec4f23edad0847ca3b49d`. All eight sections
 passed with exit 0, including German campaign, save/load, timing and Alt+Tab.
 A brief white line at building completion and unsuitable widescreen GUI
-remain open. Map, building, resolution and affected screen region are unknown.
+remain open. Subsequent A/B test: both expected EXE hashes, exit 0, Gondor farm, 1920×1080, 100% scaling, same screen-relative white line in both. Map unknown; precise region and pixel evidence unverified. Both report correct mouse alignment and no distortion/offset. See GRAPHICS_EVIDENCE.md for clip references. No rollback indicated by this comparison.
 
 [Staged CI 49852215093](https://github.com/snake0192/Open-BFME-1/actions/runs/49852215093)
 passed all five jobs for `7d864ec3efe006d6ed876157ceef6f41bc0b83c6`.
