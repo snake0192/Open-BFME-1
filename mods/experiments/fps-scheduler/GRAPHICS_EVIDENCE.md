@@ -5,6 +5,10 @@ The Windows report establishes that the dormant build ran. It does not
 identify a regression. The tests below use the SHA-256 checked BFME 1.03
 image. All addresses are RVAs except explicit VAs.
 
+## Windows A/B result · 2026-12-16
+
+User report: Windows 10.0.26300.0, Gondor farm, unknown map, 1920×1080, Windows scaling 100%. A SHA256 63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803; B SHA256 d5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf. Both match expected hashes, both exit 0. Both show a brief white line in the same position described as 'Karte oberhalb', not moving with camera. User identifies approximately seconds 3–4 in A clip 20261216_182926.mp4 and B clip 20261216_182510.mp4. Clip pixel-level confirmation and exact screen region remain unverified. Both report no GUI distortion/offset and correct pointer hit alignment; earlier general GUI modernization concern remains distinct. Same-save identity not explicitly recorded. The symptom does not require 060–062; common Hor+, other common modifications and original behavior remain possible. No causal attribution to PingGeneric yet.
+
 ## Building completion
 
 * DozerActionDoActionState_update.cpp clears construction state and model
