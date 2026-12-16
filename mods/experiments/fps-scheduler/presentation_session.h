@@ -14,7 +14,7 @@ public:
       :cadence_(30,rate,1),fallback_(rate!=30 && rate!=60) {}
     void normalCompleted(Time now,Time deadline,Time generation,Time cleanup) {
         controller_.normalCompleted(now,deadline,generation,cleanup);
-        if(controller_.faulted()) fallback_=true;
+        if(controller_.faulted()) abort();
     }
     bool opportunity(Time now,unsigned previousMs,unsigned nowMs,unsigned limitMs,
                      unsigned costMs,unsigned guardMs,Time cost,
@@ -25,7 +25,9 @@ public:
         if(!allowedExtra(context)) {abort();return false;}
         if(!work.draw || !waitWindow(previousMs,nowMs,limitMs,costMs,guardMs).eligible)
             return false;
-        return controller_.begin(now,cost,context);
+        const bool entered=controller_.begin(now,cost,context);
+        if(controller_.faulted()) abort();
+        return entered;
     }
     bool checkpoint(Time now,Time cost,const Context &context) {
         if(fallback_) return false;

@@ -21,7 +21,7 @@ typedef int (__cdecl *Flush)(FILE *);
 #define network (*(void **)0x012F7714)
 #define anim (*(unsigned *)0x0133F420)
 struct Sample {
-    Tick time;
+    Tick time, begin, end;
     unsigned seq, mode, f, cf, phase, animation, advance, net;
 };
 static Sample samples[128];
@@ -31,7 +31,7 @@ static FILE *out;
 static Tick updateStarted;
 static unsigned updateThread, updatePending, updateFault;
 extern "C" __declspec(dllexport) void __cdecl cadence_begin() {
-    if(updateFault) return;
+    if(state==2 || updateFault) return;
     if(updatePending || !qpc(&updateStarted)) {updateFault=1;return;}
     updateThread=tid();
     updatePending=1;
@@ -56,11 +56,9 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
     if(tid()!=owner || !qpc(&now) || (seq && now<last) || seq==0xffffffffu) {
         state=2;return;
     }
-    if(print_file(out,"{\"ev\":\"update_span\",\"begin\":\"%I64u\",\"end\":\"%I64u\",\"thread\":%u}\n",
-                  updateStarted,updateEnded,updateThread)<0) {state=2;return;}
     last=now;
     Sample &s=samples[count++];
-    s.time=now;s.seq=++seq;
+    s.begin=updateStarted;s.end=updateEnded;s.time=now;s.seq=++seq;
     unsigned char *l=logic,*c=client;
     s.mode=l?*(unsigned *)(l+0x10c):0xffffffffu;
     s.f=l?*(unsigned *)(l+0x3c):0xffffffffu;
@@ -72,6 +70,8 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
     if(count<128) return;
     for(unsigned i=0;i<count;++i) {
         const Sample &v=samples[i];
+        if(print_file(out,"{\"ev\":\"update_span\",\"begin\":\"%I64u\",\"end\":\"%I64u\",\"thread\":%u}\n",
+                      v.begin,v.end,updateThread)<0) {state=2;return;}
         if(print_file(out,"{\"ev\":\"tick\",\"q\":\"%I64u\",\"seq\":%u,\"mode\":%u,\"f\":%u,\"cf\":%u,\"phase\":%u,\"anim\":%u,\"advance\":%u,\"net\":%u}\n",
             v.time,v.seq,v.mode,v.f,v.cf,v.phase,v.animation,v.advance,v.net)<0) {state=2;return;}
     }

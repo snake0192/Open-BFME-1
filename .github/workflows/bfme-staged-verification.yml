@@ -286,9 +286,12 @@ jobs:
           mkdir -p build/modern010/apt
           python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe -o build/modern010/lotrbfme.exe
           cp mods/dist/apt/options.big build/modern010/apt/
-          cp tools/windows/*.ps1 build/modern010/
+          cp tools/windows/*.ps1 tools/windows/Play-Modern010.cmd build/modern010/
           git rev-parse HEAD > build/modern010/SOURCE-COMMIT.txt
-          (cd build/modern010 && sha256sum lotrbfme.exe apt/options.big *.ps1 > SHA256SUMS.txt)
+          (cd build/modern010 && sha256sum lotrbfme.exe apt/options.big *.ps1 *.cmd > SHA256SUMS.txt)
+      - name: Test Windows package preparation and rejection of tampered payload
+        shell: pwsh
+        run: ./tools/windows/Test-Modern010.ps1 -Package build/modern010 -ControlExe mods/dist/lotrbfme.exe
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
       - uses: actions/upload-artifact@v4

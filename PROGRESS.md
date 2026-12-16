@@ -2,6 +2,23 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## Launcher and timing follow-up
+
+Base c784e17d2b, CI 49871013570 reported successful. Update spans now
+flush in the same 128-sample batches as cadence ticks. The final partial
+batch can be lost when the process exits. The Windows preparation script
+verifies the package payload before copying and verifies the installed
+copy again. Play-Modern010.cmd prepares, launches and summarizes a fresh
+cadence log. Options selected through the resolution assistant are
+restored after exit. The game still uses the active Windows profile.
+Use a dedicated Windows test profile with copied saves to isolate game
+writes. The launcher backs up that profile before starting the game.
+
+Local validation passed check_csv, 31 Python tests and five C++03 programs.
+The staged CI now includes a PowerShell preparation fixture for backup,
+installation and tampered payload rejection. This checkout lacks PowerShell
+and GitHub credentials. A new artifact and Windows behavior are unverified.
+
 ## 0.10-dev integration work
 
 Graphics comparison C completed successfully on Gondor farm, 1920×1080,

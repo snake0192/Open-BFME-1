@@ -5,12 +5,10 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 ## Next 0.10-dev integration tasks
 
 Comparison C is complete. The user deferred the Gondor farm graphics issue.
-The cadence diagnostic now brackets the normal engine update. Build and
-validate the staged diagnostic artifact, set BFME_CADENCE_PATH to a new
-writable file and measure log overhead. Parse update_span records separately
-from cadence ticks. Validate Prepare-Modern010.ps1 backup and recovery on
-a disposable Windows installation copy. The diagnostic EXE currently needs
-manual hash-verified installation in that copy.
+Run staged CI for the new package, then start Play-Modern010.cmd from the
+extracted artifact under a dedicated Windows test account. Inspect
+modern-diagnostics.json and test recovery using the adjacent profile backup.
+Measure the overhead of batched cadence output before increasing sample detail.
 Resume work on a live normal-frame producer using the verified display
 boundaries. Establish ABI, owner-thread checks, resource lifetime and
 cleanup measurements before binding PresentationSession to a live callback.
