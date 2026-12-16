@@ -2,9 +2,38 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
-## Handoff to ChatGPT · 2026-12-16
+## Graphics and renderer checkpoint · 2026-12-16
 
-Windows smoke test reported 2026-12-16: all eight checklist sections OK, exit code 0. Reported source 356b951862f595f5e38ec4f23edad0847ca3b49d; EXE SHA256 d5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf (reported, manifest comparison pending). Windows NT 10.0.26300.0. Menu/language, campaign/dialogue, camera/zoom, fog/terrain/particles, game speed, pause/resume, save/load, Alt+Tab/exit all OK. Two observations: GUI not adapted to new resolution; brief white line on map when a building finishes. Map and resolution unspecified; control comparison pending. Not a clean graphics verdict or active FPS validation. Start with NEXT_STEPS.md.
+Alex reported a successful Windows 10.0.26300.0 run of the dormant 0.9-dev
+candidate from `356b951862f595f5e38ec4f23edad0847ca3b49d`. All eight sections
+passed with exit 0, including German campaign, save/load, timing and Alt+Tab.
+A brief white line at building completion and unsuitable widescreen GUI
+remain open. Map, building, resolution and affected screen region are unknown.
+
+[Staged CI 49852215093](https://github.com/snake0192/Open-BFME-1/actions/runs/49852215093)
+passed all five jobs for `7d864ec3efe006d6ed876157ceef6f41bc0b83c6`.
+Both the rebuilt EXE and its generated manifest match the reported SHA-256
+`d5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf`.
+The original archive remained inaccessible here (HTTP 403). The rebuild
+checked twelve unchanged graphics ranges in retail, control and candidate
+and verified the complete candidate delta. The [targeted comparison](mods/experiments/fps-scheduler/WINDOWS_GRAPHICS_AB.md)
+links both artifacts. The existing matching B copy can be reused.
+
+Commit `42363ffccdcd5ff3b436886e35d448c8cfc1f241` extends the offline
+checks. Locally check_csv, 29 Python tests, three inspection scripts and
+four C++03 programs passed, including a run with undefined behavior checks.
+See [graphics evidence](mods/experiments/fps-scheduler/GRAPHICS_EVIDENCE.md).
+One local construction path selects PingGeneric. No captured frame yet
+ties it to the line. Retail APT scales axes independently. A synthetic
+tall minimap exposes a Y mismatch, with no evidence yet for that widget
+shape in the affected game. No live graphics fix or extra pass was enabled.
+
+The display inspector checks 112 static path signatures. Device failure
+can still reach terrain work. The controller model requires fresh snapshot
+identity, thread ownership, FP support, UI and resource evidence and a
+separate cleanup reserve. These remain unverified in a live renderer.
+
+## Earlier checkpoints
 
 | Commit | Change |
 | --- | --- |
@@ -12,14 +41,6 @@ Windows smoke test reported 2026-12-16: all eight checklist sections OK, exit co
 | `618360b630` | Made unknown scene state deny extra passes and added deadline checks and counters to the controller model. |
 | `356b951862` | Consolidated push checks and verified the complete candidate against the control. This is the Windows test source. |
 | `4f8fd279ec` | Added render evidence and Windows instructions. Only documentation changed. |
-
-At handoff, local verification on `4f8fd279ec` passed again. The ledger
-contained 173,472 functions, 92,376 symbols and 2,454 data rows. All 19
-Python scheduler tests and all four C++03 test programs passed. The
-[documentation run](https://github.com/snake0192/Open-BFME-1/actions/runs/49809651767)
-was still running when checked. Use the verified build below for the test.
-
-## Verified checkpoint
 
 Source commit 356b951862f595f5e38ec4f23edad0847ca3b49d passed all five jobs in
 [staged verification 49807716216](https://github.com/snake0192/Open-BFME-1/actions/runs/49807716216).
@@ -52,4 +73,4 @@ the unresolved lifetime, UI, device and interpolation risks. The timed
 controller and counters are models only. Earlier smoke tests used other builds; the combined dormant candidate now has the user report above. Preserve stable distribution, German campaigns and baseline.
 
 ## Handoff protocol
-One writing agent at a time. Codex hands the next development session to ChatGPT. Check for an active writer before resuming. Before editing, fetch current branch, inspect latest commits and CI, read AGENTS.md and NEXT_STEPS.md. Do not overwrite newer work or push to master. Update this file with actual source SHA, CI run links, tests, limitations and next task before handing back. Never claim unrun tests. Keep stable distribution and baseline untouched. No upstream PRs, no untested release, no active extra frames until evidence supports safety.
+One writing agent at a time. Check for an active writer before resuming. Before editing, fetch current branch, inspect latest commits and CI, read AGENTS.md and NEXT_STEPS.md. Do not overwrite newer work or push to master. Update this file with actual source SHA, CI run links, tests, limitations and next task before handing back. Never claim unrun tests. Keep stable distribution and baseline untouched. No upstream PRs, no untested release, no active extra frames until evidence supports safety.
