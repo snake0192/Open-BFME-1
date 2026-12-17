@@ -318,6 +318,7 @@ jobs:
               payload = cave.get_data()
               assert b'"payload":"0.17.1-dev"' in payload and b'"ev":"end_scene_health"' in payload
           PYCODE
+          python3 mods/experiments/fps-scheduler/verify_cadence_payload.py build/modern010/lotrbfme.exe
           cp mods/dist/apt/options.big build/modern010/apt/
           cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern010.vbs,Launcher-010.md} build/modern010/
           cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py} build/modern010/

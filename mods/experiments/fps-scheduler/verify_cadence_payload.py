@@ -1,0 +1,136 @@
+"""Run compiled cadence detours through the analyzer with synthetic x86 imports."""
+import argparse
+import re
+import struct
+from pathlib import Path
+
+import pefile
+from unicorn import Uc, UC_ARCH_X86, UC_HOOK_CODE, UC_MODE_32
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP,
+                               UC_X86_REG_EBX, UC_X86_REG_EIP, UC_X86_REG_ESP)
+
+from cadence_analyze import analyze
+
+
+def verify(executable):
+    with pefile.PE(str(executable)) as image:
+        base = image.OPTIONAL_HEADER.ImageBase
+        size = image.OPTIONAL_HEADER.SizeOfImage
+        mapped = image.get_memory_mapped_image()
+    cpu = Uc(UC_ARCH_X86, UC_MODE_32)
+    cpu.mem_map(base, (size+4095)&~4095)
+    cpu.mem_write(base, mapped)
+    cpu.mem_map(0, 4096)  # synthetic TEB, including LastErrorValue
+    memory, stack, callbacks = 0x200000, 0x201000, 0x202000
+    cpu.mem_map(memory, 3*4096)
+    cpu.mem_write(memory, b"fixture.jsonl\0")
+    path, file_handle = memory, memory+0x100
+    lines = []
+    time, thread = 0, 19
+
+    def write_word(address, word):
+        cpu.mem_write(address, struct.pack("<I", word))
+
+    def read_word(address):
+        return struct.unpack("<I", cpu.mem_read(address,4))[0]
+
+    def read_string(address):
+        data = bytearray()
+        for i in range(512):
+            byte = cpu.mem_read(address+i,1)
+            if not byte[0]:
+                return data.decode("ascii")
+            data.extend(byte)
+        raise AssertionError("unterminated payload format")
+
+    names = {
+        0x01358eb4: ("qpc", 4), 0x01358eb8: ("qpf", 4), 0x01358d7c: ("tid", 0),
+        0x013593fc: ("env", 0), 0x013593bc: ("open", 0),
+        0x013593c0: ("print", 0), 0x013593a8: ("flush", 0),
+    }
+    mock = {}
+    for i, (iat, (name, pop)) in enumerate(names.items()):
+        address = callbacks+i*16
+        write_word(iat, address)
+        mock[address] = name
+        cpu.mem_write(address, b"\xc2"+struct.pack("<H",pop) if pop else b"\xc3")
+
+    def intercept(machine, address, *_):
+        nonlocal time
+        if address not in mock:
+            return
+        args = machine.reg_read(UC_X86_REG_ESP)+4
+        name = mock[address]
+        result = 1
+        if name in ("qpc", "qpf"):
+            time += 10
+            machine.mem_write(read_word(args), struct.pack("<Q", time if name=="qpc" else 1000000))
+        elif name == "tid":
+            result = thread
+        elif name == "env":
+            assert read_string(read_word(args)) == "BFME_CADENCE_PATH"
+            result = path
+        elif name == "open":
+            assert read_word(args) == path
+            result = file_handle
+        elif name == "print":
+            assert read_word(args) == file_handle
+            fmt = read_string(read_word(args+4))
+            values = []
+            offset = args+8
+            for field in re.findall(r"%I64u|%u", fmt):
+                width = 8 if field=="%I64u" else 4
+                values.append(int.from_bytes(machine.mem_read(offset,width), "little"))
+                offset += width
+            lines.append(fmt.replace("%I64u","%u") % tuple(values))
+        elif name == "flush":
+            assert read_word(args) == file_handle
+            result = 0
+        machine.reg_write(UC_X86_REG_EAX, result)
+
+    cpu.hook_add(UC_HOOK_CODE, intercept, begin=callbacks, end=callbacks+4095)
+    # Keep the actual caller and detours. Mock only the original End_Scene
+    # callee, which requires a real device to execute.
+    cpu.mem_write(base+0x908fe0, bytes.fromhex("b880400300c3"))
+    for address in (0x012F0898, 0x012F1464, 0x012F7714):
+        write_word(address, 0)
+
+    def run(start, stop):
+        sp = stack+0xf00
+        cpu.reg_write(UC_X86_REG_ESP, sp)
+        cpu.reg_write(UC_X86_REG_EBP, stack+0xe00)
+        cpu.reg_write(UC_X86_REG_EBX, memory)
+        write_word(sp, 1)
+        cpu.emu_start(base+start, base+stop, count=200000)
+        assert cpu.reg_read(UC_X86_REG_EIP) == base+stop
+
+    for update in range(128):
+        time += 33333
+        write_word(0x0133f434, update)
+        if update == 2:
+            run(0x8fd893, 0x8fd8a4)  # outside the update
+        run(0x6bc2b, 0x6bc36)
+        if update == 3:
+            thread = 20
+        run(0x8fd893, 0x8fd8a4)
+        thread = 19
+        run(0x6bc39, 0x6bd3c)
+
+    report = analyze(lines)
+    diagnostic = report["render_diagnostic"]
+    assert report["samples"] == 128 and report["update_thread"] == 19
+    assert report["end_scene_span"]["samples"] == 126
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.17.1-dev"
+    health = diagnostic["health"]
+    assert diagnostic["hooks_installed"]
+    assert health["pre"] == health["post"] == 129
+    assert health["inactive"] == health["outside_update"] == health["wrong_thread"] == 2
+    assert health["paired"] == health["stored"] == health["emitted"] == 126
+    assert health["through_seq"] == 128
+    print("Compiled cadence payload: 126 reported End_Scene spans; context exclusions accounted for.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    verify(parser.parse_args().executable)
