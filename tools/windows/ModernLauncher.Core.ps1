@@ -60,6 +60,17 @@ function Assert-ModernPayload([string]$Root, $Hashes) {
     }
 }
 
+function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
+    $expected = (Get-ModernPayload $Package)['lotrbfme.exe']
+    $path = Join-Path $Game 'lotrbfme.exe'
+    Assert-PlainPath $path
+    $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    if ($actual -ne $expected) {
+        throw 'Die Diagnose benötigt die EXE dieses Pakets. Bitte diesen Paketordner über „Update installieren“ auswählen.'
+    }
+    @{ ExeSha256=$actual; ErwarteteExeSha256=$expected }
+}
+
 function Install-ModernCopy([string]$Source, [string]$Root, $PackageHashes = @{}) {
     $game = Join-Path $Root 'Spiel'
     Assert-PlainPath $game

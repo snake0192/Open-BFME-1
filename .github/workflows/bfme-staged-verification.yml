@@ -301,6 +301,23 @@ jobs:
         run: |
           mkdir -p build/modern010/apt
           python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe -o build/modern010/lotrbfme.exe
+          python3 - <<'PYCODE'
+          import struct
+          import pefile
+
+          with pefile.PE("build/modern010/lotrbfme.exe") as image:
+              cave = next(s for s in image.sections if s.Name.rstrip(b"\0") == b".bfmemod")
+              for site in (0x6bc2b, 0x6bc39, 0x8fd893, 0x8fd89f):
+                  jump = image.get_data(site, 5)
+                  assert jump[0] == 0xe9, hex(site)
+                  target = site + 5 + struct.unpack("<i", jump[1:])[0]
+                  assert cave.VirtualAddress <= target < cave.VirtualAddress + cave.Misc_VirtualSize
+                  if site >= 0x8fd893:
+                      assert image.get_data(target, 3) == bytes.fromhex("609cfc")
+              assert image.get_data(0x8fd89a, 5) == bytes.fromhex("e841b70000")
+              payload = cave.get_data()
+              assert b'"payload":"0.17.1-dev"' in payload and b'"ev":"end_scene_health"' in payload
+          PYCODE
           cp mods/dist/apt/options.big build/modern010/apt/
           cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern010.vbs,Launcher-010.md} build/modern010/
           cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py} build/modern010/
@@ -336,7 +353,7 @@ jobs:
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern017-live-diagnostics
+          name: bfme-modern0171-live-diagnostics
           path: build/modern010/
           if-no-files-found: error
 
@@ -347,7 +364,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: bfme-modern017-live-diagnostics
+          name: bfme-modern0171-live-diagnostics
           path: build/modern010
       - uses: actions/download-artifact@v4
         with:

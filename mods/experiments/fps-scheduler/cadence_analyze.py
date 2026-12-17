@@ -24,6 +24,31 @@ def percentiles(ticks, freq):
     } if ticks else None
 
 
+HEALTH_FIELDS = (
+    "pre", "post", "inactive", "wrong_thread", "outside_update", "nested", "duplicate",
+    "begin_clock", "unmatched_post", "missing_post", "stamp_changed", "end_clock",
+    "paired", "stored", "emitted",
+)
+
+
+def render_status(installed, health, samples):
+    if samples:
+        return "samples_received"
+    if installed is not True:
+        return "installation_unreported" if installed is None else "hooks_not_installed"
+    if health is None or health["through_seq"] == 0:
+        return "no_completed_diagnostic_batch"
+    if not health["pre"] and not health["post"]:
+        return "observers_not_reached"
+    if not health["pre"] or not health["post"]:
+        return "observer_missing"
+    if not health["paired"]:
+        return "no_valid_pair"
+    if not health["stored"]:
+        return "pairs_not_stored"
+    return "stored_events_not_received"
+
+
 def analyze(lines):
     freq = None
     segments, current = [], []
@@ -35,6 +60,7 @@ def analyze(lines):
     last_update = None
     last_render_seq = None
     owner = None
+    payload = installed = health = None
     def split(reason):
         nonlocal current
         if current:
@@ -47,8 +73,22 @@ def analyze(lines):
             if freq is not None or d["schema"] != 1:
                 raise ValueError("multiple sessions or unsupported schema")
             freq = uint(d["qfreq"], 2**63-1)
+            payload, installed = d.get("payload"), d.get("end_scene_hooks")
+            if (payload is not None and not isinstance(payload, str) or
+                    installed is not None and type(installed) is not bool):
+                raise ValueError("invalid diagnostic identity")
             if not freq:
                 raise ValueError("zero frequency")
+            continue
+        if d["ev"] == "end_scene_health" and freq is not None:
+            through = uint(d["through_seq"], U32)
+            if (pending is not None or through != (prev["seq"] if prev else 0) or
+                    health is not None and through <= health["through_seq"]):
+                raise ValueError("invalid End_Scene diagnostic checkpoint")
+            health = {key: uint(d[key], U32) for key in HEALTH_FIELDS}
+            if health["emitted"] != len(render_durations) % (U32 + 1):
+                raise ValueError("End_Scene diagnostic count differs from raw events")
+            health["through_seq"] = through
             continue
         if d["ev"] == "update_span" and freq is not None:
             begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
@@ -126,6 +166,8 @@ def analyze(lines):
     return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
         update_duration_ms=percentiles(durations, freq), update_span_samples=len(durations),
         update_thread=owner,
+        render_diagnostic=dict(payload=payload, hooks_installed=installed, health=health,
+                               status=render_status(installed, health, len(render_durations))),
         end_scene_span=dict(samples=len(render_durations), durations_ms=percentiles(render_durations, freq),
                             flip_requests=flip_counts),
         observed_base_update_hz=base_rate, eligible_seconds=observed_seconds,

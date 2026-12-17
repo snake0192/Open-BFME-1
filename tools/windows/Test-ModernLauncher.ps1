@@ -9,7 +9,13 @@ try {
     New-Item -ItemType Directory -Path $managed | Out-Null
     $original = (Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash
     Install-ModernCopy $source $managed
+    $mismatch = $false
+    try { Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel') }
+    catch { $mismatch = $_.Exception.Message -like '*Update installieren*' }
+    if (!$mismatch) { throw 'Diagnostic launch accepted an older managed EXE' }
     Update-ModernPayload $Package $managed
+    $identity = Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel')
+    if ($identity.ExeSha256 -ne $identity.ErwarteteExeSha256) { throw 'Diagnostic EXE identification failed' }
     Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
     if ((Get-FileHash -LiteralPath (Join-Path $managed 'Rueckfall/lotrbfme.exe')).Hash -ne $original) { throw 'Backup mismatch' }
     Update-ModernPayload $Package $managed

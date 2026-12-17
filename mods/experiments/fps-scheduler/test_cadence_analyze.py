@@ -80,6 +80,42 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "association"):
             analyze(records+[json.dumps(render)]*2)
 
+    def test_diagnostic_pipeline_reports_stages_when_samples_are_missing(self):
+        from cadence_analyze import HEALTH_FIELDS
+        opening = dict(ev="open", schema=1, qfreq=1000000, payload="0.17.1-dev",
+                       end_scene_hooks=True)
+        counters = dict.fromkeys(HEALTH_FIELDS, 0)
+        checkpoint = dict(counters, ev="end_scene_health", through_seq=1)
+        records = [opening, dict(ev="update_span", begin="100", end="600", thread=91),
+                   dict(ev="tick", q="700", seq=1, mode=2, f=0, cf=1, phase=1,
+                        anim=33, advance=1, net=0)]
+        cases = [
+            ({}, "observers_not_reached"),
+            (dict(pre=1), "observer_missing"),
+            (dict(pre=1, post=1, outside_update=2), "no_valid_pair"),
+            (dict(pre=1, post=1, paired=1, end_clock=1), "pairs_not_stored"),
+            (dict(pre=1, post=1, paired=1, stored=1), "stored_events_not_received"),
+        ]
+        for counts, status in cases:
+            with self.subTest(status=status):
+                report = analyze(map(json.dumps, records+[dict(checkpoint, **counts)]))
+                self.assertEqual(report["render_diagnostic"]["status"], status)
+                self.assertEqual(report["end_scene_span"]["samples"], 0)
+        event = dict(ev="end_scene_span", seq=1, thread=91, begin=200, end=500,
+                     stamp=17, flip_arg=1, return_eax=0x34080)
+        final = dict(checkpoint, pre=1, post=1, paired=1, stored=1, emitted=1)
+        with TemporaryDirectory() as folder:
+            log = Path(folder) / "trace.jsonl"
+            log.write_text("\n".join(map(json.dumps, records+[event, final])), encoding="utf-8")
+            cmd = [sys.executable, str(Path(__file__).with_name("cadence_analyze.py")), str(log)]
+            report = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(report["render_diagnostic"]["status"], "samples_received")
+            self.assertEqual(report["render_diagnostic"]["payload"], "0.17.1-dev")
+            self.assertEqual(report["render_diagnostic"]["health"]["emitted"], 1)
+            self.assertEqual(report["performance"]["measured"]["end_scene_call"]["samples"], 1)
+        with self.assertRaisesRegex(ValueError, "count differs"):
+            analyze(map(json.dumps, records+[final]))
+
     def test_short(self):
         self.assertEqual(analyze(fixture(100))["segments"],[])
     def test_duplicate(self):
