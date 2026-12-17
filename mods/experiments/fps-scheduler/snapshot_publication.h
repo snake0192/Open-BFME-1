@@ -1,13 +1,12 @@
 #ifndef BFME_SNAPSHOT_PUBLICATION_H
 #define BFME_SNAPSHOT_PUBLICATION_H
 #include "owned_pose_snapshot.h"
-#include <cstdlib>
 
 namespace bfme_render {
 
-// The backend must supply currentThread(), retain(key, deviceEpoch) and
-// release(key, deviceEpoch). It owns the mapping and validates every actual
-// graphics reference. It must remain alive through owner-thread destruction.
+// Backend calls must not throw. retire() transfers a lease to a durable
+// owner-thread retirement path, including after device loss. It must not
+// dereference a key in a different epoch or silently discard the lease.
 template <class Backend,unsigned Capacity>
 class SnapshotPublication {
     class OwnerLease {
@@ -18,61 +17,63 @@ class SnapshotPublication {
         explicit OwnerLease(Backend &backend)
             :backend_(backend),owner(backend.currentThread()),epoch(0) {}
         bool onOwner() const { return owner && backend_.currentThread()==owner; }
-        bool pin(unsigned key) { return onOwner() && epoch && backend_.retain(key,epoch); }
+        bool current() const { return epoch && epoch==backend_.deviceEpoch(); }
+        bool pin(unsigned key) { return onOwner() && current() && backend_.retain(key,epoch); }
         void release(unsigned key) {
-            if(!onOwner()) std::abort();
-            backend_.release(key,epoch);
+            if(onOwner() && current()) backend_.release(key,epoch);
+            else backend_.retire(key,epoch);
         }
     };
 
     OwnerLease lease_;
     OwnedPoseSnapshotStore<OwnerLease,Capacity> store_;
+    bool opened_, transitioning_;
     SnapshotPublication(const SnapshotPublication &);
     SnapshotPublication &operator=(const SnapshotPublication &);
 
+    bool usable(unsigned long long epoch) const {
+        return opened_ && !transitioning_ && lease_.onOwner() &&
+               epoch==lease_.epoch && lease_.current();
+    }
 public:
-    explicit SnapshotPublication(Backend &backend):lease_(backend),store_(lease_),opened_(false) {}
-    // Close the active epoch on the owner thread before destroying this object.
+    explicit SnapshotPublication(Backend &backend)
+        :lease_(backend),store_(lease_),opened_(false),transitioning_(false) {}
+
     bool closeEpoch() {
-        if(!lease_.onOwner()) return false;
-        store_.invalidate();
-        opened_=false;
-        return true;
+        if(!lease_.onOwner() || transitioning_ || !opened_) return false;
+        transitioning_=true;
+        const bool closed=store_.invalidate();
+        if(closed) opened_=false;
+        transitioning_=false;
+        return closed;
     }
 
     bool openEpoch(unsigned long long next) {
-        if(!lease_.onOwner() || next<=lease_.epoch) return false;
-        store_.invalidate();
+        if(!lease_.onOwner() || transitioning_ || opened_ || !store_.ready() ||
+           next<=lease_.epoch) return false;
+        const unsigned long long previous=lease_.epoch;
         lease_.epoch=next;
+        if(!lease_.current()) { lease_.epoch=previous; return false; }
         opened_=true;
         return true;
     }
 
-    bool begin(unsigned long long epoch,bool delta) {
-        return usable(epoch) && store_.begin(delta);
-    }
-    bool append(unsigned long long epoch,const OwnedPose &pose) {
-        return usable(epoch) && store_.append(pose);
-    }
+    bool begin(unsigned long long epoch,bool delta) { return usable(epoch) && store_.begin(delta); }
+    bool append(unsigned long long epoch,const OwnedPose &pose) { return usable(epoch) && store_.append(pose); }
+    bool update(unsigned long long epoch,const OwnedPose &pose) { return usable(epoch) && store_.update(pose); }
+    bool erase(unsigned long long epoch,PoseIdentity id) { return usable(epoch) && store_.erase(id); }
+    bool cancel(unsigned long long epoch) { return usable(epoch) && store_.cancel(); }
     bool publish(unsigned long long epoch,unsigned long long generation) {
         return usable(epoch) && store_.publish(generation);
+    }
+    unsigned count(unsigned long long epoch) const { return usable(epoch)?store_.count():0; }
+    unsigned long long generation(unsigned long long epoch) const {
+        return usable(epoch)?store_.generation():0;
     }
     bool read(unsigned long long epoch,unsigned long long generation,unsigned index,OwnedPose &out) const {
         return usable(epoch) && store_.read(generation,index,out);
     }
-
-    // Destruction or an unverified mutation invalidates both buffers.
-    // The next publication must be assembled from fresh value data.
-    bool invalidate(unsigned long long epoch) {
-        if(!usable(epoch)) return false;
-        store_.invalidate();
-        return true;
-    }
-private:
-    bool opened_;
-    bool usable(unsigned long long epoch) const {
-        return opened_ && lease_.onOwner() && epoch==lease_.epoch;
-    }
+    bool invalidate(unsigned long long epoch) { return usable(epoch) && store_.invalidate(); }
 };
 }
 #endif

@@ -32,7 +32,10 @@ inline bool allowedExtra(const Context &c) {
  c.snapshot!=SAFE || c.idle!=SAFE || c.normalComplete!=SAFE) return false;
  if(!c.generation || c.ownerThread!=SAFE || c.fxStateSupported!=SAFE ||
     c.uiUnlocked!=SAFE || c.resourcesPinned!=SAFE) return false;
- for(int i=VIEW_DRAW;i<COUNT;++i) if(presentationOperation(static_cast<Operation>(i)) && c.operation[i]!=SAFE) return false;
+ for(int i=0;i<COUNT;++i) {
+    if(c.operation[i]==UNSAFE) return false;
+    if(presentationOperation(static_cast<Operation>(i)) && c.operation[i]!=SAFE) return false;
+ }
  return true;
 }
 inline bool execute(Pass p,Operation o,const Context &c) {

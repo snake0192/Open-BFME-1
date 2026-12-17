@@ -6,13 +6,14 @@ namespace bfme_render {
 // Offline integration model. Normal simulation remains owned by the engine.
 class PresentationSession {
     unsigned rate_;
+    const Time ticksPerSecond_;
     Time last_;
     bool sampled_;
     Controller controller_;
     bool fallback_;
 public:
-    explicit PresentationSession(unsigned rate)
-      :rate_(rate),last_(0),sampled_(false),fallback_(rate!=30 && rate!=60) {}
+    explicit PresentationSession(unsigned rate,Time ticksPerSecond)
+      :rate_(rate),ticksPerSecond_(ticksPerSecond),last_(0),sampled_(false),fallback_(!ticksPerSecond || (rate!=30 && rate!=60)) {}
     void normalCompleted(Time now,Time deadline,Time generation,Time cleanup) {
         controller_.normalCompleted(now,deadline,generation,cleanup,false);
         if(controller_.faulted()) abort();
@@ -20,12 +21,12 @@ public:
     bool opportunity(Time now,unsigned previousMs,unsigned nowMs,unsigned limitMs,
                      unsigned costMs,unsigned guardMs,Time cost,
                      const Context &context) {
-        if(fallback_) return false;
+        if(fallback_ || controller_.flag()) return false;
         if (sampled_ && now < last_) {
             abort();
             return false;
         }
-        if (sampled_ && now-last_ > 1000000) {
+        if (sampled_ && now-last_ > ticksPerSecond_) {
             controller_.end();
             last_=now;
             return false;

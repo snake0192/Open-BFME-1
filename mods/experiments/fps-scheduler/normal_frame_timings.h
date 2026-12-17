@@ -37,7 +37,7 @@ public:
     bool begin(Stage stage,unsigned thread,Tick now) {
         if(!check(stage,thread,now)) return false;
         const unsigned bit=1u<<stage;
-        if((open_|sample_.present)&bit) { failed_=true; return false; }
+        if((open_|sample_.present)&bit) { failed_=true; open_=0; return false; }
         starts_[stage]=now;
         open_|=bit;
         return true;
@@ -46,14 +46,15 @@ public:
     bool end(Stage stage,unsigned thread,Tick now) {
         if(!check(stage,thread,now)) return false;
         const unsigned bit=1u<<stage;
-        if(!(open_&bit)) { failed_=true; return false; }
+        if(!(open_&bit)) { failed_=true; open_=0; return false; }
         sample_.elapsed[stage]=now-starts_[stage];
         sample_.present|=bit;
         open_&=~bit;
         return true;
     }
 
-    bool finish(Sample &out) {
+    bool finish(unsigned thread,Sample &out) {
+        if(thread!=owner_) return false;
         if(failed_ || open_ || !sample_.present) { failed_=true; open_=0; return false; }
         out=sample_;
         failed_=true;
@@ -64,6 +65,7 @@ private:
     bool check(Stage stage,unsigned thread,Tick now) {
         if(failed_ || stage<0 || stage>=STAGE_COUNT || thread!=owner_ || now<last_) {
             failed_=true;
+            open_=0;
             return false;
         }
         last_=now;

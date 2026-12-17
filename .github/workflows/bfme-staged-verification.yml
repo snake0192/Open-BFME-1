@@ -58,7 +58,7 @@ jobs:
           ./single-loop.exe
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_phase_interpolation.cpp -o phase-interpolation.exe
           ./phase-interpolation.exe
-          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings snapshot_scale; do
+          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings snapshot_scale normal_frame_pipeline; do
             g++ -std=c++03 -Wall -Wextra -Werror "mods/experiments/fps-scheduler/test_${test}.cpp" -o "$test.exe"
             "./$test.exe"
           done
@@ -90,6 +90,7 @@ jobs:
         run: |
           python3 mods/experiments/fps-scheduler/inspect_phase_boundaries.py > phase-boundaries.txt
           python3 mods/experiments/fps-scheduler/inspect_render_counters.py > render-counters.txt
+          python3 mods/experiments/fps-scheduler/inspect_sync_paths.py > sync-paths.txt
       - name: Inspect exact baseline instructions
         run: |
           set -o pipefail
@@ -111,6 +112,7 @@ jobs:
             display-updates.txt
             phase-boundaries.txt
             render-counters.txt
+            sync-paths.txt
           if-no-files-found: error
   prototype:
     needs: [scheduler, inspect]
@@ -354,3 +356,23 @@ jobs:
       - name: Test launcher state, update and junction handling
         shell: powershell
         run: ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern010 -Control build/fps-control
+
+
+  snapshot-native-checks:
+    needs: ledger
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install x86 C++ runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-multilib
+      - name: Test 32-bit and sanitized snapshot behavior
+        run: |
+          cd mods/experiments/fps-scheduler
+          for test in snapshot_scale normal_frame_pipeline; do
+            g++ -m32 -std=c++03 -Wall -Wextra -Werror "test_${test}.cpp" -o "/tmp/bfme32-$test"
+            "/tmp/bfme32-$test"
+            g++ -O1 -g -std=c++03 -fsanitize=address,undefined -fno-sanitize-recover=all "test_${test}.cpp" -o "/tmp/bfme-san-$test"
+            "/tmp/bfme-san-$test"
+          done

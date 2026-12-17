@@ -1,5 +1,6 @@
 #ifndef BFME_OWNED_POSE_SNAPSHOT_H
 #define BFME_OWNED_POSE_SNAPSHOT_H
+#include <new>
 
 namespace bfme_render {
 struct PoseIdentity {
@@ -114,86 +115,160 @@ class OwnedPoseSnapshotStore {
             }
         }
 
+#ifdef BFME_VERIFY_POSE_INDEX
+        bool verify(unsigned node,unsigned parentBit,unsigned depth,unsigned &leaves) const {
+            if(node&LeafBit) {
+                ++leaves;
+                return (node&~LeafBit)<count && leaf(idAt(node))==node;
+            }
+            if(!node || node>=next || depth>=32) return false;
+            const Branch &branch=branches[node];
+            return branch.bit && !(branch.bit&(branch.bit-1)) &&
+                   (!parentBit || branch.bit<parentBit) &&
+                   verify(branch.child[0],branch.bit,depth+1,leaves) &&
+                   verify(branch.child[1],branch.bit,depth+1,leaves);
+        }
+#endif
         void resetIndex() { root=free=0; next=1; }
     };
     Resources &resources_;
-    Buffer buffers_[2];
+    Buffer *const buffers_;
     unsigned active_;
     unsigned long long generation_;
-    bool valid_, pending_, failed_;
+    bool valid_, pending_, busy_;
     OwnedPoseSnapshotStore(const OwnedPoseSnapshotStore &);
     OwnedPoseSnapshotStore &operator=(const OwnedPoseSnapshotStore &);
 
+    struct Busy {
+        bool &flag;
+        explicit Busy(bool &value):flag(value) { flag=true; }
+        ~Busy() { flag=false; }
+    };
     void clear(Buffer &buffer) {
-        while(buffer.count) resources_.release(buffer.items[--buffer.count].resource);
         buffer.resetIndex();
+        while(buffer.count) resources_.release(buffer.items[--buffer.count].resource);
     }
     Buffer &staging() { return buffers_[1-active_]; }
-public:
-    explicit OwnedPoseSnapshotStore(Resources &resources)
-        :resources_(resources),active_(0),generation_(0),valid_(false),pending_(false),failed_(false) {}
-    ~OwnedPoseSnapshotStore() { invalidate(); }
+    void cancelInternal() { pending_=false; clear(staging()); }
 
-    bool begin(bool delta) {
-        if(pending_ || (delta && !valid_)) return false;
-        pending_=true;
-        failed_=false;
-        if(delta) {
-            const Buffer &source=buffers_[active_];
-            for(unsigned i=0;i<source.count;++i)
-                if(!append(source.items[i])) { cancel(); return false; }
-        }
-        return true;
-    }
-
-    bool append(const OwnedPose &pose) {
-        if(!pending_ || failed_) return false;
+    bool appendInternal(const OwnedPose &pose) {
         Buffer &buffer=staging();
         if(!pose.identity.incarnation || !pose.resource || buffer.count>=Capacity)
-            { failed_=true; return false; }
+            return false;
         const unsigned neighbor=buffer.leaf(pose.identity.id);
-        if(neighbor && buffer.idAt(neighbor)==pose.identity.id) { failed_=true; return false; }
-        if(!resources_.pin(pose.resource)) { cancel(); return false; }
+        if(neighbor && buffer.idAt(neighbor)==pose.identity.id) return false;
+        if(!resources_.pin(pose.resource)) return false;
         buffer.insert(pose.identity.id,neighbor);
         buffer.items[buffer.count++]=pose;
         return true;
     }
 
+public:
+    // Allocate once at initialization, never on a frame path.
+    explicit OwnedPoseSnapshotStore(Resources &resources)
+        :resources_(resources),buffers_(new(std::nothrow) Buffer[2]),active_(0),
+         generation_(0),valid_(false),pending_(false),busy_(false) {}
+    ~OwnedPoseSnapshotStore() { invalidate(); delete[] buffers_; }
+#ifdef BFME_VERIFY_POSE_INDEX
+    bool verifyPublishedIndex() const {
+        const Buffer &buffer=buffers_[active_];
+        unsigned leaves=0;
+        return valid_ && (buffer.count==0 ? buffer.root==0 :
+               buffer.verify(buffer.root,0,0,leaves) && leaves==buffer.count);
+    }
+#endif
+    bool ready() const { return buffers_!=0; }
+    unsigned count() const { return valid_ && !busy_ ? buffers_[active_].count : 0; }
+    unsigned long long generation() const { return valid_ && !busy_ ? generation_ : 0; }
+
+    bool begin(bool delta) {
+        if(!buffers_ || busy_ || pending_ || (delta && !valid_)) return false;
+        Busy lock(busy_);
+        pending_=true;
+        if(delta) {
+            const Buffer &source=buffers_[active_];
+            for(unsigned i=0;i<source.count;++i)
+                if(!appendInternal(source.items[i])) { cancelInternal(); return false; }
+        }
+        return true;
+    }
+
+    bool append(const OwnedPose &pose) {
+        if(busy_ || !pending_) return false;
+        Busy lock(busy_);
+        if(appendInternal(pose)) return true;
+        cancelInternal();
+        return false;
+    }
+
+    bool update(const OwnedPose &pose) {
+        if(busy_ || !pending_) return false;
+        Busy lock(busy_);
+        Buffer &buffer=staging();
+        const unsigned node=buffer.leaf(pose.identity.id);
+        if(node && buffer.idAt(node)==pose.identity.id) {
+            OwnedPose &old=buffer.items[node&~Buffer::LeafBit];
+            if(old.identity.incarnation==pose.identity.incarnation && old.resource==pose.resource) {
+                old=pose;
+                return true;
+            }
+        }
+        cancelInternal();
+        return false;
+    }
+
     bool erase(PoseIdentity identity) {
-        if(!pending_ || failed_) return false;
+        if(busy_ || !pending_) return false;
+        Busy lock(busy_);
         Buffer &buffer=staging();
         const unsigned node=buffer.leaf(identity.id);
         if(node && buffer.idAt(node)==identity.id) {
             const OwnedPose &pose=buffer.items[node&~Buffer::LeafBit];
             if(pose.identity.incarnation==identity.incarnation) {
-                resources_.release(pose.resource);
+                const unsigned key=pose.resource;
                 buffer.erase(identity.id);
+                resources_.release(key);
                 return true;
             }
         }
-        failed_=true;
+        cancelInternal();
         return false;
     }
 
     bool publish(unsigned long long generation) {
-        if(!pending_ || failed_ || generation<=generation_) { cancel(); return false; }
-        clear(buffers_[active_]);
+        if(busy_ || !pending_) return false;
+        Busy lock(busy_);
+        if(generation<=generation_) { cancelInternal(); return false; }
+        const unsigned old=active_;
         active_=1-active_;
         generation_=generation;
         pending_=false;
         valid_=true;
+        clear(buffers_[old]);
         return true;
     }
 
-    // Copies value data out. A live consumer would need a separate GPU lease.
     bool read(unsigned long long generation,unsigned index,OwnedPose &out) const {
-        if(!valid_ || generation!=generation_ || index>=buffers_[active_].count) return false;
+        if(busy_ || !valid_ || generation!=generation_ || index>=buffers_[active_].count)
+            return false;
         out=buffers_[active_].items[index];
         return true;
     }
 
-    void cancel() { clear(staging()); pending_=false; }
-    void invalidate() { cancel(); clear(buffers_[active_]); valid_=false; }
+    bool cancel() {
+        if(busy_ || !buffers_) return false;
+        Busy lock(busy_);
+        cancelInternal();
+        return true;
+    }
+    bool invalidate() {
+        if(busy_ || !buffers_) return false;
+        Busy lock(busy_);
+        valid_=false;
+        cancelInternal();
+        clear(buffers_[active_]);
+        return true;
+    }
 };
 }
 #endif

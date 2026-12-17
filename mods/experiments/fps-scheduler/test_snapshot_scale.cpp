@@ -1,3 +1,4 @@
+#define BFME_VERIFY_POSE_INDEX
 #include "owned_pose_snapshot.h"
 #include <cassert>
 #include <cstdio>
@@ -34,7 +35,7 @@ static void test(unsigned count) {
     std::clock_t start=std::clock();
     for(unsigned i=0;i<count;++i) assert(store.append(pose(i)));
     double appendUs=1e6*(std::clock()-start)/CLOCKS_PER_SEC;
-    assert(store.publish(1) && pins.refs==count);
+    assert(store.publish(1) && pins.refs==count && store.verifyPublishedIndex());
 
     start=std::clock();
     for(unsigned i=0;i<100;++i) {
@@ -72,7 +73,7 @@ static void test(unsigned count) {
         ++replacement.identity.incarnation;
         assert(store.append(replacement));
     }
-    assert(store.publish(2) && pins.refs==count);
+    assert(store.publish(2) && pins.refs==count && store.verifyPublishedIndex());
     assert(!store.read(1,0,result));
     for(unsigned i=0;i<count;++i) {
         assert(store.read(2,i,result) && result.identity.incarnation==2);

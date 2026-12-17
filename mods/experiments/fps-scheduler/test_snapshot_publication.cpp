@@ -7,6 +7,8 @@ struct Backend {
     unsigned long long epoch;
     Backend():thread(1),refs(0),retains(0),epoch(11) {}
     unsigned currentThread() const { return thread; }
+    unsigned long long deviceEpoch() const { return epoch; }
+    void retire(unsigned,unsigned long long) { assert(refs); --refs; }
     bool retain(unsigned key,unsigned long long supplied) {
         if(thread!=1 || supplied!=epoch || key!=42) return false;
         ++refs;

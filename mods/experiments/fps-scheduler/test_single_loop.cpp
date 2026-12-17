@@ -17,7 +17,7 @@ int main() {
     assert(loop.poll(33000,1000,1000,c).action==SingleLoop::DEADLINE_REACHED);
     c.generation=2;
     assert(loop.completed(33000,35000,59316,2));
-    assert(loop.poll(46158,12158,1000,c).action==SingleLoop::WAIT);
+    assert(loop.poll(46158,12158,1000,c).action==SingleLoop::BUDGET_DENIED);
     c.device=UNSAFE;
     assert(loop.poll(47000,1,1,c).action==SingleLoop::TRANSIENT_SKIP);
     c.device=SAFE;

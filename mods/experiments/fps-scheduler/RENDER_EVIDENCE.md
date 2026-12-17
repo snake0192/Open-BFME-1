@@ -347,3 +347,58 @@ the six current totals before rendering. End_Scene ends with plain
 RET at 909247 and restores FS:[0], EBX and its local stack frame.
 A destructor or device-loss path can execute before that return, so
 the inline Cleanup entry still needs per-path register and stack tests.
+
+## 0.14-dev architecture audit
+
+The audit is evidence to check independently. The following statuses apply
+to the offline checkout. The tests exercise model behavior and mapped x86
+instruction sequences. They provide no runtime authorization.
+
+| Finding | Independent evidence and disposition |
+| --- | --- |
+| F-01 | Pinned PE stack reserve is 1 MiB. Two 4096-element buffers cannot safely be stack members. Fixed with one checked allocation at store construction and bounded storage thereafter. |
+| F-02 | The old duplicate/capacity paths retained staging after failure. All failed append, erase, update and stale publish transactions now drop staged leases. Active data survives. |
+| F-03 | The old erase released before removing its index entry. Erase removes first, clear detaches its index first, and callbacks cannot reenter an active mutation or read partially published data. The backend must not throw. |
+| F-04 | begin(true) still copies and re-pins all entries in O(n) operations at fixed 32-bit key width. Kept for transactional isolation. update replaces value data with the same identity and lease without a second pin. Structural tests check decreasing branch bits and depth after construction and churn. |
+| F-05 | The translation-only matrix helper intentionally rejects rotated and scaled inputs. A single lease key is insufficient for a general live pose. General deformation, ownership and rotation remain open. |
+| F-06 | Previously openEpoch could release old leases after the backend advanced the epoch. It now rejects implicit replacement, and mismatched releases go through the explicit retirement contract. The integrated fixture exercises an unexpected reset. |
+| F-07 | Publication now exposes erase, update, cancel, count and generation behind thread and epoch checks. |
+| F-08 | The abort on wrong-thread release was confirmed. Retire transfers the lease to a durable backend retirement path. Mock accounting verifies the transfer. Real deferred release remains a live prerequisite. |
+| F-09 | Concrete drawable retirement, child renderer references and D3DPOOL_DEFAULT release remain open. An owner-thread lock or refcount alone does not establish those lifetimes. |
+| F-10 | The pinned image confirms both display clock writers, the six direct Sync calls in the audit and eleven additional absolute readers. The existing detour test now maps code at runtime VA. Other clock paths remain unpatched. |
+| F-11 | Deadline overshoot previously compared earlier nominal start to the prior actual poll. Now nominal starts and actual observed timestamps are checked separately. The integrated fixture repeatedly polls one tick late. |
+| F-12 | Ordinary deadline has precedence over recovery mode, and insufficient budget yields BUDGET_DENIED. No live caller is attached. |
+| F-13 | Failed timing stages clear open spans. finish validates the owner. The next valid frame can proceed after a fault with no extra drain call. |
+| F-14 | PresentationSession now receives an explicit tick frequency and blocks reentry while its marker is active. The old limiter model remains a regression reference. |
+| F-15 | An explicitly unsafe operation now blocks the whole pass. Unproven operations cannot execute. The offline pipeline selects SingleLoop as its scheduler and uses the original references only in independent tests. |
+
+### Clock and native paths
+
+The inspector uses PE RVAs for code offsets and adds ImageBase 0x400000 for
+runtime VAs. Absolute instruction operands and the credit slot are VAs.
+Display call sites 6f40f4 and 6f413d use Sync at 8fd310. The former follows
+the fast-forward display-clock store. Calls at 782f61, 782fa9, 78303e and
+78304a are separate time paths with their own inputs. The eleven inspected
+readers directly observe VA 12f8064. Their presence blocks an early
+animation-clock write until side effects and epoch transitions are proved.
+Resetting the graphics device does not itself justify discarding credit.
+The client virtual disposal and Present/Cleanup sites from the earlier
+audit remain the same. Their complete exception, branch and lifetime
+contracts remain open.
+
+### Integration decision
+
+| Candidate | Decision and prerequisite |
+| --- | --- |
+| Offline model, clock verifier, launcher diagnostics | Go. All are independent of extra rendering. |
+| Later sampled Windows diagnostics | Existing update probe remains the baseline. Add draw/present/cleanup only after execution-path, stack and return checks, with owner-thread binding and measured overhead. The read-only counters need a verified publication boundary. |
+| Camera-only interpolation | Candidate for first comparison once safe pose ownership and state restoration are verified. No script-camera, input, UI, animation clock or object-frame updates in an additional pass. |
+| Full extra rendering | No-go. Requires measured Windows headroom, safe resource retirement, all clock paths and complete state restoration. |
+
+Capture Alex's native logs with build hash, replay or save, device,
+display mode, pauses and reset events. Analyze the existing cadence
+segments, report sample counts and p50/p95/p99/max, then compare timings
+with the actual native interval. Hybrid modifications must bind only to
+hash-pinned public boundaries. Native reconstruction can later expose
+explicit ownership and timing APIs without replicating executable hooks.
+The 0.11-dev package remains the fixed comparison.

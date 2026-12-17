@@ -8,14 +8,14 @@ namespace bfme_render {
 class SingleLoop {
 public:
     typedef unsigned long long Time;
-    enum Action { WAIT, PRESENT_SNAPSHOT, DEADLINE_REACHED, TRANSIENT_SKIP, LATCHED_FAULT };
+    enum Action { WAIT, PRESENT_SNAPSHOT, DEADLINE_REACHED, TRANSIENT_SKIP, BUDGET_DENIED, LATCHED_FAULT };
     struct Decision { Action action; double fraction; };
     SingleLoop() : start_(0), deadline_(0), generation_(0), last_(0),
                    offered_(false), fault_(false), recovering_(false) {}
 
     bool completed(Time start, Time end, Time deadline, Time generation) {
         if (fault_ || !generation || generation <= generation_ ||
-            start < last_ || end < start || deadline < start) {
+            (generation_ && start < start_) || end < last_ || end < start || deadline < start) {
             fault_ = true;
             return false;
         }
@@ -33,18 +33,21 @@ public:
         last_ = now;
         if (context.ownerThread == UNSAFE) fault_ = true;
         if (fault_) result.action = LATCHED_FAULT;
-        else if (recovering_ || !generation_ || deadline_ == start_) result.action = TRANSIENT_SKIP;
+        else if (!generation_ || deadline_ == start_) result.action = TRANSIENT_SKIP;
         else if (now >= deadline_) result.action = DEADLINE_REACHED;
+        else if (recovering_) result.action = TRANSIENT_SKIP;
         else if (context.generation != generation_ || !allowedExtra(context) ||
                  now-start_ > latest(deadline_-start_)) {
             offered_ = true;
             result.action = TRANSIENT_SKIP;
-        } else if (!offered_ && now-start_ >= midpoint(deadline_-start_) &&
-                   draw && cleanup && cleanup < deadline_-now &&
-                   draw < deadline_-now-cleanup) {
+        } else if (!offered_ && now-start_ >= midpoint(deadline_-start_)) {
             offered_ = true;
-            result.action = PRESENT_SNAPSHOT;
-            result.fraction = double(now-start_)/double(deadline_-start_);
+            if(!draw || !cleanup || cleanup>=deadline_-now ||
+               draw>=deadline_-now-cleanup) result.action=BUDGET_DENIED;
+            else {
+                result.action = PRESENT_SNAPSHOT;
+                result.fraction = double(now-start_)/double(deadline_-start_);
+            }
         }
         return result;
     }

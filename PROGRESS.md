@@ -2,6 +2,18 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.14-dev architecture consolidation
+
+Reference 5b9e651dfaf03d7cc229c336a053c07180784422. The audit disposition
+for F-01 through F-15 is recorded in RENDER_EVIDENCE.md. Snapshot storage
+uses one initialization allocation, immediate rollback and owner/epoch
+retirement. NormalFramePipeline joins snapshot validity, SingleLoop,
+timing records and animation credit without installing a live path.
+Its 4,000-frame fixture covers reset, loss, destroyed identity, failed
+pins and overshoot. Local CSV, 38 Python tests and thirteen C++03
+executables passed. ASan/UBSan ran for the scale and pipeline fixtures.
+Local -m32 lacks C++ multilib headers. A dedicated CI job installs them.
+
 ## Snapshot performance and renderer counters
 
 Report 04 prompted a bounded compressed binary trie for ID lookup.

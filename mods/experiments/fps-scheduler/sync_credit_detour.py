@@ -10,7 +10,7 @@ def jump(start, end):
     return b"\xe9" + struct.pack("<i", end-start-5)
 
 
-def detour(stub, credit_va, original):
+def detour(stub_rva, credit_va, original):
     if original != ORIGINAL:
         raise ValueError("unexpected normal clock bytes")
     address = struct.pack("<I", credit_va)
@@ -20,4 +20,4 @@ def detour(stub, credit_va, original):
     body = ORIGINAL[:-2] + b"\x52\x8b\x15" + address
     body += bytes.fromhex("3bd176028bd1 2bca 2915") + address
     body += bytes.fromhex("5a03c1")
-    return jump(SITE, stub) + b"\x90"*(len(ORIGINAL)-5), body + jump(stub+len(body), RESUME)
+    return jump(SITE, stub_rva) + b"\x90"*(len(ORIGINAL)-5), body + jump(stub_rva+len(body), RESUME)

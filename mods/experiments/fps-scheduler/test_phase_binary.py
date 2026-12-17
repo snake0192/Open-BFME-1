@@ -57,15 +57,19 @@ class PhaseBinary(unittest.TestCase):
         from sync_credit_detour import SITE, RESUME, ORIGINAL, detour
         from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_ECX,
             UC_X86_REG_EDX, UC_X86_REG_ESP, UC_X86_REG_EFLAGS)
-        stub, credit = 0x200000, 0x201000
-        entry, body = detour(stub, credit, self.image.get_data(SITE, len(ORIGINAL)))
+        base = self.image.OPTIONAL_HEADER.ImageBase
+        stub_rva, credit = 0x200000, 0x201000
+        stub, site, resume = base+stub_rva, base+SITE, base+RESUME
+        entry, body = detour(stub_rva, credit, self.image.get_data(SITE, len(ORIGINAL)))
         for length, delta, pending in [(33,0,15),(33,1,16),(33,2,70),
                                        (26,7,9),(0xffffffff,2,0xffffffff)]:
             start = 0xfffffff0
-            u = binary_slice(self.image, SITE, 27)
+            u = Uc(UC_ARCH_X86, UC_MODE_32)
+            u.mem_map(site & ~4095, 4096)
+            u.mem_write(site, self.image.get_data(SITE,27))
             for page in (0x12bb000, 0x12f8000, stub, credit, 0x202000):
                 u.mem_map(page, 4096)
-            u.mem_write(SITE, entry)
+            u.mem_write(site, entry)
             u.mem_write(stub, body)
             for address, word in [(credit,pending),(0x12f8064,start),(0x12bb1cc,length)]:
                 set_word(u,address,word)
@@ -74,12 +78,12 @@ class PhaseBinary(unittest.TestCase):
             u.reg_write(UC_X86_REG_EDX,0x76543210)
             u.reg_write(UC_X86_REG_ESI,delta)
             u.reg_write(UC_X86_REG_EFLAGS,0x602)
-            u.emu_start(SITE, RESUME, count=32)
+            u.emu_start(site, resume, count=32)
             full = length*delta & 0xffffffff
             paid = min(full,pending)
             increment = full-paid
             result = (start+increment)&0xffffffff
-            self.assertEqual(u.reg_read(UC_X86_REG_EIP),RESUME)
+            self.assertEqual(u.reg_read(UC_X86_REG_EIP),resume)
             self.assertEqual(u.reg_read(UC_X86_REG_EAX),result)
             self.assertEqual(u.reg_read(UC_X86_REG_ECX),increment)
             self.assertEqual(u.reg_read(UC_X86_REG_EDX),0x76543210)
@@ -92,7 +96,7 @@ class PhaseBinary(unittest.TestCase):
             reference.reg_write(UC_X86_REG_ECX,increment)
             reference.emu_start(RESUME-2,RESUME)
             self.assertEqual(u.reg_read(UC_X86_REG_EFLAGS),reference.reg_read(UC_X86_REG_EFLAGS))
-            u.emu_start(RESUME,0x6f413d)
+            u.emu_start(resume,base+0x6f413d)
             self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp-4)
             for address, expected in [(credit,pending-paid),(0x12f8064,result),
                                       (0x12bb1cc,length),(sp-4,result)]:
