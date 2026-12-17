@@ -1,12 +1,16 @@
-# Next steps — BFME Modern 0.16-dev
+# Next steps — BFME Modern 0.17-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
 ## Next Windows checkpoint
 
-1. Run the opt-in cadence probe from the [0.16-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50074669738/artifacts/17128116328)
-   in an isolated Windows copy. Preserve the report and raw JSONL. Compare the same in-match scenario
-   and settings against the [fixed 0.11-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666).
+1. Import Alex's three JSON reports and the available JSONL when the files
+   are accessible. Match the JSONL to its report and rerun
+   `cadence_analyze.py` to check eligible segments, counters and update-span
+   percentiles. Keep the two report-only summaries separate.
+   For a controlled comparison, capture the same scenario and settings
+   with the [0.16-dev diagnosis package](https://github.com/snake0192/Open-BFME-1/actions/runs/50074669738/artifacts/17128116328)
+   and the [fixed 0.11-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666).
    Record the executable SHA-256, resolution, mode, scenario and exit code.
 2. Collect shipped object template and W3D asset evidence from an authorized
    installation for the four representative cases in RENDER_EVIDENCE.md.

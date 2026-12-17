@@ -545,3 +545,36 @@ limiter waiting. Compare its p95 and worst observed sample with
 needed for a GPU attribution. VSync/queue or limiter changes need
 paired comparison before attributing a Present wait. The combined
 report leaves unavailable metrics and bottleneck attribution open.
+
+## 0.17-dev Windows cadence observations
+
+Alex supplied the following summaries from practical Windows runs.
+They establish observed cadence in these sessions. The scenarios,
+settings and executable hashes have not been independently matched,
+so a controlled comparison between builds is unavailable.
+
+| Build and session | Updates in report | Eligible time (s) | Update rate (Hz) | Logic rate (Hz) | Update p50 (ms) | p95 (ms) | p99 (ms) | Exit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.11-dev, 1 | 4480 | 35.37 | 30.3066 | 5.0323 | 1.1577 | 3.6081 | 6.3175 | 0 |
+| 0.11-dev, 2 | 9088 | 260.40 | 30.2497 | 5.0384 | 3.1308 | 5.3636 | 12.4887 | 0 |
+| 0.16-dev | 6656 | 125.39 | 30.2174 | — | 2.6732 | 4.0305 | 5.3569 | 0 |
+
+Source status: the values are transcribed from Alex's message. The three
+named JSON reports and one JSONL are listed as attachments but were
+unavailable in the checkout environment. The raw sample count, segment
+boundaries, percentiles and session-to-file mapping remain unverified.
+The screenshots provide visual context and no timing measurement.
+
+For the current analyzer, total updates cover the session, while the
+base rate divides eligible within-segment update intervals by eligible
+seconds. Dividing the session update count by eligible time would mix
+populations. Update-duration percentiles summarize paired update spans
+across the captured session. These spans cover engine work and do not
+measure displayed frames, Draw, Present, Cleanup or GPU time.
+
+The three reported update rates span 30.2174–30.3066 Hz, and all reported
+exit codes are zero. The p99 differs substantially even between the two
+0.11-dev runs. The order of the percentiles across builds therefore
+provides no controlled speedup estimate. No renderer bottleneck or
+viable presentation target can be inferred. The native integration
+decisions above still apply.

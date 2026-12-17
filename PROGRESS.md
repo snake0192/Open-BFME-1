@@ -2,6 +2,22 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.17-dev Windows evidence checkpoint
+
+Alex reported three successful practical Windows sessions, two on
+0.11-dev and one on 0.16-dev. Observed eligible update rates range
+from 30.2174 to 30.3066 Hz. Per-session values, metric definitions and
+the attachment verification status are recorded in
+[RENDER_EVIDENCE.md](mods/experiments/fps-scheduler/RENDER_EVIDENCE.md#017-dev-windows-cadence-observations).
+The sessions provide cadence evidence without a controlled performance
+comparison, measured FPS or GPU attribution. This checkpoint changes
+the evidence documentation only.
+
+The reference commit is `b7105d54f487f59a44569e6533aad46cd136cd0d`.
+All seven jobs passed for it in
+[CI 50077243535](https://github.com/snake0192/Open-BFME-1/actions/runs/50077243535).
+Local ledger validation and 45 Python tests passed for this checkpoint.
+
 ## 0.16-dev Windows diagnostic checkpoint
 
 Base `f5ee68a32ccd0e8e36888777f65919a101f2abc5`. Changes
