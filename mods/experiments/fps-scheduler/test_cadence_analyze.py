@@ -58,6 +58,26 @@ class Tests(unittest.TestCase):
             self.assertIn("gpu_ms", report["missing"])
             self.assertIsNone(report["bottleneck"])
 
+    def test_end_scene_span_belongs_to_single_update_and_owner(self):
+        lines = list(fixture(1))
+        tick = dict(json.loads(lines[1]), q=700)
+        update = dict(ev="update_span", begin="100", end="600", thread=91)
+        render = dict(ev="end_scene_span", begin="200", end="500", thread=91,
+                      seq=1, stamp=0xffffffff, flip_arg=1, return_eax=0x34080)
+        records = [lines[0], json.dumps(update), json.dumps(tick)]
+        report = analyze(records+[json.dumps(render)])
+        self.assertEqual(report["update_thread"], 91)
+        self.assertEqual(report["end_scene_span"], {
+            "samples": 1, "durations_ms": dict(p50=.1, p95=.1, p99=.1, max=.1),
+            "flip_requests": {"flip_requested": 1},
+        })
+        for wrong in (dict(thread=92), dict(seq=2), dict(end="601"),
+                      dict(begin="99"), dict(return_eax=-1)):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                analyze(records+[json.dumps(dict(render, **wrong))])
+        with self.assertRaisesRegex(ValueError, "association"):
+            analyze(records+[json.dumps(render)]*2)
+
     def test_short(self):
         self.assertEqual(analyze(fixture(100))["segments"],[])
     def test_duplicate(self):

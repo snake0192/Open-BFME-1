@@ -1,4 +1,4 @@
-# BFME Modern 0.16-dev unter Windows
+# BFME Modern 0.17-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -29,3 +29,8 @@ Der Bericht weist Update-Zeit, abgeleitete Raten und fehlende Messwerte aus.
 Die Bereinigung fragt vor dem Entfernen der Rückfallsicherung nach.
 Ältere Testkopien außerhalb des verwalteten Ordners bleiben zur manuellen
 Prüfung erhalten, da deren Eigentümerschaft und Spielstandinhalt offen sind.
+
+0.17-dev erfasst im Diagnosemodus zusätzlich den vollständigen nativen
+`End_Scene`-Aufruf desselben Update-Threads. Der Aufruf kann Present,
+Fehlerbehandlung und Cleanup enthalten. Die Messung liefert weder
+GPU-Zeit noch eine Bestätigung, dass ein Frame angezeigt wurde.

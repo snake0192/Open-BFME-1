@@ -239,6 +239,89 @@ class PhaseBinary(unittest.TestCase):
         }.items():
             self.assertEqual(code[address], instruction)
 
+    def test_end_scene_observer_preserves_call_and_machine_state(self):
+        import sys
+        from unicorn import UC_HOOK_CODE
+        from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP,
+            UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EFLAGS,
+            UC_X86_REG_ESP, UC_X86_REG_FP0, UC_X86_REG_XMM0)
+        with patch.object(sys, "path", [str(Path(__file__).resolve().parents[3] / "tools"), *sys.path]):
+            from cave import PE
+        with patch.object(evidence, "BASE", Path(__file__).resolve().parents[3] / evidence.BASE):
+            pe = PE(evidence.BASE)
+        base = pe.image_base
+        cave = pe.add_cave(4096)
+        start, post, stop = 0x8fd893, 0x8fd89f, 0x8fd8a4
+        native, before, after = base+0x908fe0, 0x202000, 0x202010
+        pe.detour_call(start, before, args=("stack_offset:0",), preserve_fp=True)
+        pe.detour_call(post, after, args=("eax",), preserve_fp=True)
+        self.assertEqual(pe.read(start+7,5), bytes.fromhex("e841b70000"))
+
+        for returns in (True, False):
+            with self.subTest(normal_return=returns):
+                u = Uc(UC_ARCH_X86, UC_MODE_32)
+                for page in (0, 0x133f000, 0x200000, 0x201000, 0x202000,
+                             (base+start)&~4095, native&~4095, base+cave):
+                    u.mem_map(page, 4096)
+                u.mem_write(base+start, pe.read(start, stop-start))
+                u.mem_write(base+cave, pe.read(cave, pe.cave_used))
+                u.mem_write(before, b"\xc3")
+                u.mem_write(after, b"\xc3")
+                # Original native callee address and return address remain intact.
+                u.mem_write(native, bytes.fromhex("b8a5a55a5ac3"))
+                sp, flags, flip = 0x201f14, 0x647, 1
+                set_word(u, sp, flip)
+                set_word(u, 0x34, 0xabc)
+                set_word(u, 0x133f434, 77)
+                u.mem_write(0x133f429, b"\x01")
+                registers = {UC_X86_REG_EBX: 0x222, UC_X86_REG_EBP: 0x333,
+                            UC_X86_REG_ECX: 0x444, UC_X86_REG_EDX: 0x555}
+                for reg, value in registers.items():
+                    u.reg_write(reg,value)
+                u.reg_write(UC_X86_REG_ESP, sp)
+                u.reg_write(UC_X86_REG_EFLAGS, flags)
+                u.reg_write(UC_X86_REG_XMM0, 0xfeedface)
+                u.reg_write(UC_X86_REG_FP0, (0x8000000000000000, 0x3fff))
+                seen = []
+
+                def read_word(cpu, addr):
+                    return struct.unpack("<I", cpu.mem_read(addr,4))[0]
+
+                def trace(cpu, addr, *_):
+                    if addr in (before, after):
+                        seen.append(addr)
+                        wanted = flip if addr == before else 0x5a5aa5a5
+                        self.assertEqual(read_word(cpu, cpu.reg_read(UC_X86_REG_ESP)+4), wanted)
+                        for reg in (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX,
+                                    UC_X86_REG_XMM0):
+                            cpu.reg_write(reg, 0xdead)
+                        cpu.reg_write(UC_X86_REG_FP0, (0, 0))
+                        cpu.reg_write(UC_X86_REG_EFLAGS, 2)
+                        set_word(cpu, 0x34, 0xdef)
+                    if addr == native:
+                        seen.append(addr)
+                        self.assertEqual(cpu.reg_read(UC_X86_REG_ESP), sp-4)
+                        self.assertEqual(read_word(cpu, sp-4), base+post)
+                        self.assertEqual(read_word(cpu, sp), flip)
+                        self.assertEqual(bytes(cpu.mem_read(0x133f429,1)), b"\x00")
+                        self.assertEqual(cpu.reg_read(UC_X86_REG_EFLAGS), flags)
+                        if not returns:
+                            cpu.emu_stop()
+
+                u.hook_add(UC_HOOK_CODE, trace)
+                u.emu_start(base+start, base+stop, count=150)
+                self.assertEqual(seen, [before, native, after] if returns else [before, native])
+                self.assertEqual(u.reg_read(UC_X86_REG_ESP), sp if returns else sp-4)
+                self.assertEqual(u.reg_read(UC_X86_REG_EFLAGS), flags)
+                self.assertEqual(read_word(u, 0x34), 0xabc)
+                self.assertEqual(u.reg_read(UC_X86_REG_XMM0), 0xfeedface)
+                self.assertEqual(u.reg_read(UC_X86_REG_FP0), (0x8000000000000000, 0x3fff))
+                for reg,value in registers.items():
+                    self.assertEqual(u.reg_read(reg),value)
+                if returns:
+                    self.assertEqual(u.reg_read(UC_X86_REG_EIP), base+stop)
+                    self.assertEqual(u.reg_read(UC_X86_REG_EAX), 77)
+
     def test_present_generic_failure_reports_original_hresult(self):
         from unicorn import UC_HOOK_CODE
         from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX,

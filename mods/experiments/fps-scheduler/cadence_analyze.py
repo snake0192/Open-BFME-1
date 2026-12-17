@@ -16,6 +16,14 @@ def uint(v, limit):
         raise ValueError("invalid unsigned integer")
     return v
 
+def percentiles(ticks, freq):
+    ticks.sort()
+    return {
+        label: ticks[(len(ticks)*p+99)//100-1]*1000/freq
+        for label, p in (("p50", 50), ("p95", 95), ("p99", 99), ("max", 100))
+    } if ticks else None
+
+
 def analyze(lines):
     freq = None
     segments, current = [], []
@@ -23,6 +31,9 @@ def analyze(lines):
     prev = None
     pending = None
     durations = []
+    render_durations, flip_counts = [], {}
+    last_update = None
+    last_render_seq = None
     owner = None
     def split(reason):
         nonlocal current
@@ -49,6 +60,19 @@ def analyze(lines):
                 raise ValueError("invalid update span or thread change")
             owner, pending = thread, (begin, end)
             continue
+        if d["ev"] == "end_scene_span" and freq is not None:
+            begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
+            seq, thread, stamp, flip, eax = (
+                uint(d[k], U32) for k in ("seq", "thread", "stamp", "flip_arg", "return_eax"))
+            if (pending is not None or not prev or not last_update or seq != prev["seq"] or
+                    seq == last_render_seq or thread != owner or
+                    not last_update[0] <= begin <= end <= last_update[1]):
+                raise ValueError("invalid End_Scene span or update association")
+            last_render_seq = seq
+            render_durations.append(end - begin)
+            kind = "flip_requested" if flip else "no_flip_requested"
+            flip_counts[kind] = flip_counts.get(kind, 0) + 1
+            continue
         if freq is None or d["ev"] != "tick":
             raise ValueError("unexpected record")
         x = {k: uint(d[k], U32) for k in FIELDS}
@@ -58,7 +82,7 @@ def analyze(lines):
             if end > x["q"]:
                 raise ValueError("span ends after paired tick")
             durations.append(end - begin)
-            pending = None
+            last_update, pending = pending, None
         elif owner is not None or durations:
             raise ValueError("missing span before tick")
         if prev is None and x["seq"] != 1:
@@ -95,16 +119,14 @@ def analyze(lines):
             logic_hz=rates["f"], client_hz=rates["cf"], animation_ms_per_s=rates["anim"],
             hypothetical_60_draw_deadlines=int(seconds*60),
             median_update_interval_ms=median((y["q"]-x["q"])*1000/freq for x,y in zip(s,s[1:]))))
-    durations.sort()
-    percentiles = {
-        label: durations[(len(durations)*p+99)//100-1]*1000/freq
-        for label, p in (("p50", 50), ("p95", 95), ("p99", 99), ("max", 100))
-    } if durations else None
     observed_seconds = sum(s["seconds"] for s in results)
     base_rate = (sum(s["last_seq"]-s["first_seq"] for s in results) / observed_seconds
                  if observed_seconds else None)
     return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
-        update_duration_ms=percentiles, update_span_samples=len(durations),
+        update_duration_ms=percentiles(durations, freq), update_span_samples=len(durations),
+        update_thread=owner,
+        end_scene_span=dict(samples=len(render_durations), durations_ms=percentiles(render_durations, freq),
+                            flip_requests=flip_counts),
         observed_base_update_hz=base_rate, eligible_seconds=observed_seconds,
         caveat="Eligible counters do not prove active gameplay; inspect scenario and pauses. Updates are not FPS. 60 deadlines are theoretical, not achieved frames. Partial final batch may be lost.")
 
@@ -114,6 +136,7 @@ def performance_report(cadence, paired_frames=()):
         "measured": {
             "engine_update_ms": cadence["update_duration_ms"],
             "engine_update_samples": cadence["update_span_samples"],
+            "end_scene_call": cadence["end_scene_span"],
             "paired_frame_durations_ms": budget["durations"],
         },
         "derived": {
@@ -128,7 +151,8 @@ def performance_report(cadence, paired_frames=()):
         ],
         "bottleneck": None,
         "interpretation": (
-            "Update-Spans enthalten mehrere Engine-Phasen. Für 60, 90 oder 120 FPS "
+            "End_Scene umfasst Present und Cleanup im selben Aufruf. "
+            "Ein Flip-Argument bestätigt keine Bildausgabe. Für 60, 90 oder 120 FPS "
             "sind separat erfasste, gepaarte Daten des vollständigen Frame-Pfads "
             "erforderlich. p95 und Maximum mit dem Zielintervall vergleichen. "
             "Present-Wartezeit allein unterscheidet GPU, VSync und Treiber nicht."

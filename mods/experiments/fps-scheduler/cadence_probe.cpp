@@ -20,20 +20,49 @@ typedef int (__cdecl *Flush)(FILE *);
 #define client (*(unsigned char **)0x012F1464)
 #define network (*(void **)0x012F7714)
 #define anim (*(unsigned *)0x0133F420)
+#define frame_stamp (*(unsigned *)0x0133F434)
 struct Sample {
     Tick time, begin, end;
     unsigned seq, mode, f, cf, phase, animation, advance, net;
 };
+struct RenderEndSpan {
+    Tick begin, end;
+    unsigned stamp, flip, returnEax, valid;
+};
 static Sample samples[128];
+static RenderEndSpan renderEnds[128];
 static unsigned count, seq, owner, state;
 static Tick last, frequency;
 static FILE *out;
 static Tick updateStarted;
-static unsigned updateThread, updatePending, updateFault;
+static unsigned updateThread, updatePending, updateFault, renderPending;
+
+extern "C" __declspec(dllexport) void __cdecl cadence_render_end_begin(unsigned flip) {
+    if(state!=1 || !updatePending || updateFault || tid()!=owner) return;
+    RenderEndSpan &span=renderEnds[count];
+    // 2 marks a nested scope. Discard both samples until the next update.
+    if(renderPending) {renderPending=2;return;}
+    if(span.valid) return;
+    span.stamp=frame_stamp;
+    span.flip=flip;
+    renderPending=qpc(&span.begin)!=0;
+}
+
+extern "C" __declspec(dllexport) void __cdecl cadence_render_end_sample(unsigned eax) {
+    if(state!=1 || renderPending!=1 || tid()!=owner) return;
+    renderPending=0;
+    RenderEndSpan &span=renderEnds[count];
+    if(span.stamp!=frame_stamp || !qpc(&span.end) || span.end<span.begin) return;
+    span.returnEax=eax;
+    span.valid=1;
+}
+
 extern "C" __declspec(dllexport) void __cdecl cadence_begin() {
     if(state==2 || updateFault) return;
     if(updatePending || !qpc(&updateStarted)) {updateFault=1;return;}
     updateThread=tid();
+    renderPending=0;
+    renderEnds[count].valid=0;
     updatePending=1;
 }
 
@@ -43,6 +72,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
     if(!updatePending || tid()!=updateThread || !qpc(&updateEnded) ||
        updateEnded<updateStarted) {updateFault=1;return;}
     updatePending=0;
+    renderPending=0;
     if(!state) {
         const char *path=env("BFME_CADENCE_PATH");
         if(!path || !*path || !qpf(&frequency) || !frequency) {state=2;return;}
@@ -74,6 +104,10 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
                       v.begin,v.end,updateThread)<0) {state=2;return;}
         if(print_file(out,"{\"ev\":\"tick\",\"q\":\"%I64u\",\"seq\":%u,\"mode\":%u,\"f\":%u,\"cf\":%u,\"phase\":%u,\"anim\":%u,\"advance\":%u,\"net\":%u}\n",
             v.time,v.seq,v.mode,v.f,v.cf,v.phase,v.animation,v.advance,v.net)<0) {state=2;return;}
+        const RenderEndSpan &r=renderEnds[i];
+        if(r.valid && print_file(out,
+            "{\"ev\":\"end_scene_span\",\"seq\":%u,\"thread\":%u,\"begin\":\"%I64u\",\"end\":\"%I64u\",\"stamp\":%u,\"flip_arg\":%u,\"return_eax\":%u}\n",
+            v.seq,owner,r.begin,r.end,r.stamp,r.flip,r.returnEax)<0) {state=2;return;}
     }
     if(flush_file(out)!=0) {state=2;return;}
     count=0;

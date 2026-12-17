@@ -229,7 +229,7 @@ class PE:
 
     # --- the shim ------------------------------------------------------
     def shim(self, entry_va, at_va, args=("ecx",), swallow_ret=None,
-             replace_eax=False, replace_ecx=False):
+             replace_eax=False, replace_ecx=False, preserve_fp=False):
         """The overlay's only machine code: save everything, call `entry_va`,
         put everything back.
 
@@ -275,14 +275,23 @@ class PE:
             raise CaveError("register replacement cannot be combined with swallow_ret")
         if replace_eax and replace_ecx:
             raise CaveError("replace_eax and replace_ecx are mutually exclusive")
+        if preserve_fp and (swallow_ret is not None or replace_eax or replace_ecx):
+            raise CaveError("extended state is supported only for observers")
         body = bytearray()
         if swallow_ret is not None:
             body += bytes([0x6A, 0x00])            # push 0 -- the verdict slot
         body += bytes([PUSHAD, PUSHFD, CLD])
+        if preserve_fp:
+            # EBP anchors the integer frame across the cdecl callback.
+            # Save the x86 TEB LastErrorValue as well as x87/SSE state.
+            body += bytes.fromhex("8bec64ff353400000081ec0002000083e4f00fae0424")
         pushed = 0
         for name in reversed(args):   # cdecl: the last argument is pushed first
             if name in PUSH_REG:
-                body.append(PUSH_REG[name])
+                if preserve_fp and name == "ebp":
+                    body += bytes.fromhex("ff750c")  # saved EBP in PUSHAD frame
+                else:
+                    body.append(PUSH_REG[name])
             elif name.startswith(("stack:", "stack_offset:")):
                 if name.startswith("stack:"):
                     index = int(name[len("stack:"):])
@@ -292,12 +301,12 @@ class PE:
                     offset = int(name[len("stack_offset:"):], 0)
                     if offset < 0:
                         raise CaveError("stack offset must be non-negative")
-                disp = SAVED_BYTES + 4 * pushed + offset
+                disp = SAVED_BYTES + (0 if preserve_fp else 4 * pushed) + offset
                 if swallow_ret is not None:
                     disp += 4                      # the verdict slot sits below
                 if disp > 0x7F:
                     raise CaveError(f"shim argument {name!r} is out of one-byte reach")
-                body += bytes([0xFF, 0x74, 0x24, disp])   # push dword ptr [esp+disp]
+                body += bytes([0xFF, 0x75, disp] if preserve_fp else [0xFF, 0x74, 0x24, disp])   # push dword ptr [esp+disp]
             else:
                 raise CaveError(f"unknown shim argument {name!r}")
             pushed += 1
@@ -312,6 +321,8 @@ class PE:
             # Stash the verdict in the slot before popfd/popad destroy eax, then
             # read it back once the target's registers are restored.
             body += bytes([0x89, 0x44, 0x24, SAVED_BYTES])   # mov [esp+36], eax
+        if preserve_fp:
+            body += bytes.fromhex("0fae0c248d65fc648f0534000000")
         body += bytes([POPFD, POPAD])
         if swallow_ret is not None:
             ret = (bytes([0xC3]) if swallow_ret == 0
@@ -321,7 +332,7 @@ class PE:
         return bytes(body)
 
     def detour_call(self, target_rva, entry_va, args=("ecx",), swallow_ret=None,
-                    replace_eax=False, replace_ecx=False):
+                    replace_eax=False, replace_ecx=False, preserve_fp=False):
         """Detour `target_rva` through a generated shim into `entry_va`.
 
         The shim's `call` is relative, so it has to be emitted for the address
@@ -331,7 +342,7 @@ class PE:
                            payload=self.shim(entry_va, self.image_base + self.next_rva(),
                                              args=args, swallow_ret=swallow_ret,
                                              replace_eax=replace_eax,
-                                             replace_ecx=replace_ecx))
+                                             replace_ecx=replace_ecx, preserve_fp=preserve_fp))
 
     def save(self, out):
         out = Path(out)

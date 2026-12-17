@@ -317,7 +317,7 @@ def build_feature(pe, source, entry, hooks, probe=False, defines=()):
     returns non-zero to swallow the call and `ret` that many argument bytes
     instead of running the function. A fifth element opts into replacing EAX
     with the payload's return value. A sixth element selects ECX instead.
-    See PE.shim."""
+    A seventh element preserves x87/SSE and LastErrorValue. See PE.shim."""
     with tempfile.TemporaryDirectory() as tmp:
         stem = Path(source).stem
         obj = compile_payload(source, Path(tmp) / f"{stem}.obj", probe=probe,
@@ -339,11 +339,12 @@ def build_feature(pe, source, entry, hooks, probe=False, defines=()):
         swallow_ret = hook[3] if len(hook) > 3 else None
         replace_eax = hook[4] if len(hook) > 4 else False
         replace_ecx = hook[5] if len(hook) > 5 else False
+        preserve_fp = hook[6] if len(hook) > 6 else False
         if name not in entries:
             raise SystemExit(f"{Path(source).name} exports {sorted(entries)}, not {name}")
         start = pe.detour_call(target, entries[name], args=args,
                                swallow_ret=swallow_ret, replace_eax=replace_eax,
-                               replace_ecx=replace_ecx)
+                               replace_ecx=replace_ecx, preserve_fp=preserve_fp)
         detours.append(dict(target=target, entry=name, code_rva=start,
                             code_len=pe.cave_rva + pe.cave_used - start))
     return dict(code_rva=rva, code_len=len(blob), detours=detours)
@@ -653,11 +654,19 @@ def build_cadence_probe(pe, feature_dir, probe=False):
     expected = bytes.fromhex("8b038bcbc745fc00000000ff5014e9fe000000")
     if pe.read(0x0006BC2B, len(expected)) != expected:
         raise SystemExit("cadence observer: original update call site changed")
+    # Keep the original End_Scene call, arguments and return address.
+    # These are the adjacent MOV instructions, both free of relative operands.
+    begin, end = 0x8fd893, 0x8fd89f
+    original = bytes.fromhex("c60529f4330100e841b70000a134f43301")
+    if pe.image_base != 0x400000 or pe.read(begin, len(original)) != original:
+        raise SystemExit("cadence observer: End_Scene call boundary changed")
     return build_feature(pe, feature_dir.parent.parent / "experiments" /
-                         "fps-scheduler" / "cadence_probe.cpp",
-                         "cadence_begin", ((0x0006BC2B, "cadence_begin", ()),
-                                           (0x0006BC39, "cadence_sample", ())),
-                         probe=probe)
+                         "fps-scheduler" / "cadence_probe.cpp", "cadence_begin", (
+        (0x0006BC2B, "cadence_begin", ()),
+        (0x0006BC39, "cadence_sample", ()),
+        (begin, "cadence_render_end_begin", ("stack_offset:0",), None, False, False, True),
+        (end, "cadence_render_end_sample", ("eax",), None, False, False, True),
+    ), probe=probe)
 
 
 def build_engine_update_probe(pe, feature_dir, probe=False):
