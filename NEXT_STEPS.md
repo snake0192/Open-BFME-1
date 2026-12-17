@@ -1,32 +1,25 @@
-# Next steps — BFME Modern 0.17.1-dev
+# Next steps — BFME Modern 0.18-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
 ## Next Windows checkpoint
 
-1. Install the [0.17.1 diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50141986793/artifacts/17157827663) through the managed launcher
-   updater. Enable diagnosis in the isolated copy and run a representative
-   match for at least 128 updates. Retain the report, JSONL and EXE hash.
-   Inspect payload, pre/post counts, reject reasons, paired, stored and
-   emitted counts. If zero persists, the report should distinguish an
-   unreached call site from rejected or undelivered observations.
-   Reanalyze Alex's earlier raw trace when it is available.
-2. Collect shipped object template and W3D asset evidence from an authorized
-   installation for the four representative cases in RENDER_EVIDENCE.md.
-   Correlate constructor receiver identities and teardown order across
-   creation, deletion, map change, match end, loss and reset.
-3. On Windows, compare probe-off and opt-in [0.17 runs](https://github.com/snake0192/Open-BFME-1/actions/runs/50135888798/artifacts/17152674451) and capture a
-   PresentMon CSV for the same isolated client. Verify thread and frame
-   association, observer overhead and behavior on device interruption.
-   Separate Draw, Present and Cleanup observers still need their own
-   execution-path and ABI evidence. Use the two-clock capture procedure
-   in RENDER_EVIDENCE.md.
-4. Bind SnapshotPublication to the native registry only after proving when
-   old-epoch references can still be released. Then verify zero outstanding
-   leases across an actual transition. Keep extra frames disabled.
-5. Apply the external paired-frame input when stage measurements exist.
-   Compare exact target intervals and use the reversible D3D9/DXVK test plan
-   if needed. Cadence alone cannot qualify a target or identify a bottleneck.
+1. Update the isolated install with the [0.18-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50148510017/artifacts/17160869074). With the default startup
+   skip enabled, confirm the main menu opens without startup clips.
+   Restart with the option disabled, check the clips return, then open
+   a campaign cutscene. Verify that restarting the launcher retains
+   the selection.
+2. Run the same in-match segment under diagnosis enabled and disabled.
+   In each run capture the same duration with Capture-ModernPresent.ps1.
+   Keep the CSV, sidecar JSON, exact executable hash and scenario
+   details. For the enabled run keep both the launcher report and
+   native JSONL. Compare only like swap chains and QPC windows.
+3. Check native Present count/HRESULT, nesting and coverage against
+   End_Scene and ETW. Exercise Alt+Tab and display reset if available.
+   Separate Draw/Cleanup and camera interpolation remain gated on the
+   evidence described in RENDER_EVIDENCE.md.
+4. For G-02 and G-03, gather the scene and effective asset definitions
+   listed in GRAPHICS_EVIDENCE.md. Preserve the 0.11-dev comparison package.
 
 ## Repeatable checks
 

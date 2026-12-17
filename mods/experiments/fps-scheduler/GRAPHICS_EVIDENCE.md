@@ -85,3 +85,37 @@ leave retail and the common modifications in scope.
 The offline GUI tests cover edge-anchored HUD bounds and use the same
 rectangle for display and radar input. The offsets are synthetic. Actual
 APT movie dimensions and HUD anchors still require a runtime capture.
+
+## 0.18-dev campaign follow-up
+
+G-02 (Gandalf in Moria) is unchanged in Alex's 0.17.1 report.
+W3DParticleSys selects additive sprite shaders for configured
+additive point groups and streaks. The additive render path can
+accumulate overlapping contributions, while RTS3DScene also
+supplies dynamic lights to eligible objects and terrain. These are
+independent contributors. A bright sprite core alone does not
+identify a dynamic-light or material fault. The active effect could
+also have a W3D material path distinct from the particle shader.
+Identify the effect before changing blend state or light intensity.
+
+For the Moria reproduction, collect the mission's `map.ini` and
+the map/script bundle if the sequence is scripted, the effective
+Gandalf Object/ChildObject definition and the actual effect event
+(spell, weapon impact, cutscene or ambient cue). Supply the named
+FXList and ParticleSystem entries referenced from that event,
+their texture assets, any W3D model containing the effect material,
+and any named light definitions or map-light overrides. Include
+the save or replay position and graphics settings. The files can
+come from effective INI BIG layers, including patch overrides,
+and the W3D and texture archives. Flat screenshots alone cannot
+select one asset or blend path. No global lighting adjustment was made.
+
+G-03 (Aragorn's fast-looking attacks) is also unchanged. Resolve
+the campaign Object/ChildObject and map overrides first. Supply
+the effective attack AnimationState and transition blocks, including
+`AnimationSpeedFactorRange`, flags, selected clip names, the W3D
+clips with frame count and rate, and the WeaponSet and Weapon.ini
+entries used by that test attack. The weapon definitions are for
+separating clip progression from actual hit cadence. See the native
+animation follow-up in RENDER_EVIDENCE.md. The required campaign assets
+are absent from the repository. G-01 remains deferred.

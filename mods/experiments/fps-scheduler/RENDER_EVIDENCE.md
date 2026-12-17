@@ -736,3 +736,83 @@ payload fixture substitutes a minimal native callee and Windows
 imports, steps through actual generated detours, and parses the
 resulting trace. Actual driver execution and Windows attribution
 require a fresh run.
+
+## 0.18-dev native timing and Windows baseline
+
+Alex reported a successful 0.17.1-dev Windows run, exit code 0, with
+expected and actual EXE SHA-256 both
+`587520f180bc44ec3ddce01a80801ee4e05547b2c37b9be4f303b178389f841d`
+and payload 0.17.1-dev. The run reported 5248 engine-update
+measurements and 5246 accepted, stored and emitted End_Scene spans.
+There were 6837 pre and 6837 post calls, 772 wrong-thread events,
+192 inactive events, 1109 duplicates and 1109 unmatched posts.
+Clock, stamp and missing-post errors were zero. There were 5246
+flip requests. The counters are events at different stages, so
+rejection categories are not counts of unique missing frames.
+
+| Measurement | User report |
+| --- | ---: |
+| Eligible time | 65.1383535 s |
+| Engine-update rate | 30.2740228 Hz |
+| Logic rate | 5.0354358 Hz |
+| Animation clock | 999.04275 ms/s |
+| Update p50 / p95 / p99 | 2.2318 / 3.8628 / 7.4793 ms |
+| End_Scene p50 / p95 / p99 | 0.0275 / 0.0879 / 0.2157 ms |
+| End_Scene maximum | 16.8111 ms |
+
+Camera and game speed felt normal. Alt+Tab and save/load succeeded.
+The Gandalf and Aragorn symptoms were unchanged and no new symptoms
+were reported. These values are transcribed from Alex's message
+without the raw files. They describe a running build rather than a
+controlled performance benchmark. Updates, End_Scene spans and
+flip requests do not establish displayed frames.
+
+### Measurement boundaries
+
+The conditional Present branch is at RVA 909033. The probe at
+909039 runs only on its flip path; its matching probe at 909048
+reads EAX before the native result is copied to ESI. The device
+call at 909045, original stack arguments and callee cleanup are
+untouched. The detours preserve integer registers, EFLAGS,
+x87/SSE and LastErrorValue. A child is accepted only during the
+existing owner-thread End_Scene scope. The JSONL uses the parent
+update sequence, owner and frame stamp. The analyzer rejects
+duplicates, parents without flip requests, and spans outside the
+parent interval. It reports Present separately and the paired
+End_Scene remainder after subtracting Present. That remainder
+includes device EndScene, helpers, cleanup and possible recovery.
+It is not a standalone Cleanup measurement. Capture detects the
+native HRESULT; it does not confirm GPU execution or scanout.
+
+Cleanup begins at 9090ec, a join for skip, success, and error/recovery.
+Its return and unwind contracts remain as described above. A post
+hook on only the normal epilogue would lack an unwind completion
+rule and miss abnormal paths. Draw at 6eb500 covers views and UI
+but also state mutation and the entire render-lock scope, including
+End_Render. The narrower drawViews loop still contains multiple
+view dispatches. Distinct Draw/Cleanup hooks remain disabled while
+the complete interval and ownership contracts are unavailable.
+
+PresentMon filtering is by PID, with an EXE hash and process-start
+stamp in the capture sidecar. The native report records the same PID
+and the trace's QPC frequency and endpoints. PresentMon QPC endpoints
+derive from CPUStartQPC when present. Compare overlapping windows,
+keep each swap chain separate, and treat absent metrics as unknown.
+On/off runs using the same installed EXE isolate the additional
+recording work above the fixed installed-detour overhead.
+
+### Camera and resource bounds
+
+W3DViewUpdateBfme obtains a lazily updated frustum from the native
+camera and hands it to the GameClient drawable walk. The same update
+incorporates terrain-constrained zoom and active shake. Native
+projection and screen-to-terrain paths use view camera state for
+mouse interaction. A future narrow camera experiment would copy
+the presentation pose and projection into a separate camera for a
+normal draw without replacing the tactical view's input camera.
+It needs validated viewport/frustum cache behavior, coverage of
+all consumers of that scoped camera, and restoration across error
+and reset. No retail camera pointer can be retained across an epoch
+change on the current lifetime evidence. Properties of the offline
+store do not establish ownership of an actual graphics resource.
+No camera hook or additional render pass is introduced here.

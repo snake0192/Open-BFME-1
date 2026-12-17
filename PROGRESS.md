@@ -2,6 +2,40 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.18-dev startup and native Present diagnostics
+
+Reference `94baa9629176d7956d00a08ab29e390a79cd52da`. Alex's Windows
+run confirmed the 0.17.1 payload and 5246 accepted End_Scene spans.
+RENDER_EVIDENCE.md records the user-reported timings and test results.
+
+`9d4de23270` adds a persisted startup-video switch at the native
+startup-only movie decision, a child Present observer, optional
+PresentMon CSV capture and a Windows package manifest. The shared
+command-line source's release quickstart retains the logo and
+changes shell settings. The pinned workshop EXE has no matching
+quickstart, nologo or nosizzle argument string. The gate uses the existing
+skip branch so menu progression and all other video entry points
+remain native. Present duration is nested under End_Scene rather
+than added to it. Draw, standalone Cleanup and camera interventions
+remain gated. See GRAPHICS_EVIDENCE.md for the two campaign probes.
+
+Local validation includes 50 scheduler/diagnostic Python tests,
+14 C++03 programs, three sanitized C++ fixtures and PowerShell
+parser/settings checks. The build fixture exercises the compiled
+startup switch and Present detours with synthetic device/OS calls.
+Both native startup branches and SIMD preservation also passed in a
+local Unicorn check. `4566cc10de` records PID and QPC endpoints so
+the capture sidecar and native report can be matched.
+All seven jobs passed for
+`4566cc10dec902e7b3c1e9cb91f4d237c117f92e` in
+[CI 50148510017](https://github.com/snake0192/Open-BFME-1/actions/runs/50148510017).
+The compiled fixture verified both startup branches, 126 parent
+spans and 126 Present child spans with a synthetic device HRESULT.
+The [0.18-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50148510017/artifacts/17160869074)
+has archive SHA-256 `feeab7d2680214710c543235a90c25cffc6c28f25f3d4ed0db72ccbd8649a460`.
+The actual Windows start, campaign movie and live PresentMon capture
+still require the test in NEXT_STEPS.md.
+
 ## 0.17.1-dev diagnosis correction
 
 Alex's 0.17 Windows test completed normally and recorded zero
