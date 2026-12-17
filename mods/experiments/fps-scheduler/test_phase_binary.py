@@ -211,6 +211,34 @@ class PhaseBinary(unittest.TestCase):
             if flip:
                 self.assertEqual(u.reg_read(UC_X86_REG_ESI),status)
 
+    def test_hlod_child_ownership_boundaries(self):
+        from capstone import Cs, CS_ARCH_X86, CS_MODE_32
+        base = self.image.OPTIONAL_HEADER.ImageBase
+        for slot_rva, function_rva in (
+                (0xd3ec50, 0x979de0), (0xd3ec5c, 0x979ea0), (0xd3ec60, 0x97bf20)):
+            self.assertEqual(self.image.get_data(slot_rva, 4),
+                             struct.pack("<I", base+function_rva))
+        ranges = ((0x979de0, 0x979e64), (0x979ea0, 0x979f20), (0x97bf20, 0x97c07a))
+        code = {}
+        for start, end in ranges:
+            decoder = Cs(CS_ARCH_X86, CS_MODE_32)
+            code.update({i.address: (i.mnemonic, i.op_str) for i in
+                         decoder.disasm(self.image.get_data(start, end-start), start)})
+        for address, instruction in {
+                0x979e29: ("call", "dword ptr [edx + 0x68]"),
+                0x979e4c: ("call", "dword ptr [edx + 0x68]"),
+                0x979e58: ("call", "0x91fc00"),
+                0x979ee4: ("mov", "dword ptr [edx + 4], esi"),
+                0x979f09: ("inc", "dword ptr [esi + 4]"),
+                0x97bf84: ("call", "0x97b0f0"),
+                0x97bff6: ("call", "0x97b0f0"),
+                0x97c019: ("call", "dword ptr [eax + 0x4c]"),
+                0x97c03d: ("call", "dword ptr [eax + 0x68]"),
+                0x97c040: ("dec", "dword ptr [ebx + 4]"),
+                0x97c049: ("call", "dword ptr [edx]"),
+        }.items():
+            self.assertEqual(code[address], instruction)
+
     def test_present_generic_failure_reports_original_hresult(self):
         from unicorn import UC_HOOK_CODE
         from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX,

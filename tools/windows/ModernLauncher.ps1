@@ -191,12 +191,11 @@ $null = Add-Button 'Spielen' 24 278 150 {
                     $analysisStderr = $result.Error
                     if ($result.ExitCode -ne 0) { throw 'Die Diagnoseauswertung ist fehlgeschlagen.' }
                     $analysis = $result.Output | ConvertFrom-Json
-
                 } catch {
                     $analysisError = $_.Exception.Message
-                    $retainedLog = "Diagnose-$id.jsonl"
-                    Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
                 }
+                $retainedLog = "Diagnose-$id.jsonl"
+                Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
             } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
             Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.16-dev' }
             Remove-OldModernReports $reports

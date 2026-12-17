@@ -20,8 +20,12 @@ Spielständen. 60 FPS bleibt gesperrt.
 Der Diagnosemodus verwendet Python 3 über py.exe oder python.exe. Er speichert die
 beobachteten Update-, Client- und Logikraten sowie p50, p95, p99 und Maximum
 der Update-Dauer. Für eine Basisrate sind mindestens zehn Sekunden in
-einem geeigneten zusammenhängenden Abschnitt nötig. Bei einem Fehler
-bleibt das Rohprotokoll beim Bericht. Das Diagnosefenster im Explorer enthält bis zu fünf Berichte.
+einem geeigneten zusammenhängenden Abschnitt nötig. Der Launcher behält bis
+zu fünf Berichte mit ihren Rohprotokollen. Teile für die Baseline das JSON
+und die zugehörige JSONL-Datei zusammen mit Auflösung, Anzeigemodus und
+Testszenario. Für getrennt aufgenommene Frame-Messdaten unterstützt
+`cadence_analyze.py LOG --paired-frames FRAMES.json` die gemeinsame Auswertung.
+Der Bericht weist Update-Zeit, abgeleitete Raten und fehlende Messwerte aus.
 Die Bereinigung fragt vor dem Entfernen der Rückfallsicherung nach.
 Ältere Testkopien außerhalb des verwalteten Ordners bleiben zur manuellen
 Prüfung erhalten, da deren Eigentümerschaft und Spielstandinhalt offen sind.

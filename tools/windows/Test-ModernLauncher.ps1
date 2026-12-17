@@ -29,10 +29,16 @@ try {
     if (!$rejected) { throw 'Tampered update accepted' }
     Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
     for ($i=0; $i -lt 7; $i++) {
-        Write-ModernJson (Join-Path $managed ('Diagnose-'+[Guid]::NewGuid().ToString('N')+'.json')) @{ Number=$i }
+        $name = 'Diagnose-'+[Guid]::NewGuid().ToString('N')
+        Write-ModernJson (Join-Path $managed ($name+'.json')) @{ Number=$i }
+        Set-Content -LiteralPath (Join-Path $managed ($name+'.jsonl')) -Value '{"ev":"open","schema":1,"qfreq":3000000}'
     }
     Remove-OldModernReports $managed
     if (@(Get-ModernReports $managed).Count -ne 5) { throw 'Report retention failed' }
+    if (@(Get-ChildItem -LiteralPath $managed -File -Filter 'Diagnose-*.jsonl').Count -ne 5) { throw 'Raw log retention failed' }
+    foreach ($report in Get-ModernReports $managed) {
+        if (!(Test-Path -LiteralPath ([IO.Path]::ChangeExtension($report.FullName,'.jsonl')))) { throw 'Report lost its raw log' }
+    }
     & {
         $junction = Join-Path $managed 'Rueckfall'
         $linkType = if ($env:OS -eq 'Windows_NT') { 'Junction' } else { 'SymbolicLink' }
