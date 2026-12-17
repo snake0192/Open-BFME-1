@@ -60,6 +60,12 @@ function Assert-ModernPayload([string]$Root, $Hashes) {
     }
 }
 
+function Get-ModernSkipIntro($Settings) {
+    $value = $Settings.PSObject.Properties['SkipIntro']
+    if ($value -and $value.Value -is [bool]) { return $value.Value }
+    return $true
+}
+
 function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
     $expected = (Get-ModernPayload $Package)['lotrbfme.exe']
     $path = Join-Path $Game 'lotrbfme.exe'

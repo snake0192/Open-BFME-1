@@ -27,6 +27,8 @@ def verify(executable):
     path, file_handle = memory, memory+0x100
     lines = []
     time, thread = 0, 19
+    skip_intro = False
+    cpu.mem_write(memory+0x200, b"1\0")
 
     def write_word(address, word):
         cpu.mem_write(address, struct.pack("<I", word))
@@ -68,8 +70,9 @@ def verify(executable):
         elif name == "tid":
             result = thread
         elif name == "env":
-            assert read_string(read_word(args)) == "BFME_CADENCE_PATH"
-            result = path
+            name = read_string(read_word(args))
+            assert name in ("BFME_CADENCE_PATH", "BFME_MODERN_SKIP_INTRO")
+            result = path if name == "BFME_CADENCE_PATH" else (memory+0x200 if skip_intro else 0)
         elif name == "open":
             assert read_word(args) == path
             result = file_handle
@@ -89,9 +92,18 @@ def verify(executable):
         machine.reg_write(UC_X86_REG_EAX, result)
 
     cpu.hook_add(UC_HOOK_CODE, intercept, begin=callbacks, end=callbacks+4095)
-    # Keep the actual caller and detours. Mock only the original End_Scene
-    # callee, which requires a real device to execute.
-    cpu.mem_write(base+0x908fe0, bytes.fromhex("b880400300c3"))
+    # Mock End_Scene's device-dependent body around the original Present
+    # dispatch. Both installed observer pairs and Present's CALL stay live.
+    entry = 0x908fe0
+    prefix = bytes.fromhex("5333db")  # push ebx; xor ebx,ebx
+    call = b"\xe8"+struct.pack("<i",0x909039-(entry+len(prefix)+5))
+    cpu.mem_write(base+entry, prefix+call+bytes.fromhex("5bb880400300c3"))
+    cpu.mem_write(base+0x90904e, b"\xc3")
+    device, vtable, present = memory+0x300, memory+0x400, callbacks+0x100
+    write_word(0x1340534,device)
+    write_word(device,vtable)
+    write_word(vtable+0x44,present)
+    cpu.mem_write(present, bytes.fromhex("b868087688c21400"))
     for address in (0x012F0898, 0x012F1464, 0x012F7714):
         write_word(address, 0)
 
@@ -103,6 +115,12 @@ def verify(executable):
         write_word(sp, 1)
         cpu.emu_start(base+start, base+stop, count=200000)
         assert cpu.reg_read(UC_X86_REG_EIP) == base+stop
+
+    for enabled in (False, True):
+        skip_intro = enabled
+        cpu.reg_write(UC_X86_REG_EAX, 0x12345601)
+        run(0x432822, 0x43292d if enabled else 0x43282a)
+        assert cpu.reg_read(UC_X86_REG_EAX) == (0x12345600 if enabled else 0x12345601)
 
     for update in range(128):
         time += 33333
@@ -120,12 +138,18 @@ def verify(executable):
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.17.1-dev"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.18-dev"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
     assert health["inactive"] == health["outside_update"] == health["wrong_thread"] == 2
     assert health["paired"] == health["stored"] == health["emitted"] == 126
+    assert health["present_pre"] == health["present_post"] == 128
+    assert health["present_rejected"] == 4 and health["present_emitted"] == 126
+    assert report["present_span"]["samples"] == 126
+    assert report["present_span"]["hresults"] == {"0x88760868": 126}
+    assert report["present_span"]["durations_ms"]["p50"] == 0.01
+    assert report["present_span"]["end_scene_without_present_ms"]["p50"] == 0.02
     assert health["through_seq"] == 128
     print("Compiled cadence payload: 126 reported End_Scene spans; context exclusions accounted for.")
 

@@ -23,6 +23,13 @@ try {
     Remove-ModernBackup $managed
     if (Test-Path -LiteralPath (Join-Path $managed 'Rueckfall')) { throw 'Backup deletion failed' }
     if ((Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash -ne $original) { throw 'Source changed' }
+    if (!(Get-ModernSkipIntro ([pscustomobject]@{ Diagnose=$false }))) { throw 'Legacy intro default failed' }
+    foreach ($choice in @($true,$false)) {
+        $settingsFile = Join-Path $managed 'IntroSettings.json'
+        Write-ModernJson $settingsFile @{ SkipIntro=$choice }
+        $saved = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
+        if ((Get-ModernSkipIntro $saved) -ne $choice) { throw 'Intro setting persistence failed' }
+    }
     $config = Join-Path $managed 'settings.json'
     Write-ModernJson $config @{ Resolution='1920x1080' }
     Write-ModernJson $config @{ Resolution='1280x720' }

@@ -660,12 +660,20 @@ def build_cadence_probe(pe, feature_dir, probe=False):
     original = bytes.fromhex("c60529f4330100e841b70000a134f43301")
     if pe.image_base != 0x400000 or pe.read(begin, len(original)) != original:
         raise SystemExit("cadence observer: End_Scene call boundary changed")
+    for site, raw in (
+            (0x43281c, "8a81b60b000084c00f8403010000"),
+            (0x909033, "0f84b3000000a1340534018b105353535350ff52448b0d94053401")):
+        if pe.read(site, len(bytes.fromhex(raw))) != bytes.fromhex(raw):
+            raise SystemExit(f"cadence package: original boundary changed at {site:#x}")
     return build_feature(pe, feature_dir.parent.parent / "experiments" /
                          "fps-scheduler" / "cadence_probe.cpp", "cadence_begin", (
         (0x0006BC2B, "cadence_begin", ()),
         (0x0006BC39, "cadence_sample", ()),
         (begin, "cadence_render_end_begin", ("stack_offset:0",), None, False, False, True),
         (end, "cadence_render_end_sample", ("eax",), None, False, False, True),
+        (0x909039, "cadence_present_begin", (), None, False, False, True),
+        (0x909048, "cadence_present_sample", ("eax",), None, False, False, True),
+        (0x432822, "modern_intro_gate", ("eax",), None, True, False, True),
     ), probe=probe)
 
 

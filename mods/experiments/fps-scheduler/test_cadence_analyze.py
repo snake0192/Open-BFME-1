@@ -113,8 +113,29 @@ class Tests(unittest.TestCase):
             self.assertEqual(report["render_diagnostic"]["payload"], "0.17.1-dev")
             self.assertEqual(report["render_diagnostic"]["health"]["emitted"], 1)
             self.assertEqual(report["performance"]["measured"]["end_scene_call"]["samples"], 1)
+        present = dict(ev="present_span", seq=1, thread=91, stamp=17,
+                       begin=300, end=400, hresult=0x88760868)
+        both = analyze(map(json.dumps, records+[event, present]))
+        self.assertEqual(both["present_span"]["durations_ms"]["p50"], .1)
+        self.assertEqual(both["present_span"]["end_scene_without_present_ms"]["p50"], .2)
+        for invalid in (dict(stamp=18), dict(end=501), dict(thread=90)):
+            with self.assertRaisesRegex(ValueError, "outside its End_Scene parent"):
+                analyze(map(json.dumps, records+[event, dict(present, **invalid)]))
         with self.assertRaisesRegex(ValueError, "count differs"):
             analyze(map(json.dumps, records+[final]))
+
+    def test_presentmon_keeps_processes_and_swap_chains_separate(self):
+        from presentmon_summary import summarize
+        rows = [
+            dict(ProcessID="21", SwapChainAddress="a", CPUBusy="2", GPUBusy="NA"),
+            dict(ProcessID="21", SwapChainAddress="a", CPUBusy="4", MsInPresentAPI="1"),
+            dict(ProcessID="21", SwapChainAddress="b", GPUBusy="5", DisplayedTime="16"),
+            dict(ProcessID="22", SwapChainAddress="a", GPUBusy="100"),
+        ]
+        chains = summarize(rows,21)["swap_chains"]
+        self.assertEqual(chains["a"]["cpu_busy_ms"], {"samples":2,"p95":4})
+        self.assertIsNone(chains["a"]["gpu_busy_ms"])
+        self.assertEqual(chains["b"]["displayed_time_ms"], {"samples":1,"p95":16})
 
     def test_short(self):
         self.assertEqual(analyze(fixture(100))["segments"],[])

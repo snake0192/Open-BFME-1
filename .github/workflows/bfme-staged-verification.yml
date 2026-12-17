@@ -307,23 +307,33 @@ jobs:
 
           with pefile.PE("build/modern010/lotrbfme.exe") as image:
               cave = next(s for s in image.sections if s.Name.rstrip(b"\0") == b".bfmemod")
-              for site in (0x6bc2b, 0x6bc39, 0x8fd893, 0x8fd89f):
+              for site in (0x6bc2b, 0x6bc39, 0x8fd893, 0x8fd89f, 0x909039, 0x909048, 0x432822):
                   jump = image.get_data(site, 5)
                   assert jump[0] == 0xe9, hex(site)
                   target = site + 5 + struct.unpack("<i", jump[1:])[0]
                   assert cave.VirtualAddress <= target < cave.VirtualAddress + cave.Misc_VirtualSize
-                  if site >= 0x8fd893:
+                  if site not in (0x6bc2b, 0x6bc39):
                       assert image.get_data(target, 3) == bytes.fromhex("609cfc")
               assert image.get_data(0x8fd89a, 5) == bytes.fromhex("e841b70000")
+              assert image.get_data(0x909045, 3) == bytes.fromhex("ff5244")
               payload = cave.get_data()
-              assert b'"payload":"0.17.1-dev"' in payload and b'"ev":"end_scene_health"' in payload
+              assert b'"payload":"0.18-dev"' in payload and b'"ev":"end_scene_health"' in payload
           PYCODE
           python3 mods/experiments/fps-scheduler/verify_cadence_payload.py build/modern010/lotrbfme.exe
           cp mods/dist/apt/options.big build/modern010/apt/
-          cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern010.vbs,Launcher-010.md} build/modern010/
-          cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py} build/modern010/
+          cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern010.vbs,Launcher-010.md,Capture-ModernPresent.ps1} build/modern010/
+          cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py,presentmon_summary.py} build/modern010/
           git rev-parse HEAD > build/modern010/SOURCE-COMMIT.txt
-          (cd build/modern010 && sha256sum lotrbfme.exe apt/options.big *.ps1 *.vbs cadence_analyze.py frame_budget.py > SHA256SUMS.txt)
+          python3 - <<'PYCODE'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("build/modern010")
+          files = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+          manifest = {"version": "0.18-dev", "source_commit": (root/"SOURCE-COMMIT.txt").read_text().strip(),
+                      "sha256": {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}}
+          (root/"manifest.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
+          PYCODE
+          (cd build/modern010 && sha256sum lotrbfme.exe apt/options.big *.ps1 *.vbs *.py *.md SOURCE-COMMIT.txt manifest.json > SHA256SUMS.txt)
       - name: Test graphical launcher package and update operations
         shell: pwsh
         run: |
@@ -354,7 +364,7 @@ jobs:
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern0171-live-diagnostics
+          name: bfme-modern018-live-diagnostics
           path: build/modern010/
           if-no-files-found: error
 
@@ -365,7 +375,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: bfme-modern0171-live-diagnostics
+          name: bfme-modern018-live-diagnostics
           path: build/modern010
       - uses: actions/download-artifact@v4
         with:

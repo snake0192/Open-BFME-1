@@ -31,6 +31,9 @@ HEALTH_FIELDS = (
 )
 
 
+PRESENT_HEALTH_FIELDS = ("present_pre", "present_post", "present_rejected", "present_emitted")
+
+
 def render_status(installed, health, samples):
     if samples:
         return "samples_received"
@@ -59,6 +62,9 @@ def analyze(lines):
     render_durations, flip_counts = [], {}
     last_update = None
     last_render_seq = None
+    parent = None
+    last_present_seq = None
+    present_durations, outer_remainders, hresults = [], [], {}
     owner = None
     payload = installed = health = None
     def split(reason):
@@ -88,6 +94,10 @@ def analyze(lines):
             health = {key: uint(d[key], U32) for key in HEALTH_FIELDS}
             if health["emitted"] != len(render_durations) % (U32 + 1):
                 raise ValueError("End_Scene diagnostic count differs from raw events")
+            if any(key in d for key in PRESENT_HEALTH_FIELDS):
+                health.update({key: uint(d[key], U32) for key in PRESENT_HEALTH_FIELDS})
+                if health["present_emitted"] != len(present_durations) % (U32 + 1):
+                    raise ValueError("Present diagnostic count differs from raw events")
             health["through_seq"] = through
             continue
         if d["ev"] == "update_span" and freq is not None:
@@ -109,10 +119,24 @@ def analyze(lines):
                     not last_update[0] <= begin <= end <= last_update[1]):
                 raise ValueError("invalid End_Scene span or update association")
             last_render_seq = seq
+            parent = (begin, end, stamp, bool(flip & 0xff))
             render_durations.append(end - begin)
             # End_Scene tests the low byte of its bool argument.
             kind = "flip_requested" if flip & 0xff else "no_flip_requested"
             flip_counts[kind] = flip_counts.get(kind, 0) + 1
+            continue
+        if d["ev"] == "present_span" and freq is not None:
+            begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
+            seq, thread, stamp, hr = (uint(d[k], U32) for k in ("seq", "thread", "stamp", "hresult"))
+            if (pending is not None or not prev or seq != prev["seq"] or
+                    seq != last_render_seq or seq == last_present_seq or thread != owner or
+                    stamp != parent[2] or not parent[3] or not parent[0] <= begin <= end <= parent[1]):
+                raise ValueError("Present span outside its End_Scene parent")
+            last_present_seq = seq
+            present_durations.append(end - begin)
+            outer_remainders.append(parent[1] - parent[0] - (end - begin))
+            key = f"0x{hr:08x}"
+            hresults[key] = hresults.get(key, 0) + 1
             continue
         if freq is None or d["ev"] != "tick":
             raise ValueError("unexpected record")
@@ -166,6 +190,9 @@ def analyze(lines):
     return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
         update_duration_ms=percentiles(durations, freq), update_span_samples=len(durations),
         update_thread=owner,
+        present_span=dict(samples=len(present_durations), durations_ms=percentiles(present_durations, freq),
+                          end_scene_without_present_ms=percentiles(outer_remainders, freq),
+                          hresults=hresults),
         render_diagnostic=dict(payload=payload, hooks_installed=installed, health=health,
                                status=render_status(installed, health, len(render_durations))),
         end_scene_span=dict(samples=len(render_durations), durations_ms=percentiles(render_durations, freq),
@@ -180,6 +207,7 @@ def performance_report(cadence, paired_frames=()):
             "engine_update_ms": cadence["update_duration_ms"],
             "engine_update_samples": cadence["update_span_samples"],
             "end_scene_call": cadence["end_scene_span"],
+            "present_call_nested_in_end_scene": cadence["present_span"],
             "paired_frame_durations_ms": budget["durations"],
         },
         "derived": {

@@ -14,13 +14,14 @@ try {
 Assert-PlainPath $root
 Assert-PlainPath $reports
 New-Item -ItemType Directory -Path $reports -Force | Out-Null
-$settings = @{ Source=''; Resolution='1024x768'; Window=$false; Quality='High'; Diagnose=$false }
+$settings = @{ Source=''; Resolution='1024x768'; Window=$false; Quality='High'; Diagnose=$false; SkipIntro=$true }
 Assert-PlainPath $settingsPath
 if (Test-Path -LiteralPath $settingsPath) {
     $saved = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
-    foreach ($key in @($settings.Keys)) {
+    foreach ($key in @($settings.Keys | Where-Object { $_ -ne "SkipIntro" })) {
         if ($saved.PSObject.Properties[$key]) { $settings[$key] = $saved.$key }
     }
+    $settings.SkipIntro = Get-ModernSkipIntro $saved
 }
 if (!$settings.Source) {
     $candidates = @(
@@ -41,7 +42,7 @@ if (!$settings.Source) {
 }
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'BFME Modern 0.17.1-dev'
+$form.Text = 'BFME Modern 0.18-dev'
 $form.ClientSize = [Drawing.Size]::new(700,490)
 $form.AutoScaleMode = 'Dpi'
 $form.StartPosition = 'CenterScreen'
@@ -91,7 +92,7 @@ $title = Add-Label 'BFME Modern' 24 20 430
 $title.Font = [Drawing.Font]::new('Segoe UI',20)
 $title.Height = 45
 $title.ForeColor = $gold
-$null = Add-Label '0.17.1-dev' 590 31 90
+$null = Add-Label '0.18-dev' 590 31 90
 $null = Add-Label 'Ausgangsinstallation oder vorhandene Testfassung' 24 80 620
 $sourceBox = New-Object Windows.Forms.TextBox
 $sourceBox.Text = $settings.Source
@@ -116,7 +117,11 @@ $fps.Enabled = $false
 $diagnose = New-Object Windows.Forms.CheckBox
 $diagnose.Text = 'Diagnose beim Spielstart aufzeichnen'
 $diagnose.Checked = $settings.Diagnose
-$null = Add-Control $diagnose 24 227 440 30
+$null = Add-Control $diagnose 24 227 355 30
+$skipIntro = New-Object Windows.Forms.CheckBox
+$skipIntro.Text = 'Startvideos überspringen'
+$skipIntro.Checked = $settings.SkipIntro
+$null = Add-Control $skipIntro 388 227 288 30
 $status = Add-Label '' 24 418 652
 $status.Height = 60
 
@@ -126,6 +131,7 @@ function Save-Settings {
     $settings.Window = $mode.SelectedItem -eq 'Fenster'
     $settings.Quality = $quality.SelectedItem
     $settings.Diagnose = $diagnose.Checked
+    $settings.SkipIntro = $skipIntro.Checked
     Write-ModernJson $settingsPath $settings
 }
 
@@ -153,6 +159,7 @@ $null = Add-Button 'Spielen' 24 278 150 {
     if (!(Test-Path -LiteralPath (Join-Path $root 'Spielstand.json'))) { Update-ModernPayload $PSScriptRoot $root }
     Assert-ManagedGame $game
     Assert-ModernPayload $game (Read-ModernHashes $root)
+    if ($settings.SkipIntro -and !$settings.Diagnose) { $null = Get-ModernDiagnosticIdentity $PSScriptRoot $game }
     $diagnosticIdentity = if ($settings.Diagnose) { Get-ModernDiagnosticIdentity $PSScriptRoot $game }
     $profile = Join-Path $env:APPDATA 'Meine Die Schlacht um Mittelerde-Dateien'
     $options = Join-Path $profile 'Options.ini'
@@ -169,6 +176,7 @@ $null = Add-Button 'Spielen' 24 278 150 {
     $id = [Guid]::NewGuid().ToString('N')
     $log = Join-Path $reports "Lauf-$id.jsonl"
     $previous = $env:BFME_CADENCE_PATH
+    $previousSkip = $env:BFME_MODERN_SKIP_INTRO
     $recovery = Join-Path $root 'Options-vor-Spiel.ini'
     Assert-PlainPath $recovery
     if (Test-Path -LiteralPath $recovery) { throw 'Options-Sicherung aus dem letzten Start gefunden. Bitte vor dem Neustart wiederherstellen.' }
@@ -177,6 +185,7 @@ $null = Add-Button 'Spielen' 24 278 150 {
     try {
         [IO.File]::WriteAllBytes($options,$encoding.GetBytes($content))
         $env:BFME_CADENCE_PATH = if ($settings.Diagnose) { $log } else { $null }
+        $env:BFME_MODERN_SKIP_INTRO = if ($settings.SkipIntro) { '1' } else { $null }
         $arguments = if ($settings.Window) { @{ ArgumentList='-win' } } else { @{} }
         $process = Start-Process -FilePath (Join-Path $game 'lotrbfme.exe') -WorkingDirectory $game -Wait -PassThru @arguments
         if ($settings.Diagnose) {
@@ -198,12 +207,13 @@ $null = Add-Button 'Spielen' 24 278 150 {
                 $retainedLog = "Diagnose-$id.jsonl"
                 Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
             } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
-            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.17.1-dev'; DiagnoseEXE=$diagnosticIdentity }
+            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.18-dev'; DiagnoseEXE=$diagnosticIdentity }
             Remove-OldModernReports $reports
         }
         if ($process.ExitCode) { throw "Spiel beendet mit Exitcode $($process.ExitCode)." }
     } finally {
         $env:BFME_CADENCE_PATH = $previous
+        $env:BFME_MODERN_SKIP_INTRO = $previousSkip
         $form.Show()
         Assert-PlainPath $options
         if ($null -ne $original) {

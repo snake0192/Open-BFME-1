@@ -1,4 +1,4 @@
-# BFME Modern 0.17.1-dev unter Windows
+# BFME Modern 0.18-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -30,7 +30,7 @@ Die Bereinigung fragt vor dem Entfernen der Rückfallsicherung nach.
 Ältere Testkopien außerhalb des verwalteten Ordners bleiben zur manuellen
 Prüfung erhalten, da deren Eigentümerschaft und Spielstandinhalt offen sind.
 
-0.17.1-dev erfasst im Diagnosemodus zusätzlich den vollständigen nativen
+0.18-dev erfasst im Diagnosemodus zusätzlich den vollständigen nativen
 `End_Scene`-Aufruf desselben Update-Threads. Der Aufruf kann Present,
 Fehlerbehandlung und Cleanup enthalten. Die Messung liefert weder
 GPU-Zeit noch eine Bestätigung, dass ein Frame angezeigt wurde.
@@ -40,3 +40,24 @@ passen. Falls der Launcher ein Update meldet, wähle unter „Update
 installieren“ den entpackten Ordner dieses Pakets. Der Bericht hält
 den EXE-Hash, die Payload-Version und die Zähler pro Verarbeitungsstufe
 fest. Das Rohprotokoll und der Bericht gehören zusammen.
+
+„Startvideos überspringen“ ist standardmäßig aktiv und lässt sich
+für einen Vergleich ausschalten. Nach einem Update beide Starts
+prüfen und anschließend eine Kampagnen-Zwischensequenz abspielen.
+Die Option setzt beim Start eine Prozessvariable. Der native Pfad
+der Startfilme wertet sie aus.
+
+Für eine externe Messung zuerst das Spiel starten, dann eine eigene,
+bereits heruntergeladene PresentMon-EXE angeben:
+
+```powershell
+.\Capture-ModernPresent.ps1 -PresentMon C:\Tools\PresentMon.exe -Diagnose An -Seconds 120
+```
+
+Für den zweiten Lauf dieselbe Szene und dieselben Einstellungen wählen
+und `-Diagnose Aus` angeben. Bei mehreren Spielprozessen `-GamePid`
+angeben. CSV und JSON bleiben unter „Diagnosen“ erhalten. Der Bericht
+enthält PID, EXE-Hash, QPC-Frequenz und Zeitfenster. CPU-, GPU- und
+Anzeigemetriken ohne Spalte oder gültige Werte erscheinen als unbekannt.
+Present ist im nativen Bericht ein Teil von End_Scene. Beide Zeiten
+dürfen nicht addiert werden.

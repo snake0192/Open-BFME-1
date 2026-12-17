@@ -275,8 +275,8 @@ class PE:
             raise CaveError("register replacement cannot be combined with swallow_ret")
         if replace_eax and replace_ecx:
             raise CaveError("replace_eax and replace_ecx are mutually exclusive")
-        if preserve_fp and (swallow_ret is not None or replace_eax or replace_ecx):
-            raise CaveError("extended state is supported only for observers")
+        if preserve_fp and swallow_ret is not None:
+            raise CaveError("extended state cannot be combined with swallowing the call")
         body = bytearray()
         if swallow_ret is not None:
             body += bytes([0x6A, 0x00])            # push 0 -- the verdict slot
@@ -314,9 +314,10 @@ class PE:
         body += bytes([0x83, 0xC4, 4 * len(args)])  # cdecl: the caller pops
         if replace_eax:
             # popad must restore the callback result instead of the interrupted EAX.
-            body += bytes([0x89, 0x44, 0x24, SAVED_BYTES - 4])  # mov [esp+32], eax
+            body += (bytes.fromhex("894520") if preserve_fp else
+                     bytes([0x89, 0x44, 0x24, SAVED_BYTES - 4]))  # mov [esp+32], eax
         if replace_ecx:
-            body += bytes([0x89, 0x44, 0x24, 28])  # mov [esp+28], eax
+            body += bytes.fromhex("89451c") if preserve_fp else bytes([0x89, 0x44, 0x24, 28])  # mov [esp+28], eax
         if swallow_ret is not None:
             # Stash the verdict in the slot before popfd/popad destroy eax, then
             # read it back once the target's registers are restored.
