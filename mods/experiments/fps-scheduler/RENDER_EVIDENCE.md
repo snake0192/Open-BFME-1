@@ -468,3 +468,80 @@ releases the acquired reference before notifying the parent base.
 HLodClass::Remove_Sub_Object at 97bf20 also edits the model list.
 These ownership side effects exclude reuse of the native hierarchy as
 an immutable snapshot without further proofs.
+
+## 0.16-dev native boundaries and Windows gates
+
+All unqualified binary addresses below are RVAs in the pinned workshop
+image. Its preferred ImageBase is 0x400000. PE data reads use RVAs and
+stored code pointers contain VAs. Unicorn maps selected code at its
+RVA and uses synthetic process globals and callee state.
+
+HLod vtable entries at d3ec50, d3ec5c and d3ec60 point to code at
+979de0, 979ea0 and 97bf20. The first forwards the scene notification
+to current LOD children and additional models through slot +68h,
+then calls the base. The second acquires a reference from either
+list before returning a child. The third removes from an LOD or the
+additional-model list, clears the child container through +4Ch,
+conditionally notifies removal and decrements the child count. The
+zero-count dispatch is at 97c049. The static fixture pins these
+instructions and the three loaded vtable pointers. Alongside the
+Composite notification route, this shows why holding a reference to
+a parent cannot freeze membership, scene association or child state.
+HLod and Composite native hierarchies are excluded from snapshot
+replay. A copied transform can be represented offline. Native render
+eligibility also needs proof for the complete dependency graph.
+
+| Representative source needed | Covered use | Current disposition |
+| --- | --- | --- |
+| Gondor building, such as a farm | Building, model state and scene removal | Blocked on shipped object template and W3D assets |
+| Rohan mounted unit | Cavalry, rider and mounted dependencies | Blocked on shipped object template and W3D assets |
+| Mordor infantry | Infantry, animation and child attachment | Blocked on shipped object template and W3D assets |
+| Isengart siege unit | Siege, bone-dependent model and child lifetimes | Blocked on shipped object template and W3D assets |
+
+The available baseline assets include the executable and apt/options.big.
+They supply no per-template runtime receiver identities for +150h,
++154h or +158h. Map transition, match exit and reset still require a
+host trace with factory receiver identity and creation/removal order.
+
+The original nonzero, non-device-lost Present route now executes in
+Unicorn through 9090ec, using reporting stubs. The fixture checks
+ECX receivers, arguments including the original HRESULT, ESI and ESP.
+Cleanup from 9090ec through return at 909247 is exercised with empty
+slots, one and two references, and a helper that clears its slot.
+The fixture covers virtual destruction, an occupied and empty indexed
+slot, relevant dirty flags, reference counts, register and SEH return
+state. Helper bodies, true exception unwinding and real device calls
+remain outside that fixture. Consequently the cleanup and Present
+hooks are still gated off.
+
+The registry can reclaim metadata for a closed epoch after all
+acquisitions drain. The operation checks active and deferred counts
+before clearing any entry. It requires the owner, a strictly newer
+device epoch and serialized calls. A 10,000-epoch fixture runs open,
+publication, delta pins, unexpected epoch change, denied drain,
+authorized release and metadata reuse under capacity pressure. Native
+teardown still needs evidence that the old tokens remain releasable
+at the chosen boundary. An epoch change alone grants no permission.
+
+### Live decisions for the Windows baseline
+
+| Step | Decision | Evidence needed |
+| --- | --- | --- |
+| Existing opt-in cadence probe on an isolated copy | Go | Hash, launch/exit report and paired JSON/JSONL capture |
+| Draw, Present, Cleanup or render counters | No-go | Original-call contracts, exception edges, owner thread and overhead in Windows |
+| Snapshot publication and backend attachment | No-go | Matched template/receiver identity and teardown traces through loss, reset, map change and exit |
+| Additional frames at any target rate | No-go | Stage evidence, measured frame capacity, restored state and unchanged logic/animation clocks |
+
+The first practical Windows step uses only the existing normal-update
+observer. Capture the same in-match segment under 0.11-dev and
+0.16-dev at matching settings, plus menu/match transitions and an
+Alt+Tab or device-loss scenario when reproducible. Record scenario
+details and the executable hash. Analyze each session separately.
+The full update span cannot be treated as CPU submission cost or as
+frame-service time. For each prospective target consider paired
+complete frame service including Present and cleanup, separated from
+limiter waiting. Compare its p95 and worst observed sample with
+16.667, 11.111 and 8.333 ms respectively. Independent GPU timing is
+needed for a GPU attribution. VSync/queue or limiter changes need
+paired comparison before attributing a Present wait. The combined
+report leaves unavailable metrics and bottleneck attribution open.

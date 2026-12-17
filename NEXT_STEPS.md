@@ -1,24 +1,26 @@
-# Next steps — BFME Modern 0.14-dev
+# Next steps — BFME Modern 0.16-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## Next 0.15-dev evidence
+## Next Windows checkpoint
 
-Use the [0.15-dev diagnostic build](https://github.com/snake0192/Open-BFME-1/actions/runs/50070889028/artifacts/17125786985). Preserve the 0.11-dev package as a comparison. Import Alex's Windows cadence logs when available.
-
-1. Enumerate concrete ModuleFactory receivers for the three pinned
-   Drawable constructor rows in representative templates. Check slot +20h for scene removal and compare with the deleting
-   dispatch at 4302cb. Repeat for child graphics objects and device reset.
-2. Implement the durable backend retirement path and bind SnapshotPublication
-   to an owner-thread lease registry only after
-   the retirement checks. Prove a normal draw and successful drain before
-   publication at 6e94d. Close the epoch before resetting the device.
-3. Extend the Present fixture to the diagnostic error path and
-   emulate Cleanup from 9090ec to its verified epilogue before binding probes.
-   Sample the six counters only after verified owner-thread publication.
-   Measure sampling overhead. Keep phase 6 skipped and extra passes disabled.
-4. Use the documented D3D9/DXVK comparison on isolated Windows copies
-   once baseline logs are available.
+1. Run the opt-in cadence probe from the [0.16-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50074669738/artifacts/17128116328)
+   in an isolated Windows copy. Preserve the report and raw JSONL. Compare the same in-match scenario
+   and settings against the [fixed 0.11-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666).
+   Record the executable SHA-256, resolution, mode, scenario and exit code.
+2. Collect shipped object template and W3D asset evidence from an authorized
+   installation for the four representative cases in RENDER_EVIDENCE.md.
+   Correlate constructor receiver identities and teardown order across
+   creation, deletion, map change, match end, loss and reset.
+3. Before any new observer, verify the helper and unwind edges of Cleanup
+   and the real driver/reporting routes of Present. Confirm the graphics
+   owner and compare capture overhead against the existing update observer.
+4. Bind SnapshotPublication to the native registry only after proving when
+   old-epoch references can still be released. Then verify zero outstanding
+   leases across an actual transition. Keep extra frames disabled.
+5. Apply the external paired-frame input when stage measurements exist.
+   Compare exact target intervals and use the reversible D3D9/DXVK test plan
+   if needed. Cadence alone cannot qualify a target or identify a bottleneck.
 
 ## Repeatable checks
 

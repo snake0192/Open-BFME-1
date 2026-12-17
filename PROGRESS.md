@@ -1,6 +1,34 @@
 # BFME Modern — development handoff
 
-Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
+Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
+
+## 0.16-dev Windows diagnostic checkpoint
+
+Base `f5ee68a32ccd0e8e36888777f65919a101f2abc5`. Changes
+`66b811678528d62f0a6cde2f8a4118fbeba1e056` and
+`694fdca9a25907a4150d2cb258e4fd994919e494` add original-byte
+Present failure and Cleanup fixtures, pin HLod child ownership edges,
+and support reclaiming drained epoch metadata. The 10,000-epoch
+integration fixture uses a mock platform. The Windows launcher reports
+cadence evidence and keeps up to five reports with their raw logs. The
+analyzer can combine the cadence data with separate paired frame input.
+
+Local checks passed CSV validation, 45 Python tests, 14 C++03
+executables, ASan/UBSan for scale, pipeline and lease registry, and
+PowerShell parser validation. Local i386 compilation lacks multilib
+headers. The full launcher fixture requires a hash-pinned control build
+from CI because the local cached control is a different executable
+and the host has no Wine build runtime.
+
+All seven jobs passed, including Windows launcher and native i386 checks, in [50074669738](https://github.com/snake0192/Open-BFME-1/actions/runs/50074669738).
+The [0.16-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50074669738/artifacts/17128116328)
+has archive SHA-256 `58e27c23982f67c333397811e75ccd3b182b59c7761bcf4fec69ffa7244ca811`.
+
+Native factory identities for specific shipped objects, real device
+teardown and exception-path observer safety still need evidence. The
+first Windows test remains an isolated normal-update cadence capture.
+The [0.11-dev comparison package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666)
+is available. See RENDER_EVIDENCE.md for the decision matrix.
 
 ## 0.15-dev native boundary follow-up
 
