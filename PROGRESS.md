@@ -12,6 +12,15 @@ The original frame length and the native Windows game path remain intact.
 See RENDER_EVIDENCE.md for pinned addresses and unresolved ABI, renderer
 lifetime and interpolation cases. Windows performance data is pending.
 
+Local verification passed the CSV check, 36 Python tests, nine C++03
+executables and the PowerShell launcher fixture. All six CI jobs passed
+for `104e03b5687b1490096b2a1a3bed97045f218f53` in
+[run 50047272465](https://github.com/snake0192/Open-BFME-1/actions/runs/50047272465).
+The [Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50047272465/artifacts/17114710330)
+has ZIP SHA-256 `fd43145c136b4da0c6c38d6e8221f4cb3adedf4e5a538b6cf52f19f59e3bab5f`.
+The original 0.11 comparison remains linked below. No interactive 0.13
+Windows measurements were available at handoff.
+
 ## 0.12-dev scheduler and binary audit
 
 Based on 3dd793042ddcb5d58f6090fe507e19b175c5bd3a and Gemini report 02.

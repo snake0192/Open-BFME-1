@@ -242,3 +242,12 @@ No D3D object, Drawable, UserData, bone follower, particle or scene pointer
 is imported. Native Matrix3D::Lerp uses quaternion interpolation and an
 optional scale branch. The translation-only fixture covers an identity
 basis, while rotations and scales remain outside the modeled subset.
+
+The client update's slot 80h call is at 432fee. The 4302b0 drain performs
+virtual slot 1ch with argument 1 at 4302cb, frees nodes at 4302eb and
+reseals the list sentinel before RET at 430310. This proves draining on
+that executed path, not that every early return executes it. The APT
+arena target at 897050 zeroes fields in the current record. The motion
+blur post-render path ends its render-to-texture pass, binds the texture,
+applies state changes and sets the vertex shader. Restoring one global
+would not restore that whole device state.

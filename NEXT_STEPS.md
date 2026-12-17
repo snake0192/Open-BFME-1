@@ -4,7 +4,7 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 
 ## Next 0.13-dev evidence
 
-Preserve the 0.11-dev package as a comparison. Import Alex's offline
+Use the [0.13-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50047272465/artifacts/17114710330). Preserve the 0.11-dev package as a comparison. Import Alex's offline
 Windows cadence logs when available and record measured rates and
 percentiles. Prove the virtual clear-IK target chain and renderer list
 lifetime across phase 1. Establish an owner-thread graphics lease adapter,
