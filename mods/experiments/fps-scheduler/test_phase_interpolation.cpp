@@ -33,9 +33,9 @@ int main() {
                 assert(decision.action==(overrun?SingleLoop::DEADLINE_REACHED:
                        paused?SingleLoop::TRANSIENT_SKIP:SingleLoop::PRESENT_SNAPSHOT));
                 float ratio;
-                assert(SingleLoop::phaseRatio(phase,6,0.5,ratio));
+                assert(SingleLoop::phaseRatioFromNextPhase(phase,6,0.5,ratio));
                 assert(ratio>float(phase-1)/6 && ratio<float(phase)/6);
-                assert(SingleLoop::phaseRatio(phase,6,0.999999999999,ratio) && ratio<1);
+                assert(SingleLoop::phaseRatioFromNextPhase(phase,6,0.999999999999,ratio) && ratio<1);
                 unsigned preview=decision.action==SingleLoop::PRESENT_SNAPSHOT && !aborted
                     ? length/2 : 0;
                 sync+=preview;

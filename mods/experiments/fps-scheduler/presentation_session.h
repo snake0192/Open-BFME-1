@@ -21,13 +21,22 @@ public:
                      unsigned costMs,unsigned guardMs,Time cost,
                      const Context &context) {
         if(fallback_) return false;
-        if (sampled_ && (now < last_ || now-last_ > 1000000)) {
+        if (sampled_ && now < last_) {
             abort();
+            return false;
+        }
+        if (sampled_ && now-last_ > 1000000) {
+            controller_.end();
+            last_=now;
             return false;
         }
         sampled_=true;
         last_=now;
-        if(!allowedExtra(context)) {abort();return false;}
+        if(!allowedExtra(context)) {
+            if(context.ownerThread==UNSAFE || controller_.flag()) abort();
+            else controller_.end();
+            return false;
+        }
         if(rate_!=60 || !waitWindow(previousMs,nowMs,limitMs,costMs,guardMs).eligible)
             return false;
         const bool entered=controller_.begin(now,cost,context);

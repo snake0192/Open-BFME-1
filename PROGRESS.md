@@ -2,6 +2,16 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.13-dev owned snapshots and sync accounting
+
+Based on e31acf1f9e188151f0c854a24a5ace18956e8453 and Gemini report 03.
+The scheduler handles a disabled limiter and requires a fresh generation
+after device recovery. The early interpolation API rejects phase 6.
+The owned snapshot store and sync-credit detour are offline components.
+The original frame length and the native Windows game path remain intact.
+See RENDER_EVIDENCE.md for pinned addresses and unresolved ABI, renderer
+lifetime and interpolation cases. Windows performance data is pending.
+
 ## 0.12-dev scheduler and binary audit
 
 Based on 3dd793042ddcb5d58f6090fe507e19b175c5bd3a and Gemini report 02.

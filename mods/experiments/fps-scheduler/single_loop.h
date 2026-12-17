@@ -11,11 +11,11 @@ public:
     enum Action { WAIT, PRESENT_SNAPSHOT, DEADLINE_REACHED, TRANSIENT_SKIP, LATCHED_FAULT };
     struct Decision { Action action; double fraction; };
     SingleLoop() : start_(0), deadline_(0), generation_(0), last_(0),
-                   offered_(false), fault_(false) {}
+                   offered_(false), fault_(false), recovering_(false) {}
 
     bool completed(Time start, Time end, Time deadline, Time generation) {
         if (fault_ || !generation || generation <= generation_ ||
-            start < last_ || end < start || deadline <= start) {
+            start < last_ || end < start || deadline < start) {
             fault_ = true;
             return false;
         }
@@ -23,7 +23,7 @@ public:
         last_ = end;
         deadline_ = deadline;
         generation_ = generation;
-        offered_ = end >= deadline;
+        offered_ = recovering_ || end >= deadline;
         return !offered_;
     }
 
@@ -33,7 +33,7 @@ public:
         last_ = now;
         if (context.ownerThread == UNSAFE) fault_ = true;
         if (fault_) result.action = LATCHED_FAULT;
-        else if (!generation_) result.action = TRANSIENT_SKIP;
+        else if (recovering_ || !generation_ || deadline_ == start_) result.action = TRANSIENT_SKIP;
         else if (now >= deadline_) result.action = DEADLINE_REACHED;
         else if (context.generation != generation_ || !allowedExtra(context) ||
                  now-start_ > latest(deadline_-start_)) {
@@ -54,7 +54,16 @@ public:
     // 70 percent of the whole interval, without overflowing a tick count.
     static Time latest(Time interval) { return interval/10*7 + interval%10*7/10; }
 
-    static bool phaseRatio(unsigned phase, unsigned counter, double fraction, float &ratio) {
+    void onDeviceReset() { recovering_ = true; offered_ = true; }
+    void onDeviceRecovered() { recovering_ = false; }
+
+    static bool phaseRatioFromCompletedPhase(unsigned completedPhase, unsigned counter,
+                                             double fraction, float &ratio) {
+        if (!completedPhase || completedPhase >= 6 || completedPhase >= counter) return false;
+        return phaseRatioFromNextPhase(completedPhase+1,counter,fraction,ratio);
+    }
+
+    static bool phaseRatioFromNextPhase(unsigned phase, unsigned counter, double fraction, float &ratio) {
         if (phase < 1 || phase > 6 || phase > counter ||
             !(fraction > 0.0 && fraction < 1.0)) return false;
         ratio = float((phase-1+fraction)/counter);
@@ -64,7 +73,7 @@ public:
 
 private:
     Time start_, deadline_, generation_, last_;
-    bool offered_, fault_;
+    bool offered_, fault_, recovering_;
 };
 }
 #endif

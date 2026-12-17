@@ -53,20 +53,50 @@ class PhaseBinary(unittest.TestCase):
             u.emu_start(site, destination, count=3)
             self.assertEqual(u.reg_read(UC_X86_REG_EIP), destination)
 
-    def test_original_sync_store_and_split(self):
-        for length in (26, 27, 33, 34):
-            for split in (0, length//2):
-                u = binary_slice(self.image, 0x6f4127, 22)
-                for page in (0x12bb000, 0x12f8000, 0x200000):
-                    u.mem_map(page, 4096)
-                from unicorn.x86_const import UC_X86_REG_ESP
-                u.reg_write(UC_X86_REG_ESP, 0x200ff0)
-                set_word(u, 0x12f8064, (0xfffffff0+split)&0xffffffff)
-                set_word(u, 0x12bb1cc, length-split)
-                u.reg_write(UC_X86_REG_ESI, 1)
-                u.emu_start(0x6f4127, 0x6f413d)
-                actual, = struct.unpack("<I",u.mem_read(0x12f8064,4))
-                self.assertEqual(actual, (0xfffffff0+length)&0xffffffff)
+    def test_sync_detour_preserves_contract_and_frame_length(self):
+        from sync_credit_detour import SITE, RESUME, ORIGINAL, detour
+        from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_ECX,
+            UC_X86_REG_EDX, UC_X86_REG_ESP, UC_X86_REG_EFLAGS)
+        stub, credit = 0x200000, 0x201000
+        entry, body = detour(stub, credit, self.image.get_data(SITE, len(ORIGINAL)))
+        for length, delta, pending in [(33,0,15),(33,1,16),(33,2,70),
+                                       (26,7,9),(0xffffffff,2,0xffffffff)]:
+            start = 0xfffffff0
+            u = binary_slice(self.image, SITE, 27)
+            for page in (0x12bb000, 0x12f8000, stub, credit, 0x202000):
+                u.mem_map(page, 4096)
+            u.mem_write(SITE, entry)
+            u.mem_write(stub, body)
+            for address, word in [(credit,pending),(0x12f8064,start),(0x12bb1cc,length)]:
+                set_word(u,address,word)
+            sp = 0x202ff0
+            u.reg_write(UC_X86_REG_ESP,sp)
+            u.reg_write(UC_X86_REG_EDX,0x76543210)
+            u.reg_write(UC_X86_REG_ESI,delta)
+            u.reg_write(UC_X86_REG_EFLAGS,0x602)
+            u.emu_start(SITE, RESUME, count=32)
+            full = length*delta & 0xffffffff
+            paid = min(full,pending)
+            increment = full-paid
+            result = (start+increment)&0xffffffff
+            self.assertEqual(u.reg_read(UC_X86_REG_EIP),RESUME)
+            self.assertEqual(u.reg_read(UC_X86_REG_EAX),result)
+            self.assertEqual(u.reg_read(UC_X86_REG_ECX),increment)
+            self.assertEqual(u.reg_read(UC_X86_REG_EDX),0x76543210)
+            self.assertEqual(u.reg_read(UC_X86_REG_ESI),delta)
+            self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp)
+            # Compare defined ADD flags against the same effective addition.
+            reference = binary_slice(self.image,RESUME-2,2)
+            reference.reg_write(UC_X86_REG_EFLAGS,0x602)
+            reference.reg_write(UC_X86_REG_EAX,start)
+            reference.reg_write(UC_X86_REG_ECX,increment)
+            reference.emu_start(RESUME-2,RESUME)
+            self.assertEqual(u.reg_read(UC_X86_REG_EFLAGS),reference.reg_read(UC_X86_REG_EFLAGS))
+            u.emu_start(RESUME,0x6f413d)
+            self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp-4)
+            for address, expected in [(credit,pending-paid),(0x12f8064,result),
+                                      (0x12bb1cc,length),(sp-4,result)]:
+                self.assertEqual(struct.unpack("<I",u.mem_read(address,4))[0],expected)
 
     def test_native_overlay_counter_is_mutable(self):
         u = binary_slice(self.image, 0x40eeaf, 0x33)

@@ -40,5 +40,5 @@ int main() {
  PresentationSession lost(60);
  assert(!lost.opportunity(0,0,0,33,1,1,1000,c));
  assert(!lost.opportunity(1000001,0,17,33,1,1,1000,c));
- assert(lost.fallback());
+ assert(!lost.fallback());
 }

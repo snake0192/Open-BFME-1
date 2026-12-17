@@ -8,9 +8,14 @@ import pefile
 from inspect_render_calls import BASE, EXPECTED
 
 BODIES = {
+    "engine_update": (0x6e910, 392),
+    "apt_draw": (0x465b30, 41),
+    "apt_step": (0x892040, 53),
+    "apt_arena_advance": (0x897110, 12),
     "view_update": (0x7446a0, 2618),
     "drawable_cache": (0x41cec0, 364),
     "display_draw": (0x6f3fc0, 1184),
+    "destroy_drain_head": (0x4302b0, 16),
     "destroy_drawable": (0x431110, 134),
     "inner_display_ui": (0x6eb500, 1215),
     "clear_ik": (0x410b60, 48),
@@ -25,6 +30,12 @@ BODIES = {
     "trees": (0x737b70, 5457),
 }
 SITES = {
+    "client_boundary": (0x6e943, "8b068bceff908000000084db7420"),
+    "destroy_queue_head": (0x4302b0, "56578bf98b87e00000008b303bf07418"),
+    "apt_update_and_clear": (0x465b3f, "ff5014c686c401000000"),
+    "apt_step_call": (0x465b4e, "e8edc44200"),
+    "apt_arena_mutation": (0x897110, "8305d478330160e934ffffff"),
+    "device_reset_seh": (0x9082b0, "64a1000000006aff"),
     "view_frame_time": (0x745074, "a120f433012b0524f433017451"),
     "view_frustum_dispatch": (0x7450cf, "ff5054"),
     "stamp_compare": (0x41cee8, "39ae3c0200000f842b010000"),

@@ -200,3 +200,45 @@ The icon call at 73f437 resolves to 430330, which consumes and deallocates
 one stage's icon queue and resets its links. Post-FX dispatch through
 716a50 reaches a virtual per-filter postRender, so the wrapper alone
 cannot identify a timer update. These paths need per-receiver checks.
+
+## 0.13-dev binary and ownership checks
+
+These addresses are PE RVAs and a runtime VA adds 0x400000. Binary
+inspection pins the client virtual call at 6e947 and its return at
+6e94d. The return still tests BL before doing phase work. A return alone
+does not guarantee a completed client draw or an empty destroy queue.
+The queue drain at 4302b0 starts by loading the list at client offset e0.
+The clear-IK virtual targets and all renderer list retirement paths
+remain unresolved. Keep the early phase 6 offer closed rather than
+anticipating the generation published by phase 1.
+
+The Reset_Device function begins at RVA 9082b0 (VA d082b0).
+Report 03 also supplied 5082b0 as an RVA, but the pinned executable has
+INT3 bytes there. WW3D::Sync copies the current sync time into the
+previous value before storing the new timestamp. No evidence connects a
+device reset to rebasing this clock. Carry sync credit across device
+reset. Clear it only at a separately observed animation clock epoch.
+
+The offline detour resumes at 6f4137 with the original push, store and
+call left in place. It performs the native wrapped multiplication and
+adjusts only the accumulated increment. Unicorn checks stack, scratch
+registers, ADD flags, wrapping and unchanged frame-length input. That
+generated code has no modbuild registration or live installation route.
+The 20,000-iteration ledger test covers pauses, overflow and committed
+writes followed by aborts.
+
+WindowManager's 465b30 calls the update slot and clears the pending byte
+on one path. Its APT step call at 465b4e reaches 892040, which can flush
+and update arena state. 897110 advances an arena cursor and tail-jumps.
+The matched source labels that address as an arena-ready thunk rather
+than establishing it as the entire flush implementation. These facts
+do not establish idempotence. Floating text, mouse, subtitle and post-FX
+operations remain blocked.
+
+OwnedPoseSnapshotStore stages bounded buffers and acquires leases through
+an explicit adapter. It copies value data, rejects stale incarnations
+and publishes only complete generations. The tests use mock lease keys.
+No D3D object, Drawable, UserData, bone follower, particle or scene pointer
+is imported. Native Matrix3D::Lerp uses quaternion interpolation and an
+optional scale branch. The translation-only fixture covers an identity
+basis, while rotations and scales remain outside the modeled subset.

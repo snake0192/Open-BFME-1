@@ -2,13 +2,14 @@
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## Next 0.12-dev evidence
+## Next 0.13-dev evidence
 
 Preserve the 0.11-dev package as a comparison. Import Alex's offline
 Windows cadence logs when available and record measured rates and
 percentiles. Prove the virtual clear-IK target chain and renderer list
-lifetime across phase 1, identify the post-FX timer and establish owned
-snapshot publication. Emulate actual candidate gates after their full
+lifetime across phase 1. Establish an owner-thread graphics lease adapter,
+verify independent snapshot publication, and measure draw, present,
+cleanup and snapshot costs. Keep the early phase 6 skip. Emulate actual candidate gates after their full
 stack and register contracts are known. Additional live passes stay disabled.
 
 ## Repeatable checks

@@ -28,4 +28,20 @@ int main() {
     c.generation=4;
     assert(loop.poll(109000,1,1,c).action==SingleLoop::TRANSIENT_SKIP);
     assert(loop.poll(108999,1,1,c).action==SingleLoop::LATCHED_FAULT);
+    SingleLoop recovery;
+    c.generation=1;
+    assert(!recovery.completed(0,20,0,1));
+    assert(recovery.poll(20,1,1,c).action==SingleLoop::TRANSIENT_SKIP);
+    recovery.onDeviceReset();
+    c.generation=2;
+    assert(!recovery.completed(30,40,130,2));
+    recovery.onDeviceRecovered();
+    assert(recovery.poll(80,1,1,c).action!=SingleLoop::PRESENT_SNAPSHOT);
+    c.generation=3;
+    assert(recovery.completed(130,140,230,3));
+    assert(recovery.poll(180,1,1,c).action==SingleLoop::PRESENT_SNAPSHOT);
+    float ratio=0;
+    assert(SingleLoop::phaseRatioFromCompletedPhase(5,6,0.5,ratio));
+    assert(ratio>5.0f/6 && ratio<1.0f);
+    assert(!SingleLoop::phaseRatioFromCompletedPhase(6,6,0.5,ratio));
 }
