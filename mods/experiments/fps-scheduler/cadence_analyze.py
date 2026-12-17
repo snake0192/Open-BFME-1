@@ -66,6 +66,8 @@ def analyze(lines):
     parent = None
     last_present_seq = None
     present_durations, outer_remainders, hresults = [], [], {}
+    wait_durations = []
+    wait_end = None
     owner = None
     payload = installed = health = None
     def split(reason):
@@ -101,6 +103,17 @@ def analyze(lines):
                     raise ValueError("Present diagnostic count differs from raw events")
             health["through_seq"] = through
             continue
+        if d["ev"] == "limiter_wait_span" and freq is not None:
+            begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
+            seq, thread, entry, exit_, limit = (
+                uint(d[k], U32) for k in ("after_seq", "thread", "entry_elapsed_ms",
+                                         "exit_elapsed_ms", "limit_ms"))
+            if (wait_end is not None or pending is not None or not prev or
+                    seq != prev["seq"] or thread != owner or
+                    not prev["q"] <= begin <= end or not entry < limit <= exit_):
+                raise ValueError("invalid native limiter wait or update association")
+            wait_begin, wait_end = begin, end
+            continue
         if d["ev"] == "update_span" and freq is not None:
             begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
             thread = uint(d["thread"], U32)
@@ -109,6 +122,11 @@ def analyze(lines):
                     (owner is not None and thread != owner) or
                     (prev is not None and begin < prev["q"])):
                 raise ValueError("invalid update span or thread change")
+            if wait_end is not None:
+                if wait_end > begin:
+                    raise ValueError("native limiter wait overlaps next engine update")
+                wait_durations.append(wait_end - wait_begin)
+                wait_end = None
             owner, pending = thread, (begin, end)
             continue
         if d["ev"] == "end_scene_span" and freq is not None:
@@ -167,7 +185,7 @@ def analyze(lines):
                     split("transition, stall or reset")
             current.append(x)
         prev = x
-    if pending is not None:
+    if pending is not None or wait_end is not None:
         raise ValueError("unpaired final span")
     if current:
         segments.append(current)
@@ -193,6 +211,7 @@ def analyze(lines):
     return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
         update_duration_ms=percentiles(durations, freq), update_span_samples=len(durations),
         update_thread=owner,
+        limiter_wait_span=dict(samples=len(wait_durations), durations_ms=percentiles(wait_durations, freq)),
         qpc=dict(frequency=freq, first=str(first_qpc) if prev else None,
                  last=str(prev["q"]) if prev else None),
         present_span=dict(samples=len(present_durations), durations_ms=percentiles(present_durations, freq),
@@ -211,6 +230,7 @@ def performance_report(cadence, paired_frames=()):
         "measured": {
             "engine_update_ms": cadence["update_duration_ms"],
             "engine_update_samples": cadence["update_span_samples"],
+            "native_limiter_wait": cadence["limiter_wait_span"],
             "end_scene_call": cadence["end_scene_span"],
             "present_call_nested_in_end_scene": cadence["present_span"],
             "paired_frame_durations_ms": budget["durations"],

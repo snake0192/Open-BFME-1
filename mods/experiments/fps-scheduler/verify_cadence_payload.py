@@ -7,7 +7,8 @@ from pathlib import Path
 import pefile
 from unicorn import Uc, UC_ARCH_X86, UC_HOOK_CODE, UC_MODE_32
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP,
-                               UC_X86_REG_EBX, UC_X86_REG_EIP, UC_X86_REG_ESP)
+                               UC_X86_REG_EBX, UC_X86_REG_EDI, UC_X86_REG_EIP,
+                               UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 from cadence_analyze import analyze
 
@@ -104,6 +105,23 @@ def verify(executable):
     write_word(device,vtable)
     write_word(vtable+0x44,present)
     cpu.mem_write(present, bytes.fromhex("b868087688c21400"))
+    native_clock, native_sleep = callbacks+0x200, callbacks+0x210
+    clock_samples = iter((119, 120))
+    sleeps = []
+
+    def limiter_imports(machine, address, *_):
+        if address == native_clock:
+            machine.reg_write(UC_X86_REG_EAX, next(clock_samples))
+        if address == native_sleep:
+            assert read_word(machine.reg_read(UC_X86_REG_ESP)+4) == 0
+            sleeps.append(address)
+
+    cpu.hook_add(UC_HOOK_CODE, limiter_imports, begin=native_clock, end=native_sleep)
+    cpu.mem_write(native_clock, b"\xc3")
+    cpu.mem_write(native_sleep, b"\xc2\x04\x00")
+    write_word(0x1358f30, native_sleep)
+    clock_thunk = base+0x481e4
+    cpu.mem_write(clock_thunk, b"\xe9"+struct.pack("<i",native_clock-clock_thunk-5))
     for address in (0x012F0898, 0x012F1464, 0x012F7714):
         write_word(address, 0)
 
@@ -133,12 +151,25 @@ def verify(executable):
         run(0x8fd893, 0x8fd8a4)
         thread = 19
         run(0x6bc39, 0x6bd3c)
+        if update == 4:
+            write_word(0x012ed518, 100)
+            cpu.reg_write(UC_X86_REG_EDI, 110)
+            cpu.reg_write(UC_X86_REG_ESI, 20)
+            run(0x6bf4a, 0x6bf71)
+            assert len(sleeps) == 2 and read_word(0x012ed518) == 120
+            assert cpu.reg_read(UC_X86_REG_EDI) == 120
+            assert cpu.reg_read(UC_X86_REG_ESI) == 20
+            assert cpu.reg_read(UC_X86_REG_ESP) == stack+0xf00
+        if update == 5:
+            cpu.reg_write(UC_X86_REG_EDI, 125)
+            run(0x6bf6b, 0x6bf71)  # bypassed wait
+            assert read_word(0x012ed518) == 125 and len(sleeps) == 2
 
     report = analyze(lines)
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.18-dev"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.19-dev"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
@@ -151,6 +182,9 @@ def verify(executable):
     assert report["present_span"]["durations_ms"]["p50"] == 0.01
     assert report["present_span"]["end_scene_without_present_ms"]["p50"] == 0.02
     assert health["through_seq"] == 128
+    assert report["limiter_wait_span"] == {
+        "samples":1, "durations_ms":{"p50":0.01,"p95":0.01,"p99":0.01,"max":0.01},
+    }
     print("Compiled cadence payload: 126 reported End_Scene spans; context exclusions accounted for.")
 
 

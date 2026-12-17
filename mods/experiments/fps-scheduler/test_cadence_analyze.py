@@ -139,6 +139,21 @@ class Tests(unittest.TestCase):
         self.assertEqual(chains["a"]["cpu_start_qpc"], {"first":"901","last":"930"})
         self.assertEqual(chains["b"]["displayed_time_ms"], {"samples":1,"p95":16})
 
+    def test_native_wait_is_bounded_by_consecutive_updates(self):
+        ticks = [dict(ev="tick", q=100*i+70, seq=i+1, mode=2, f=i, cf=i,
+                      phase=i, anim=33*i, advance=1, net=0) for i in range(2)]
+        spans = [dict(ev="update_span", begin=100*i, end=100*i+60, thread=91) for i in range(2)]
+        wait = dict(ev="limiter_wait_span", after_seq=1, thread=91, begin=75, end=99,
+                    entry_elapsed_ms=16, exit_elapsed_ms=34, limit_ms=33)
+        start = [dict(ev="open", schema=1, qfreq=1000000), spans[0], ticks[0]]
+        finish = [spans[1], ticks[1]]
+        result = analyze(map(json.dumps, start+[wait]+finish))
+        self.assertEqual(result["limiter_wait_span"]["samples"], 1)
+        self.assertEqual(result["limiter_wait_span"]["durations_ms"]["p95"], .024)
+        for bad in [dict(end=101), dict(after_seq=2), dict(exit_elapsed_ms=32), dict(thread=90)]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                analyze(map(json.dumps, start+[dict(wait, **bad)]+finish))
+
     def test_short(self):
         self.assertEqual(analyze(fixture(100))["segments"],[])
     def test_duplicate(self):

@@ -20,7 +20,12 @@ typedef int (__cdecl *Flush)(FILE *);
 #define client (*(unsigned char **)0x012F1464)
 #define network (*(void **)0x012F7714)
 #define anim (*(unsigned *)0x0133F420)
+#define previous_frame_time (*(unsigned *)0x012ed518)
 #define frame_stamp (*(unsigned *)0x0133F434)
+struct LimiterSpan {
+    Tick begin, end;
+    unsigned entryElapsed, exitElapsed, limit;
+};
 struct Sample {
     Tick time, begin, end;
     unsigned seq, mode, f, cf, phase, animation, advance, net;
@@ -31,6 +36,8 @@ struct RenderEndSpan {
 };
 static Sample samples[128];
 static RenderEndSpan renderEnds[128];
+static LimiterSpan waits[128], wait;
+static unsigned waitState, waitSequence, waitPrevious;
 static unsigned count, seq, owner, state;
 static Tick last, frequency;
 static FILE *out;
@@ -126,6 +133,26 @@ extern "C" __declspec(dllexport) void __cdecl cadence_present_sample(unsigned hr
     span.presentState=2;
 }
 
+extern "C" __declspec(dllexport) void __cdecl cadence_wait_begin(unsigned now, unsigned limit) {
+    if(state!=1 || tid()!=owner || updatePending || updateFault || !seq) return;
+    if(waitState) {waitState=0;return;}
+    waitPrevious=previous_frame_time;
+    wait.entryElapsed=now-waitPrevious;
+    if(!limit || wait.entryElapsed>=limit || !qpc(&wait.begin) || wait.begin<last) return;
+    wait.limit=limit;
+    waitSequence=seq;
+    waitState=1;
+}
+
+extern "C" __declspec(dllexport) void __cdecl cadence_wait_end(unsigned now) {
+    if(state!=1 || tid()!=owner || updatePending || updateFault || waitState!=1) return;
+    waitState=0;
+    wait.exitElapsed=now-waitPrevious;
+    if(waitSequence!=seq || waitPrevious!=previous_frame_time || wait.exitElapsed<wait.limit ||
+       !qpc(&wait.end) || wait.end<wait.begin) return;
+    waitState=2;
+}
+
 static bool write_health() {
     return print_file(out,
         "{\"ev\":\"end_scene_health\",\"through_seq\":%u,"
@@ -164,7 +191,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
         owner=tid();
         out=open_file(path,"a");
         if(!out) {state=2;return;}
-        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.18-dev\","
+        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.19-dev\","
                          "\"end_scene_hooks\":true,\"qfreq\":\"%I64u\"}\n",frequency)<0 ||
            !write_health() || flush_file(out)!=0) {state=2;return;}
         state=1;
@@ -180,6 +207,9 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
             hit(EndClock);
         } else hit(Stored);
     }
+    waits[count].limit=0;
+    if(waitState==2 && waitSequence==seq && wait.end<=updateStarted) waits[count]=wait;
+    waitState=0;
     Sample &s=samples[count++];
     s.begin=updateStarted;s.end=updateEnded;s.time=now;s.seq=++seq;
     unsigned char *l=logic,*c=client;
@@ -193,6 +223,12 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
     if(count<128) return;
     for(unsigned i=0;i<count;++i) {
         const Sample &v=samples[i];
+        const LimiterSpan &w=waits[i];
+        if(w.limit && print_file(out,
+            "{\"ev\":\"limiter_wait_span\",\"after_seq\":%u,\"thread\":%u,"
+            "\"begin\":\"%I64u\",\"end\":\"%I64u\",\"entry_elapsed_ms\":%u,"
+            "\"exit_elapsed_ms\":%u,\"limit_ms\":%u}\n",
+            v.seq-1,owner,w.begin,w.end,w.entryElapsed,w.exitElapsed,w.limit)<0) {state=2;return;}
         if(print_file(out,"{\"ev\":\"update_span\",\"begin\":\"%I64u\",\"end\":\"%I64u\",\"thread\":%u}\n",
                       v.begin,v.end,updateThread)<0) {state=2;return;}
         if(print_file(out,"{\"ev\":\"tick\",\"q\":\"%I64u\",\"seq\":%u,\"mode\":%u,\"f\":%u,\"cf\":%u,\"phase\":%u,\"anim\":%u,\"advance\":%u,\"net\":%u}\n",
