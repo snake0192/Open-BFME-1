@@ -21,6 +21,10 @@ int main() {
  assert(s.fallback() && !s.marker());
  c=safe();
  assert(!s.opportunity(19000,0,19,33,1,1,1000,c));
+ PresentationSession budget(60);
+ budget.normalCompleted(13000,33000,1,1000);
+ assert(budget.opportunity(17000,0,17,33,1,1,1000,c));
+ budget.complete();
  PresentationSession overlap(60);
  overlap.normalCompleted(0,33333,1,1000);
  assert(!overlap.opportunity(0,0,0,33,1,1,1000,c));

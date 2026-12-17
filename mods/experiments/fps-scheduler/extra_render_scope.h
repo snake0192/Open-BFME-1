@@ -22,7 +22,7 @@ public:
       deadline_(0),last_(0),generation_(0),cleanup_(0),flag_(0) {}
     // Reserve cleanup separately so callers cannot accidentally spend it
     // on a later stage. A generation identifies a single completed snapshot.
-    void normalCompleted(Time now,Time nextNormal,Time generation,Time cleanup) {
+    void normalCompleted(Time now,Time nextNormal,Time generation,Time cleanup,bool midpointRequired=true) {
         if(busy_ || now<last_) { fault_=true;ready_=false;return; }
         last_=now;
         ready_=false;
@@ -31,7 +31,7 @@ public:
         if(nextNormal<=now || !cleanup || cleanup>=nextNormal-now) return;
         cleanup_=cleanup;
         // Midpoint of measured remaining interval, not a new simulation clock.
-        earliest_=now+(nextNormal-now)/2;
+        earliest_=midpointRequired ? now+(nextNormal-now)/2 : now;
         deadline_=nextNormal;
         ready_=true;
     }

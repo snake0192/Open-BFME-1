@@ -151,6 +151,9 @@ function Get-ModernReports([string]$Folder) {
 function Remove-OldModernReports([string]$Folder) {
     foreach ($item in Get-ModernReports $Folder | Select-Object -Skip 5) {
         Assert-PlainPath $item.FullName
+        $raw = [IO.Path]::ChangeExtension($item.FullName, '.jsonl')
+        Assert-PlainPath $raw
+        if ([IO.File]::Exists($raw)) { [IO.File]::Delete($raw) }
         [IO.File]::Delete($item.FullName)
     }
 }

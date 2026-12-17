@@ -19,6 +19,9 @@ def analyze(lines):
     segments, current = [], []
     reasons = {}
     prev = None
+    pending = None
+    durations = []
+    owner = None
     def split(reason):
         nonlocal current
         if current:
@@ -34,10 +37,28 @@ def analyze(lines):
             if not freq:
                 raise ValueError("zero frequency")
             continue
+        if d["ev"] == "update_span" and freq is not None:
+            begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
+            thread = uint(d["thread"], U32)
+            if (pending is not None or not thread or begin > end or
+                    (prev is not None and owner is None) or
+                    (owner is not None and thread != owner) or
+                    (prev is not None and begin < prev["q"])):
+                raise ValueError("invalid update span or thread change")
+            owner, pending = thread, (begin, end)
+            continue
         if freq is None or d["ev"] != "tick":
             raise ValueError("unexpected record")
         x = {k: uint(d[k], U32) for k in FIELDS}
         x["q"] = uint(d["q"], 2**63-1)
+        if pending is not None:
+            begin, end = pending
+            if end > x["q"]:
+                raise ValueError("span ends after paired tick")
+            durations.append(end - begin)
+            pending = None
+        elif owner is not None or durations:
+            raise ValueError("missing span before tick")
         if prev is None and x["seq"] != 1:
             raise ValueError("missing initial samples")
         if prev and (x["seq"] != prev["seq"]+1 or x["q"] < prev["q"]):
@@ -52,6 +73,8 @@ def analyze(lines):
                     split("transition, stall or reset")
             current.append(x)
         prev = x
+    if pending is not None:
+        raise ValueError("unpaired final span")
     if current:
         segments.append(current)
     if freq is None:
@@ -70,7 +93,17 @@ def analyze(lines):
             logic_hz=rates["f"], client_hz=rates["cf"], animation_ms_per_s=rates["anim"],
             hypothetical_60_draw_deadlines=int(seconds*60),
             median_update_interval_ms=median((y["q"]-x["q"])*1000/freq for x,y in zip(s,s[1:]))))
+    durations.sort()
+    percentiles = {
+        label: durations[(len(durations)*p+99)//100-1]*1000/freq
+        for label, p in (("p50", 50), ("p95", 95), ("p99", 99), ("max", 100))
+    } if durations else None
+    observed_seconds = sum(s["seconds"] for s in results)
+    base_rate = (sum(s["last_seq"]-s["first_seq"] for s in results) / observed_seconds
+                 if observed_seconds else None)
     return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
+        update_duration_ms=percentiles, update_span_samples=len(durations),
+        observed_base_update_hz=base_rate, eligible_seconds=observed_seconds,
         caveat="Eligible counters do not prove active gameplay; inspect scenario and pauses. Updates are not FPS. 60 deadlines are theoretical, not achieved frames. Partial final batch may be lost.")
 
 def main():

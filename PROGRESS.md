@@ -2,6 +2,22 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.11-dev measurement and architecture
+
+The launcher bundles the Python cadence analyzer. It pairs update spans
+with ticks, validates order and thread, calculates nearest-rank p50, p95,
+p99 and maximum, and derives the eligible interval-weighted update rate.
+Python 3 via py.exe is required for analysis. On an analysis failure the
+launcher retains the raw log beside the report. Windows runtime data still
+needs collection. A synthetic 38 Hz interleaved fixture verifies the
+parser without assuming a measured retail rate.
+
+The Gemini report was checked against GameEngineUpdate, FramePacing,
+BfmeCalc919G and W3DDisplayDraw. See RENDER_EVIDENCE.md for verified
+dependencies and unresolved ownership. The isolated SingleLoop now
+models snapshot-only presentation against the original deadline without
+duplicating authoritative work. Extra engine rendering remains disabled.
+
 ## Graphical 0.10 launcher
 
 Local PowerShell 7 and Windows PowerShell in CI passed the launcher fixture.

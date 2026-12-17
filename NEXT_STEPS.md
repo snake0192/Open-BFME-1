@@ -2,19 +2,14 @@
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## Next 0.10-dev integration tasks
+## Next 0.11-dev measurements
 
-Comparison C is complete. The user deferred the Gondor farm graphics issue.
-Start Play-Modern010.vbs from the [verified package](https://github.com/snake0192/Open-BFME-1/actions/runs/50012372259/artifacts/17096302870) under a dedicated Windows test account. Check the graphical launcher and game interactively. Inspect
-modern-diagnostics.json and test recovery using the adjacent profile backup.
-Measure the overhead of batched cadence output before increasing sample detail.
-Resume work on a live normal-frame producer using the verified display
-boundaries. Establish ABI, owner-thread checks, resource lifetime and
-cleanup measurements before binding PresentationSession to a live callback.
-Exercise fallback on device loss, stale snapshots and timing overruns.
-Package the verified dormant build with the Windows launcher, resolution
-selection, installation/profile backups and a diagnostic report.
-The 30/60 session currently runs as an offline integration model.
+Run the graphical launcher on Windows with Python 3 and diagnostics
+enabled. Capture an offline match longer than ten seconds plus a pause.
+Record measured update, logic and client rates and the update duration
+distribution. Determine a verified snapshot publish and release boundary
+before attempting render callbacks. Audit resource, device and UI lifetime
+and measure cleanup on that boundary. Keep additional engine passes dormant.
 
 ## Repeatable checks
 

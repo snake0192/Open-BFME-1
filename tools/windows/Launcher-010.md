@@ -1,4 +1,4 @@
-# BFME Modern 0.10-dev unter Windows
+# BFME Modern 0.11-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -17,8 +17,11 @@ zurückspielen. BFME verwendet die Spielstände des aktiven Windows-Kontos.
 Für isolierte Tests verwende ein separates Windows-Konto mit kopierten
 Spielständen. 60 FPS bleibt gesperrt.
 
-Der Diagnosemodus speichert eine Zusammenfassung der gemessenen
-Update-Zeiten. Das Diagnosefenster im Explorer enthält bis zu fünf Berichte.
+Der Diagnosemodus verwendet Python 3 über py.exe. Er speichert die
+beobachteten Update-, Client- und Logikraten sowie p50, p95, p99 und Maximum
+der Update-Dauer. Für eine Basisrate sind mindestens zehn Sekunden in
+einem geeigneten zusammenhängenden Abschnitt nötig. Bei einem Fehler
+bleibt das Rohprotokoll beim Bericht. Das Diagnosefenster im Explorer enthält bis zu fünf Berichte.
 Die Bereinigung fragt vor dem Entfernen der Rückfallsicherung nach.
 Ältere Testkopien außerhalb des verwalteten Ordners bleiben zur manuellen
 Prüfung erhalten, da deren Eigentümerschaft und Spielstandinhalt offen sind.

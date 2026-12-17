@@ -14,6 +14,27 @@ class Tests(unittest.TestCase):
         self.assertAlmostEqual(r["client_hz"],30)
         self.assertAlmostEqual(r["animation_ms_per_s"],990)
         self.assertEqual(r["hypothetical_60_draw_deadlines"],1200)
+    def test_interleaved_producer_records_at_38_hz(self):
+        lines = [json.dumps(dict(ev="open",schema=1,qfreq="3800000"))]
+        for i in range(457):
+            end = 80000+i*100000
+            duration = (i%100+1)*380
+            lines.append(json.dumps(dict(ev="update_span",begin=str(end-duration),
+                                         end=str(end),thread=428)))
+            lines.append(json.dumps(dict(ev="tick",q=str(end+12),seq=i+1,
+                                         mode=2,f=i//6,cf=i,phase=i%6,
+                                         anim=i*33,advance=1,net=0)))
+        result = analyze(lines)
+        self.assertAlmostEqual(result["observed_base_update_hz"],38)
+        self.assertEqual(result["update_span_samples"],457)
+        self.assertEqual(result["update_duration_ms"],
+                         dict(p50=4.6,p95=9.5,p99=9.9,max=10))
+        with self.assertRaisesRegex(ValueError,"unpaired"):
+            analyze(lines[:-1])
+        changed = dict(json.loads(lines[3]),thread=5)
+        with self.assertRaisesRegex(ValueError,"thread"):
+            analyze(lines[:3]+[json.dumps(changed)]+lines[4:])
+
     def test_short(self):
         self.assertEqual(analyze(fixture(100))["segments"],[])
     def test_duplicate(self):

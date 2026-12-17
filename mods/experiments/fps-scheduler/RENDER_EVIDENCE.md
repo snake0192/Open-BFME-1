@@ -109,3 +109,29 @@ The 60 option rejects activation pending safety evidence. The CI package
 contains a separate diagnostic EXE. The preparation script currently accepts
 the existing verified source EXEs and does not install this diagnostic EXE
 automatically. Live runtime and backup recovery require Windows validation.
+
+## 0.11-dev and the Gemini report
+
+| Proposed mechanism | Evidence in this checkout |
+| --- | --- |
+| Gate the entire normal update on intermediate passes | GameEngineUpdate.cpp runs two subsystems and the client subsystem path before the freeze return and before assigning the new phase and ratio. Calling it with advanceFrame cleared is insufficient. GameEngineFramePacing.cpp still invokes windows and can run radar, client update, messages, audio and network liteupdate. Phase 1 can call full network update and authoritative logic. |
+| Reuse native interpolation | BfmeCalc919G.cpp checks the client FrameStamp before reading the interpolation factor. A hit returns the cached matrix. On a miss it checks object age, can rebuild inputs, lerps the matrix, sets the stamp and computes Catmull–Rom translation. A new synthetic stamp alone may therefore cause writes and a rebuild. No proof of immutable snapshot publication was found. |
+| Split WW3D time into two increments | W3DDisplayDraw.cpp advances the display clock and calls WW3D::Sync. Animation and terrain tracks read synchronized time. A 16/17 split preserves 33 ms only for that particular interval. The report's 30 Hz assumption still needs measurement. Keep the clock and native ratio intact. |
+| Permit scene flush | Bare drawing and presentation are required for an extra frame. The observed RTS3DScene flush also clears lists and disposes resources. Preserve that boundary until a route with independently owned draw data and a measured cleanup cost exists. |
+
+The isolated SingleLoop dry run takes the original interval start and
+deadline, uses their midpoint, and offers at most one snapshot presentation
+between original updates. The fraction describes elapsed interval time.
+It cannot call engine logic, network, client, render or cleanup routines.
+The limiter bridge remains a reference. Its adapter now uses the native
+limiter's full interval midpoint and the controller only checks completion,
+snapshot and remaining budget. This fixes the reported 23 ms midpoint after
+a 13 ms normal update in a 33 ms interval. Selection still requires draw
+and cleanup to fit before the original deadline.
+
+Live evidence remains pending for snapshot publication and retirement,
+camera movement and script timing, UI event and lock transitions,
+particle update versus draw, terrain maintenance, shroud and taint clocks,
+and device and resource ownership across presentation. The display paths
+above establish side effects and explain why the additional pass stays
+disabled. Keep the engine ratio, stamp and synchronization clock untouched.
