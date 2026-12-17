@@ -135,3 +135,12 @@ particle update versus draw, terrain maintenance, shroud and taint clocks,
 and device and resource ownership across presentation. The display paths
 above establish side effects and explain why the additional pass stays
 disabled. Keep the engine ratio, stamp and synchronization clock untouched.
+
+GameLogic.cpp rebuilds Drawable inputs on the first logic phase before its
+phase-specific work. BFMERopeDrawableInterpolatedPosition.cpp writes readiness
+and endpoint fields from live objects, and a forced rebuild can update model
+conditions. Rva0077B3F0.cpp shifts turret endpoints when the ratio equals one.
+ParticleSystemManagerUpdate.cpp can delete a system during update.
+W3DViewUpdateBfme.cpp mutates zoom and derives a camera transform before
+dispatching visible drawables. These call sites establish ordering and
+mutation risks without proving a standalone immutable render snapshot.

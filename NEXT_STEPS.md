@@ -4,7 +4,7 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 
 ## Next 0.11-dev measurements
 
-Run the graphical launcher on Windows with Python 3 and diagnostics
+Run the [verified package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666) on Windows with Python 3 and diagnostics
 enabled. Capture an offline match longer than ten seconds plus a pause.
 Record measured update, logic and client rates and the update duration
 distribution. Determine a verified snapshot publish and release boundary

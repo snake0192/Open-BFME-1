@@ -18,6 +18,14 @@ dependencies and unresolved ownership. The isolated SingleLoop now
 models snapshot-only presentation against the original deadline without
 duplicating authoritative work. Extra engine rendering remains disabled.
 
+Local verification passed CSV, 32 Python tests, six C++03 executables and
+the PowerShell launcher fixture. All six jobs passed for
+`9935b19106400754e3b85337df6ecbb00fb0f6ef` in
+[CI 50019185303](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303).
+The [Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666)
+has ZIP SHA-256 `da1996341f5729c4d7222db1c9eed50820626e8bb7d288f8ca9cd1650e33b53f`.
+The interactive game and launcher diagnosis flow still need Windows data.
+
 ## Graphical 0.10 launcher
 
 Local PowerShell 7 and Windows PowerShell in CI passed the launcher fixture.
