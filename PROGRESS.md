@@ -12,6 +12,16 @@ mutations out of extra passes. The launcher probes py.exe and python.exe
 for Python 3 and captures analyzer stderr. The offline model and binary
 checks do not enable a live path.
 
+Local checks passed CSV, 36 Python tests, seven C++03 executables and
+the PowerShell fixture. All six jobs passed for
+`ccfc6586d12b68850eeaa83bf0f9d41fb4355859` in
+[CI 50024488248](https://github.com/snake0192/Open-BFME-1/actions/runs/50024488248).
+The [0.12 Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50024488248/artifacts/17102541525)
+has ZIP SHA-256 `cf1ab6bcdab17d84fdf4a695dddbf185e84a8038526266385539e00a28d84ab8`.
+The original 0.11 comparison is recorded below. The interactive Windows
+run and measurements are still pending.
+
+
 ## 0.11-dev measurement and architecture
 
 The launcher bundles the Python cadence analyzer. It pairs update spans

@@ -195,3 +195,8 @@ Catmull–Rom endpoints and integer clock conservation with deterministic
 random pauses, overruns and aborted offers. They establish model behavior.
 They do not measure renderer cost, the live destructor chain or Windows
 device reset behavior.
+
+The icon call at 73f437 resolves to 430330, which consumes and deallocates
+one stage's icon queue and resets its links. Post-FX dispatch through
+716a50 reaches a virtual per-filter postRender, so the wrapper alone
+cannot identify a timer update. These paths need per-receiver checks.
