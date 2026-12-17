@@ -71,6 +71,8 @@ class Tests(unittest.TestCase):
             "samples": 1, "durations_ms": dict(p50=.1, p95=.1, p99=.1, max=.1),
             "flip_requests": {"flip_requested": 1},
         })
+        no_flip = analyze(records+[json.dumps(dict(render, flip_arg=0x100))])
+        self.assertEqual(no_flip["end_scene_span"]["flip_requests"], {"no_flip_requested": 1})
         for wrong in (dict(thread=92), dict(seq=2), dict(end="601"),
                       dict(begin="99"), dict(return_eax=-1)):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):

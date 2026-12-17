@@ -70,7 +70,8 @@ def analyze(lines):
                 raise ValueError("invalid End_Scene span or update association")
             last_render_seq = seq
             render_durations.append(end - begin)
-            kind = "flip_requested" if flip else "no_flip_requested"
+            # End_Scene tests the low byte of its bool argument.
+            kind = "flip_requested" if flip & 0xff else "no_flip_requested"
             flip_counts[kind] = flip_counts.get(kind, 0) + 1
             continue
         if freq is None or d["ev"] != "tick":

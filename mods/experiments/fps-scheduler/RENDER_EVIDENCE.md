@@ -586,8 +586,10 @@ call from WW3D::End_Render. It patches only the MOV instructions at
 RVAs 8fd893 and 8fd89f. The original CALL at 8fd89a targets 908fe0
 and pushes the original return address. The pushed flip argument
 and caller cleanup at 8fd8a4 are unchanged. The post-call probe
-captures raw EAX before the next MOV overwrites it. This is native
-return-register state, not the HRESULT of the internal Present.
+captures raw EAX before the next MOV overwrites it. End_Scene is
+void. EAX happens to contain render-state bits on this path and has
+no contractual status meaning. The internal Present HRESULT is
+visible at RVA 909048.
 The frame stamp is the value at VA 133f434 before the caller
 increments it. It is not a displayed-frame counter.
 
@@ -613,7 +615,15 @@ still need a Windows trace. Since the observer leaves the native
 call and its return address in place, an unwind that bypasses the
 normal return does not enter the post-call observer.
 
-Separate Draw, Present and Cleanup timings remain gated. End_Scene
+Separate Draw, Present and Cleanup timings remain gated.
+The matched W3DDisplay render pass at 6eb500 holds the render lock
+through Shroud and Taint work, view/UI dispatch and the End_Render
+call, with an unwind unlock. Timing it whole would give a broader
+envelope including all of those phases. The narrower Display::drawViews
+at 40da30 iterates views through +178h and +23Ch. It misses other
+passes and permits distinct view implementations. A dedicated draw
+observer would need an identified caller and a scope label matching
+that coverage. End_Scene
 includes the device tail, conditional Present, recovery and cleanup.
 It does not cover prior scene draw submission. The duration is a
 subset of engine update time and cannot be added to it or used as
