@@ -27,8 +27,20 @@ stamp and raw return EAX. The callbacks write only bounded in-memory
 records. Normal cadence batch output persists them. The diagnostic
 leaves the native clock and original render instructions in place.
 Unicorn tests cover original CALL/return address, flags, stack, registers,
-floating-point/SSE state, LastErrorValue and cleanup helpers. The
-full Windows diagnostic is still subject to the staged verification run.
+floating-point/SSE state and LastErrorValue. `a1e394a431` tests three
+original Cleanup helpers. `0b48fabf2a` validates the flip request using
+the byte tested by End_Scene.
+
+Local ledger, 48 scheduler/diagnostic Python tests, 14 C++03 programs,
+and ASan/UBSan for three lifetime/pipeline fixtures passed. The local
+host lacks C++ multilib headers, rejects native i386 ELF fixtures,
+and has no Wine. The headless tests do not exercise a Windows game
+or graphics driver. All seven jobs passed for
+`0b48fabf2ae8f19991c38f23ec4da68522e053db`, including native i386,
+sanitizers, build and Windows launcher in
+[50135888798](https://github.com/snake0192/Open-BFME-1/actions/runs/50135888798).
+The [0.17-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50135888798/artifacts/17152674451)
+has archive SHA-256 `39f879ed29c79c98f1b40c2f9080fddec419fb2df47cedf640b9d8e214db9dcb`.
 
 The complete render tail is observable at this boundary. Individual
 Draw, Present and Cleanup durations, native lease release and camera

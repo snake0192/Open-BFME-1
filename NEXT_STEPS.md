@@ -16,7 +16,7 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
    installation for the four representative cases in RENDER_EVIDENCE.md.
    Correlate constructor receiver identities and teardown order across
    creation, deletion, map change, match end, loss and reset.
-3. On Windows, compare probe-off and opt-in 0.17 runs and capture a
+3. On Windows, compare probe-off and opt-in [0.17 runs](https://github.com/snake0192/Open-BFME-1/actions/runs/50135888798/artifacts/17152674451) and capture a
    PresentMon CSV for the same isolated client. Verify thread and frame
    association, observer overhead and behavior on device interruption.
    Separate Draw, Present and Cleanup observers still need their own
