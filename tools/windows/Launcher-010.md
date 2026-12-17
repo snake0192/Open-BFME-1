@@ -1,0 +1,24 @@
+# BFME Modern 0.10-dev unter Windows
+
+Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
+`Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
+
+Wähle beim ersten Start eine geprüfte Testfassung. Der Launcher übernimmt
+sie einmal in seinen verwalteten Spielordner unter
+`%LOCALAPPDATA%\Open-BFME-Modern\Launcher-0.10`. Spätere Starts verwenden
+diese Kopie. Für ein Update wähle den Ordner eines entpackten GitHub-Pakets
+aus einer vertrauenswürdigen Quelle. Die SHA-256-Datei prüft den Inhalt
+dieses Pakets. Die Herkunft ergibt sich aus dem Download.
+
+Die Auflösung und Qualität werden vor dem Start in Options.ini eingetragen.
+Der Launcher sichert die Datei und stellt sie nach Spielende wieder her.
+Nach einem Launcher-Abbruch kann „Optionen retten“ die Sicherung
+zurückspielen. BFME verwendet die Spielstände des aktiven Windows-Kontos.
+Für isolierte Tests verwende ein separates Windows-Konto mit kopierten
+Spielständen. 60 FPS bleibt gesperrt.
+
+Der Diagnosemodus speichert eine Zusammenfassung der gemessenen
+Update-Zeiten. Das Diagnosefenster im Explorer enthält bis zu fünf Berichte.
+Die Bereinigung fragt vor dem Entfernen der Rückfallsicherung nach.
+Ältere Testkopien außerhalb des verwalteten Ordners bleiben zur manuellen
+Prüfung erhalten, da deren Eigentümerschaft und Spielstandinhalt offen sind.

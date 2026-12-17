@@ -5,7 +5,7 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 ## Next 0.10-dev integration tasks
 
 Comparison C is complete. The user deferred the Gondor farm graphics issue.
-Run staged CI for the new package, then start Play-Modern010.cmd from the
+Run staged CI for the new package, then start Play-Modern010.vbs from the
 extracted artifact under a dedicated Windows test account. Inspect
 modern-diagnostics.json and test recovery using the adjacent profile backup.
 Measure the overhead of batched cadence output before increasing sample detail.

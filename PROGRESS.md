@@ -2,6 +2,21 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## Graphical 0.10 launcher
+
+Local PowerShell 7 fixture passed for settings replacement, initial import,
+verified updates, a single rollback payload, tamper rejection, five report
+retention and rejection of a symbolic link. The staged pipeline packages
+the graphical launcher and adds a Windows PowerShell job with a junction
+test. The previous run 49875372138 failed at the earlier preparation
+fixture. The new fixture tests the graphical launcher's actual backend.
+
+The launcher imports one verified source copy and uses it on later starts.
+It installs updates from an extracted package and stores the previous two
+payload files for recovery. The game still uses the active Windows profile.
+External 0.9-dev folders require provenance before deletion. Interactive
+WinForms and game runtime verification still require a Windows session.
+
 ## Launcher and timing follow-up
 
 Base c784e17d2b, CI 49871013570 reported successful. Update spans now
