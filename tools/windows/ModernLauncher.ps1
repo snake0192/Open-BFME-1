@@ -207,7 +207,7 @@ $null = Add-Button 'Spielen' 24 278 150 {
                 $retainedLog = "Diagnose-$id.jsonl"
                 Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
             } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
-            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.18-dev'; DiagnoseEXE=$diagnosticIdentity }
+            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.18-dev'; DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; StartvideosUebersprungen=$settings.SkipIntro }
             Remove-OldModernReports $reports
         }
         if ($process.ExitCode) { throw "Spiel beendet mit Exitcode $($process.ExitCode)." }

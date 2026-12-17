@@ -57,6 +57,7 @@ def analyze(lines):
     segments, current = [], []
     reasons = {}
     prev = None
+    first_qpc = None
     pending = None
     durations = []
     render_durations, flip_counts = [], {}
@@ -150,8 +151,10 @@ def analyze(lines):
             last_update, pending = pending, None
         elif owner is not None or durations:
             raise ValueError("missing span before tick")
-        if prev is None and x["seq"] != 1:
-            raise ValueError("missing initial samples")
+        if prev is None:
+            if x["seq"] != 1:
+                raise ValueError("missing initial samples")
+            first_qpc = x["q"]
         if prev and (x["seq"] != prev["seq"]+1 or x["q"] < prev["q"]):
             raise ValueError("sample gap, reset or backwards clock")
         eligible = x["mode"] in (0, 2) and x["net"] == 0 and x["advance"] == 1 and U32 not in (x["f"], x["cf"], x["anim"])
@@ -190,6 +193,8 @@ def analyze(lines):
     return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
         update_duration_ms=percentiles(durations, freq), update_span_samples=len(durations),
         update_thread=owner,
+        qpc=dict(frequency=freq, first=str(first_qpc) if prev else None,
+                 last=str(prev["q"]) if prev else None),
         present_span=dict(samples=len(present_durations), durations_ms=percentiles(present_durations, freq),
                           end_scene_without_present_ms=percentiles(outer_remainders, freq),
                           hresults=hresults),
