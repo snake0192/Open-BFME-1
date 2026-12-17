@@ -816,3 +816,130 @@ and reset. No retail camera pointer can be retained across an epoch
 change on the current lifetime evidence. Properties of the offline
 store do not establish ownership of an actual graphics resource.
 No camera hook or additional render pass is introduced here.
+
+## 0.19-dev native limiter measurement and Windows evidence
+
+Alex reported eight successful 0.18-dev Windows checks. Startup videos
+were skipped when enabled, played when disabled, and the launcher
+retained the setting. Campaign videos worked, so F-01 is closed.
+Camera and game speed were normal, Alt+Tab and save/load worked,
+and no new issues were reported. EXE SHA-256 was
+31a44531cda9a2518be1e9c7c9194fa1ef11d8aa35af26941106690d9cb251ed.
+
+| Native metric | First Windows session | Windows session with PresentMon |
+| --- | ---: | ---: |
+| Engine updates | 2816 | 4608 |
+| Accepted End_Scene spans | 2814 | 4606 |
+| Accepted Present spans, all HRESULT 0 | 2814 | 4606 |
+| Engine update rate (Hz) | 30.2738 | 30.2480 |
+| Logic rate (Hz) | — | 5.0400 |
+| Animation clock (ms/s) | 999.0355 | 998.4399 |
+| Eligible time (s) | — | 128.9672 |
+| Update p50 / p95 / p99 (ms) | — | 4.5242 / 6.8619 / 8.3685 |
+| Native Present p50 / p95 / p99 (ms) | — | 0.0361 / 0.1051 / 0.1716 |
+| Exit code | 0 | 0 |
+
+Payload 0.18-dev was confirmed in the first session. PresentMon 2.6.1
+x64 was used in Moria, 1920×1080 fullscreen, high graphics, original
+30 FPS limiter, with a similar play sequence. The game EXE and
+PresentMon hashes matched between runs, and both exited with code 0.
+
+| PresentMon metric | A: diagnosis enabled | B: diagnosis disabled |
+| --- | ---: | ---: |
+| PID | 26640 | 10888 |
+| Frame events | 3403 | 3569 |
+| Capture duration (approx. s) | 112.42 | 117.86 |
+| CPU Busy p95 (ms) | 34.024 | 34.0369 |
+| GPU Busy p95 (ms) | 7.3622 | 7.9662 |
+| Displayed Time p95 (ms) | 33.5257 | 33.5234 |
+| Present API p95 (ms) | 0.0985 | 0.0739 |
+
+Present frequency was approximately 30.25–30.27 Hz with no
+meaningful difference apparent at the active limiter. The limiter
+can hide diagnostic work. GPU Busy p95 was below the theoretical
+16.667 ms interval in these runs, but it does not represent the
+complete workload. CPU Busy does not establish active CPU cycles,
+and Present event count does not establish display count.
+No 60/90/120 FPS claim follows. These are Alex's summaries, not a
+controlled benchmark. No original JSONL or PresentMon CSV for these
+sessions was available for independent replay.
+
+### Native wait boundary
+
+The normal update at 6bc36 returns to 6bc39 before pacing decisions.
+At 6bf48 already-due frames branch to 6bf6b and do not enter the loop.
+The first-iteration entry is the independent LEA at 6bf4a. Repeat
+iterations branch from 6bf69 to the Sleep(0) setup at 6bf50 and do
+not repeat the begin observation. The exit stores EDI as the new
+previous time at 6bf6b. At the two sites the 0.19 diagnostic captures
+the owner-thread QPC window and the original unsigned elapsed-ms
+checks using EDI, ESI and VA 12ed518. Original Sleep, time query,
+unsigned deadline comparison and previous-time store are intact.
+The detours use the same integer, flags, x87/SSE and LastErrorValue
+preserving shim as the 0.18 render probes. The compiled fixture
+exercises repeated Sleep(0), expiry and an already-due bypass.
+
+The observer accepts at most one complete wait after a sampled
+update and before the next update. Records are flushed in the
+existing cadence batch. The last wait can be absent until the next
+complete update and flush. This is wall time in the native yield and
+polling section. It includes time descheduled and time executing
+the poll loop, so it is neither useful CPU work nor a guaranteed
+render budget. Pacing work before entry is excluded. End_Scene and
+Present remain nested inside update when sampled. Do not add them
+to update wall time.
+
+### Integration decision
+
+The smallest existing time opportunity is the normal post-update wait
+around 6bf50. The old limiter bridge remains dormant. The stock loop
+does not establish the scene lock, WW3D::IsRendering or resource
+ownership for a second scene. A future adapter must reject loss, reset,
+owner/thread change, stale generation and insufficient time before
+native work, and needs measured upper bounds for draw and restoration.
+Returning to the original limiter cannot roll back GPU submission.
+
+The engine's update and pacing helpers advance the logic phase and
+client ratio and can dispatch network and logic. The display's WW3D
+sync is a separate side effect. A second call to either conflicts with
+visual-only snapshot replay. The matched WW3D::Render scene overload
+at 8fe3c0 calls Camera::On_Frame_Update and Apply, sets ambient and fill
+state, stores a renderer camera pointer, renders and flushes queues
+including pending deletions. The broader W3DDisplay path at 6eb500
+holds the render lock and includes shroud, taint, views and UI. These
+effects rule out those paths as-is even with a cloned camera.
+Standalone Draw and Cleanup measurements remain gated for the scope
+and unwind reasons recorded in 0.18.
+
+### Camera ownership checkpoint
+
+The W3DView camera slot at +104h is shared by the transform path and the
+drawable-frustum walk. The native transform setter (7423b0) can adjust
+view position and clip/view planes, update terrain center and lights,
+and notify scripts. CameraClass::Set_Transform (9312f0) updates its
+RenderObjClass transform and invalidates the frustum. Get/Set_Viewport
+(73dbb0/73db60), Update_Frustum (931df0) and W3DView projection show
+why restoring only the 3×4 matrix leaves other state unproven.
+CameraClass::Clone (932b50) establishes a native allocation route.
+A clone still needs a lifecycle and a release contract.
+
+The narrow next proof is to trace camera identity and reference
+ownership from W3DView::init (742700) through W3DView destruction
+(7463f0), the RenderInfo constructor/destructor (923690/923880), and
+Reset_Device (9082b0) including release/reacquire callbacks. Capture
+only owned matrices and projection/viewport scalars before and after
+the normal frame. RVA 742609 is a candidate read-only capture point:
+the final transform dispatch at 742606 has returned, ESI still names
+the W3DView, and terrain and script callbacks have not yet run.
+Capture that boundary without writing the borrowed camera, and
+publish both poses only after normal update completion. A prospective
+interpolation fraction uses the measured QPC interval between valid
+samples of the same view/generation/epoch. Collapse on reset, script
+cuts or missing endpoints rather than extrapolating across them. Exercise a scripted camera move, shake, mouse hit
+testing and device reset. Verify the tactical camera is unchanged
+through projection and input, and account for the mesh-renderer
+camera pointer at every exit before considering a presentation clone.
+The existing SingleLoop accepts monotonic QPC intervals and
+SnapshotPublication requires an explicit epoch. They still need a
+verified native producer and retirement contract. No extra visual
+pass or live camera substitution is available in this package.

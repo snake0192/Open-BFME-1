@@ -2,6 +2,32 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.19-dev limiter timing checkpoint
+
+Reference fb9667e7dc6d7088bdaa2d14dfa8bbd8b1d40900, verified by
+[CI 50150696221](https://github.com/snake0192/Open-BFME-1/actions/runs/50150696221).
+Alex reported all eight 0.18 Windows checks passed, including startup
+video toggle, persistence and preserved campaign videos. F-01 is
+closed. The native timings and PresentMon A/B summaries are recorded as
+user reports in RENDER_EVIDENCE.md.
+
+0d1f64d7d6 adds owner-thread timing for the original limiter loop at
+6bf4a–6bf6b, separated from engine update and nested Present durations.
+The compiled test drives two native loop iterations and an already-due
+bypass. The camera and scene review identifies why the renderer cannot
+yet be called safely inside the wait. No extra frame, clocks, native
+camera substitution or live resource lease is enabled.
+
+Local checks passed CSV validation, 51 Python tests, 14 C++03
+executables and three ASan/UBSan fixtures. All seven jobs passed for
+0d1f64d7d64fd9512706cfe4d2f0c2145f6cf756 in
+[CI 50156155825](https://github.com/snake0192/Open-BFME-1/actions/runs/50156155825),
+including native i386, compiled wait-loop and startup-video fixtures,
+and Windows launcher tests. The
+[0.19-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50156155825/artifacts/17163742128)
+has archive SHA-256 cf9be817381aa581aa4b00ef681f5d46dc8c3020d5d835f785856e82c22092be.
+Real Windows wait-loop measurement remains pending.
+
 ## 0.18-dev startup and native Present diagnostics
 
 Reference `94baa9629176d7956d00a08ab29e390a79cd52da`. Alex's Windows

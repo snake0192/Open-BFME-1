@@ -1,25 +1,25 @@
-# Next steps — BFME Modern 0.18-dev
+# Next steps — BFME Modern 0.19-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
 ## Next Windows checkpoint
 
-1. Update the isolated install with the [0.18-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50148510017/artifacts/17160869074). With the default startup
-   skip enabled, confirm the main menu opens without startup clips.
-   Restart with the option disabled, check the clips return, then open
-   a campaign cutscene. Verify that restarting the launcher retains
-   the selection.
-2. Run the same in-match segment under diagnosis enabled and disabled.
-   In each run capture the same duration with Capture-ModernPresent.ps1.
-   Keep the CSV, sidecar JSON, exact executable hash and scenario
-   details. For the enabled run keep both the launcher report and
-   native JSONL. Compare only like swap chains and QPC windows.
-3. Check native Present count/HRESULT, nesting and coverage against
-   End_Scene and ETW. Exercise Alt+Tab and display reset if available.
-   Separate Draw/Cleanup and camera interpolation remain gated on the
-   evidence described in RENDER_EVIDENCE.md.
-4. For G-02 and G-03, gather the scene and effective asset definitions
-   listed in GRAPHICS_EVIDENCE.md. Preserve the 0.11-dev comparison package.
+1. Update the isolated install with the [0.19-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50156155825/artifacts/17163742128). Capture diagnosis on and off
+   in the same 30-FPS-limited scene, including ordinary motion, a scene
+   with little remaining wait and an Alt+Tab cycle. Save EXE hash,
+   launcher JSON, JSONL and optional PresentMon CSV/sidecar. In the native
+   run compare wait coverage and p50/p95/p99 with updates and nested
+   Present. No wait sample means no accepted observation.
+2. Trace the W3DView camera from 742700 to 7463f0 and through
+   RenderInfo construction/destruction and 9082b0 device recovery.
+   Collect owner-thread camera identity, transform and projection cache
+   transitions, and confirm the same input camera through projection,
+   picking, scripted moves and shake. The retire/drain proof needs an
+   actual reset and map-transition trace.
+3. Keep the limiter callback and extra frame route dormant. Return to
+   the 60 FPS candidate only with a read-only presentation route,
+   full restoration/epoch evidence and measured draw/recovery cost.
+   Preserve the 0.11-dev comparison package.
 
 ## Repeatable checks
 
