@@ -58,7 +58,7 @@ jobs:
           ./single-loop.exe
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_phase_interpolation.cpp -o phase-interpolation.exe
           ./phase-interpolation.exe
-          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings snapshot_scale normal_frame_pipeline; do
+          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings snapshot_scale normal_frame_pipeline graphics_lease_registry; do
             g++ -std=c++03 -Wall -Wextra -Werror "mods/experiments/fps-scheduler/test_${test}.cpp" -o "$test.exe"
             "./$test.exe"
           done
@@ -85,7 +85,7 @@ jobs:
       - run: python3 -m pip install -r tools/requirements.txt
       - name: Check retail construction, radar and GUI coordinates
         working-directory: mods/experiments/fps-scheduler
-        run: python3 -m unittest -v test_graphics_paths test_phase_binary
+        run: python3 -m unittest -v test_graphics_paths test_phase_binary test_frame_budget
       - name: Inspect phase boundaries
         run: |
           python3 mods/experiments/fps-scheduler/inspect_phase_boundaries.py > phase-boundaries.txt
@@ -303,9 +303,9 @@ jobs:
           python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe -o build/modern010/lotrbfme.exe
           cp mods/dist/apt/options.big build/modern010/apt/
           cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern010.vbs,Launcher-010.md} build/modern010/
-          cp mods/experiments/fps-scheduler/cadence_analyze.py build/modern010/
+          cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py} build/modern010/
           git rev-parse HEAD > build/modern010/SOURCE-COMMIT.txt
-          (cd build/modern010 && sha256sum lotrbfme.exe apt/options.big *.ps1 *.vbs cadence_analyze.py > SHA256SUMS.txt)
+          (cd build/modern010 && sha256sum lotrbfme.exe apt/options.big *.ps1 *.vbs cadence_analyze.py frame_budget.py > SHA256SUMS.txt)
       - name: Test graphical launcher package and update operations
         shell: pwsh
         run: |
@@ -370,7 +370,7 @@ jobs:
       - name: Test 32-bit and sanitized snapshot behavior
         run: |
           cd mods/experiments/fps-scheduler
-          for test in snapshot_scale normal_frame_pipeline; do
+          for test in snapshot_scale normal_frame_pipeline graphics_lease_registry; do
             g++ -m32 -std=c++03 -Wall -Wextra -Werror "test_${test}.cpp" -o "/tmp/bfme32-$test"
             "/tmp/bfme32-$test"
             g++ -O1 -g -std=c++03 -fsanitize=address,undefined -fno-sanitize-recover=all "test_${test}.cpp" -o "/tmp/bfme-san-$test"

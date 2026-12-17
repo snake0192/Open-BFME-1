@@ -2,19 +2,19 @@
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## Next 0.14-dev evidence
+## Next 0.15-dev evidence
 
 Use the [0.14-dev diagnostic build](https://github.com/snake0192/Open-BFME-1/actions/runs/50066700053/artifacts/17124097287). Its launcher retains the 0.13-dev label. Preserve the 0.11-dev package as a comparison. Import Alex's Windows cadence logs when available.
 
-1. Trace the producers of Drawable rows +150h, +154h and +158h to concrete
-   vtables. Check slot +20h for scene removal and compare with the deleting
+1. Enumerate concrete ModuleFactory receivers for the three pinned
+   Drawable constructor rows in representative templates. Check slot +20h for scene removal and compare with the deleting
    dispatch at 4302cb. Repeat for child graphics objects and device reset.
 2. Implement the durable backend retirement path and bind SnapshotPublication
    to an owner-thread lease registry only after
    the retirement checks. Prove a normal draw and successful drain before
    publication at 6e94d. Close the epoch before resetting the device.
-3. Emulate Present at 909045 and Cleanup from 9090ec through return,
-   including failure and non-flip paths, before binding timing probes.
+3. Extend the Present fixture to the diagnostic error path and
+   emulate Cleanup from 9090ec to its verified epilogue before binding probes.
    Sample the six counters only after verified owner-thread publication.
    Measure sampling overhead. Keep phase 6 skipped and extra passes disabled.
 4. Use the documented D3D9/DXVK comparison on isolated Windows copies

@@ -2,6 +2,18 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.15-dev native boundary follow-up
+
+Reference 333f9dcc3d88515be68c92b22e5ef2cf2832a7d5. Pinned Drawable
+constructor rows and scene removal evidence. Added a bounded lease
+registry exercised through SnapshotPublication with mock native references.
+Present and part of Cleanup have original-byte ABI fixtures.
+Windows lifetime verification and separate stage hooks are still pending.
+The package includes the paired frame-budget analyzer and the existing
+update timing probe. See RENDER_EVIDENCE.md for the blocked live paths.
+Local checks passed CSV, 41 Python tests, fourteen C++03 programs,
+and ASan/UBSan on the lease registry test.
+
 ## 0.14-dev architecture consolidation
 
 Reference 5b9e651dfaf03d7cc229c336a053c07180784422. The audit disposition

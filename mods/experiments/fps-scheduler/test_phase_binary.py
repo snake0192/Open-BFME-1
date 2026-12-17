@@ -159,3 +159,75 @@ class PhaseBinary(unittest.TestCase):
                          {name:n*37 for n,name in enumerate(COUNTERS,1)})
         for n, (_, current, _, _, _) in enumerate(COUNTERS.values(),1):
             self.assertEqual(read_word(current),n*37)
+
+    def test_present_uses_stdcall_and_preserves_hresult_for_recovery(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX,
+            UC_X86_REG_EFLAGS, UC_X86_REG_ESP, UC_X86_REG_ESI)
+        site, cleanup = 0x909033, 0x9090ec
+        stack, device, vtable = 0x200000, 0x201000, 0x201100
+        present, cooperative = 0x201200, 0x201210
+        for flip, status, test, expected in [
+            (False,0,0,[]), (True,0,0,["present"]),
+            (True,0x88760868,0x88760869,["present","test","reset"]),
+            (True,0x88760868,0x88760868,["present","test","sleep"]),
+        ]:
+            u = binary_slice(self.image,site,cleanup-site)
+            for page in (stack,device,0x1340000,0x133f000):
+                u.mem_map(page,4096)
+            # Map the original direct recovery destinations as cdecl mocks.
+            for page in (0x908000,0x9db000):
+                u.mem_map(page,4096)
+            set_word(u,0x1340534,device)
+            set_word(u,device,vtable)
+            set_word(u,vtable+0x44,present)
+            set_word(u,vtable+0xc,cooperative)
+            u.mem_write(present,b"\xb8"+struct.pack("<I",status)+b"\xc2\x14\x00")
+            u.mem_write(cooperative,b"\xb8"+struct.pack("<I",test)+b"\xc2\x04\x00")
+            for address in (0x9082b0,0x9db560):
+                u.mem_write(address,b"\xc3")
+            sp=stack+0xf00
+            u.reg_write(UC_X86_REG_ESP,sp)
+            u.reg_write(UC_X86_REG_EFLAGS,2 if flip else 0x42)
+            u.reg_write(UC_X86_REG_EBX,0)
+            visited=[]
+            def trace(cpu,addr,*_):
+                args={present:("present",(device,0,0,0,0)),
+                      cooperative:("test",(device,)),
+                      0x9082b0:("reset",(1,)),0x9db560:("sleep",(200,))}
+                if addr in args:
+                    name, wanted=args[addr]
+                    data=cpu.mem_read(cpu.reg_read(UC_X86_REG_ESP)+4,4*len(wanted))
+                    self.assertEqual(struct.unpack("<"+"I"*len(wanted),data),wanted)
+                    visited.append(name)
+                if addr==0x909048:
+                    self.assertEqual(cpu.reg_read(UC_X86_REG_EAX),status)
+            u.hook_add(UC_HOOK_CODE,trace)
+            u.emu_start(site,cleanup,count=100)
+            self.assertEqual(u.reg_read(UC_X86_REG_EIP),cleanup)
+            self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp)
+            self.assertEqual(visited,expected)
+            self.assertEqual(u.mem_read(0x133f4a0,1),bytes([bool(status)]))
+            if flip:
+                self.assertEqual(u.reg_read(UC_X86_REG_ESI),status)
+
+    def test_end_scene_epilogue_restores_stack_and_seh(self):
+        from unicorn.x86_const import (UC_X86_REG_EBX, UC_X86_REG_ESP,
+                                      UC_X86_REG_EAX)
+        site, end = 0x90921c, 0x202000
+        u=binary_slice(self.image,site,0x909248-site)
+        for page in (0,0x133f000,0x1340000,0x200000):
+            u.mem_map(page,4096)
+        sp=0x200f00
+        set_word(u,sp,0x111)
+        set_word(u,sp+4,0x222)
+        set_word(u,sp+8,0x333)
+        set_word(u,sp+20,end)
+        u.reg_write(UC_X86_REG_ESP,sp)
+        u.reg_write(UC_X86_REG_EBX,0)
+        u.emu_start(site,end,count=32)
+        self.assertEqual(u.reg_read(UC_X86_REG_EIP),end)
+        self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp+24)
+        self.assertEqual(u.reg_read(UC_X86_REG_EBX),0x222)
+        self.assertEqual(struct.unpack("<I",u.mem_read(0,4))[0],0x333)
+        self.assertEqual(u.reg_read(UC_X86_REG_EAX),0x4000)

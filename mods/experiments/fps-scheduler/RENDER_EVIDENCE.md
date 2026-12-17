@@ -402,3 +402,62 @@ with the actual native interval. Hybrid modifications must bind only to
 hash-pinned public boundaries. Native reconstruction can later expose
 explicit ownership and timing APIs without replicating executable hooks.
 The 0.11-dev package remains the fixed comparison.
+
+## 0.15-dev native contracts and remaining boundaries
+
+The pinned Drawable constructor at RVA 418da0 establishes the three
+module arrays at +150h, +154h and +158h. Instructions at 4190f7,
+4193e3 and 41959b address these rows. The matched constructor obtains
+the draw, client-update and third module groups from the ThingTemplate
+and dispatches ModuleFactory::newModule for each entry. Concrete
+receivers therefore vary with configuration. The three arrays do not
+identify a fixed set of vtables. Slot +20h remains a virtual call with
+mutable receiver state. The parent Drawable destructor deletes all
+three lists. SimpleSceneClass calls Notify_Removed at 9438ce and
+touches several intrusive lists, dropping references on two paths.
+Composite children and render dependencies require per-type retirement
+proof. A client unlink or removal from one list cannot certify that a
+snapshot outlives all consumers. Map change, exit and real device reset
+still require that evidence and a normal-frame trace.
+
+GraphicsLeaseRegistry implements a bounded transfer of acquired leases
+from active to deferred state. Keys never repeat within a registry.
+Owner-thread drain needs explicit platform permission for the original
+token and epoch. A denied drain leaves the token represented so it can
+be retried. The tested host serializes calls and retains the registry
+until drained. A real Windows backend must authorize old-epoch release
+or arrange a proved teardown protocol. The offline fixture has no
+Direct3D pointers and does not establish that authorization.
+
+Unicorn runs the actual conditional block at 909033 up to 9090ec.
+It verifies the device and four arguments, callee-pop stack restoration,
+HRESULT in EAX, and the success, no-flip, device-reset and delay paths
+with mock callees. It also checks the SEH and stack restoration of the
+cleanup epilogue at 90921c. In these tests the cleanup body and actual
+Direct3D and failure-reporting callees are outside the emulated span.
+The observing build continues to use the previous verified update
+timing hook. New Draw, Present, Cleanup, Snapshot and statistics hooks
+need a full path and lifetime proof and remain unregistered.
+
+The pinned sync inspector accounts for six direct calls, both display
+clock writes and eleven additional absolute readers. The display writes
+on both the ordinary and fast-forward paths. The 782f61/782fa9 family
+uses distinct accumulator fields and reads a wall clock. The
+78303e/78304a siblings also call Sync with inputs supplied outside the
+display path. Until transitions are observed, treat clock families
+as separate epochs and permit no prospective animation-clock write.
+Device reset by itself supplies no proof of a clock rebase.
+
+The camera path still mixes script updates, shake, zoom, player input
+and frustum-driven drawable and UI work. An independent presentation
+camera could be a useful first visual experiment only after proving
+frustum, hit-testing and scripted-camera isolation. No candidate hook
+or renderer change is introduced.
+
+Frame_budget.py accepts paired external frame measurements. Feed wall
+service duration, CPU submission, Present and limiter wait, with
+independent GPU time and optional cleanup and snapshot durations.
+It reports the observed p95 and worst-case fit against exact 60, 90
+and 120 Hz intervals. A fit is descriptive, not an activation rule.
+Present can stall on VSync or queue depth and cannot identify the GPU
+cost alone. Use the existing reversible D3D9/DXVK comparison.
