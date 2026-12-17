@@ -23,6 +23,16 @@ The binary inspector verifies six native statistics counters and the
 x86 D3D9 loader. The reversible DXVK A/B plan and the pending live ABI
 checks are in RENDER_EVIDENCE.md.
 
+Local verification passed the CSV check, 38 Python tests and twelve
+C++03 executables. The scale fixture also passed AddressSanitizer and
+UndefinedBehaviorSanitizer. All six jobs passed for
+`9f1e63c876e37e4641517bb346b3af92617d1a46` in
+[CI 50056526409](https://github.com/snake0192/Open-BFME-1/actions/runs/50056526409).
+The previous run 50054707773 was superseded and cancelled. The new
+[renderer evidence artifact](https://github.com/snake0192/Open-BFME-1/actions/runs/50056526409/artifacts/17118027945)
+includes the counter report. Windows runtime measurement remains pending.
+
+
 ## 0.13-dev engine handoff follow-up
 
 Reference fad470ec3a46cd81cdf52b626d884a7a48f25ed6. Added an offline

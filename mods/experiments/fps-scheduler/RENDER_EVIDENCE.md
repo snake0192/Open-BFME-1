@@ -340,3 +340,10 @@ frame-time percentiles and pacing separately. Verify UI input, effects,
 audio, save/reload and exit. Separate first-run shader compilation from
 warm runs. Preserve the native copy when interpreting visual or timing
 differences. DXVK does not change the scheduler's simulation budget.
+
+The verified start path calls Debug_Statistics::Begin_Statistics at
+RVA 6f4104, which tail-jumps at 937ee4 to 902380. That routine zeros
+the six current totals before rendering. End_Scene ends with plain
+RET at 909247 and restores FS:[0], EBX and its local stack frame.
+A destructor or device-loss path can execute before that return, so
+the inline Cleanup entry still needs per-path register and stack tests.
