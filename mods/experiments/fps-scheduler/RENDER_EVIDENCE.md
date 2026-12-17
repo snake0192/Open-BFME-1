@@ -690,3 +690,49 @@ need device recovery, GPU/CPU headroom and clock invariants. None
 of those proof sets is complete. End_Scene's return and render stamp
 are useful for diagnostic correlation and do not authorize retiring
 resources, publishing SnapshotPublication or replaying an extra frame.
+
+## 0.17.1-dev zero-sample investigation
+
+The 0.17 Windows run reported 7424 update measures, 157.4482 seconds of
+eligible time and 30.2766 updates/s. Update duration p50/p95/p99 was
+2.7726/4.1117/5.3727 ms. Exit code was 0, analyzer stderr was empty
+and reported End_Scene samples were zero. These are Alex's supplied
+values. The named JSON and JSONL files were absent from the mounted
+attachment and shared-file directories, so they could not be replayed.
+
+Alex reported smooth camera movement, normal game speed, successful
+Alt+Tab and save/load, and no other new symptoms. Aragorn's fast-looking
+attack and Gandalf's bright FX persisted.
+
+The 0.17 launcher version label was independent of the installed
+executable. Once installation metadata existed, the start path
+compared the executable with its saved installation hash. It did
+not compare it with the package that supplied the launcher. A managed
+older executable could therefore pass the launch check and write
+a valid update-only trace consumed by the new analyzer. This is a
+reproduced version-selection bug and a plausible explanation for
+the reported zero. Without the launch hash and raw trace the cause
+of Alex's particular session remains open.
+
+0.17.1 checks package and installed executable SHA-256 before a
+diagnostic launch and records both in the report. An older install
+must be explicitly updated using the existing package updater.
+At runtime the open record identifies the payload and advertises the
+hook pair. Packaging verifies the original End_Scene CALL plus four
+detours in the built executable. The native pre and post observers
+report cumulative bounded-memory health counters at normal cadence
+flushes. The analyzer verifies the stage checkpoints against the
+JSONL spans. Each reject reason is a phase-specific count, so multiple
+counts can refer to one call. A final incomplete 128-update batch
+may be absent. Health covers the last available checkpoint and the
+parsed spans remain the count actually received.
+
+The native call still sits between the two instrumentation sites.
+Normal-return sampling still requires the established update owner,
+a live update context, a non-nested pair, an unchanged stamp and
+monotonic timestamps inside that update. Out-of-update and wrong-thread
+calls are counted but cannot modify the span buffer. The compiled
+payload fixture substitutes a minimal native callee and Windows
+imports, steps through actual generated detours, and parses the
+resulting trace. Actual driver execution and Windows attribution
+require a fresh run.

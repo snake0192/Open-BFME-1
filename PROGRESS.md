@@ -2,6 +2,27 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.17.1-dev diagnosis correction
+
+Alex's 0.17 Windows test completed normally and recorded zero
+End_Scene spans across 7424 update measurements. See RENDER_EVIDENCE.md
+for the exact timing summary and the reproduced launcher/EXE mismatch.
+`29a98d1619` adds the diagnostic EXE/package hash comparison, payload
+identification and bounded observer counters. `63b25d15fb` adds a
+compiled payload-to-report fixture. The real Windows failure remains
+unattributed until the matching EXE and raw event counters can be
+checked.
+
+Local ledger, 49 Python tests, 14 C++03 programs and three sanitized
+C++ fixtures passed. PowerShell syntax and a stale/current EXE test
+passed locally. All seven jobs passed for
+`63b25d15fb66a184904a7f4e685556e73968792a` in
+[CI 50141986793](https://github.com/snake0192/Open-BFME-1/actions/runs/50141986793).
+The compiled fixture produced 126 accepted spans in 128 synthetic
+updates and accounted for off-context calls. The
+[0.17.1-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50141986793/artifacts/17157827663)
+has archive SHA-256 `2c04e84e5ca9379f949ba849c7bd1d42f07a62099da4b192fb30e1c8afdefc97`.
+
 ## 0.17-dev Windows evidence checkpoint
 
 Alex reported three successful practical Windows sessions, two on

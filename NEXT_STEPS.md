@@ -1,17 +1,16 @@
-# Next steps — BFME Modern 0.17-dev
+# Next steps — BFME Modern 0.17.1-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
 ## Next Windows checkpoint
 
-1. Import Alex's three JSON reports and the available JSONL when the files
-   are accessible. Match the JSONL to its report and rerun
-   `cadence_analyze.py` to check eligible segments, counters and update-span
-   percentiles. Keep the two report-only summaries separate.
-   For a controlled comparison, capture the same scenario and settings
-   with the [0.16-dev diagnosis package](https://github.com/snake0192/Open-BFME-1/actions/runs/50074669738/artifacts/17128116328)
-   and the [fixed 0.11-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666).
-   Record the executable SHA-256, resolution, mode, scenario and exit code.
+1. Install the [0.17.1 diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50141986793/artifacts/17157827663) through the managed launcher
+   updater. Enable diagnosis in the isolated copy and run a representative
+   match for at least 128 updates. Retain the report, JSONL and EXE hash.
+   Inspect payload, pre/post counts, reject reasons, paired, stored and
+   emitted counts. If zero persists, the report should distinguish an
+   unreached call site from rejected or undelivered observations.
+   Reanalyze Alex's earlier raw trace when it is available.
 2. Collect shipped object template and W3D asset evidence from an authorized
    installation for the four representative cases in RENDER_EVIDENCE.md.
    Correlate constructor receiver identities and teardown order across
