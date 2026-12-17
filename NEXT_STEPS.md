@@ -4,13 +4,18 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 
 ## Next 0.13-dev evidence
 
-Use the [0.13-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50047272465/artifacts/17114710330). Preserve the 0.11-dev package as a comparison. Import Alex's offline
-Windows cadence logs when available and record measured rates and
-percentiles. Prove the virtual clear-IK target chain and renderer list
-lifetime across phase 1. Establish an owner-thread graphics lease adapter,
-verify independent snapshot publication, and measure draw, present,
-cleanup and snapshot costs. Keep the early phase 6 skip. Emulate actual candidate gates after their full
-stack and register contracts are known. Additional live passes stay disabled.
+Use the [0.13-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50047272465/artifacts/17114710330). Preserve the 0.11-dev package as a comparison. Import Alex's Windows cadence logs when available.
+
+1. Trace the producers of Drawable rows +150h, +154h and +158h to concrete
+   vtables. Check slot +20h for scene removal and compare with the deleting
+   dispatch at 4302cb. Repeat for child graphics objects and device reset.
+2. Bind SnapshotPublication to an owner-thread lease registry only after
+   the retirement checks. Prove a normal draw and successful drain before
+   publication at 6e94d. Close the epoch before resetting the device.
+3. Identify native Present and Cleanup call boundaries and emulate their
+   stack, registers and return values before selecting NormalFrameTimings
+   probes. Measure sampled overhead. Keep phase 6 skipped and additional
+   live passes disabled.
 
 ## Repeatable checks
 

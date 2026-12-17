@@ -106,3 +106,36 @@ class PhaseBinary(unittest.TestCase):
         u.reg_write(UC_X86_REG_ESI, owner)
         u.emu_start(0x40eeaf, 0x40eee2)
         self.assertEqual(struct.unpack("<I",u.mem_read(owner+0x10c,4))[0],11)
+
+    def test_native_clear_ik_receiver_and_stack(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.x86_const import (UC_X86_REG_EBX, UC_X86_REG_ECX,
+                                      UC_X86_REG_EDI, UC_X86_REG_ESP)
+        site, owner, callback, end = 0x410b60, 0x200000, 0x200800, 0x200801
+        u = binary_slice(self.image, site, 48)
+        u.mem_map(owner, 4096)
+        sp = owner+0xf00
+        set_word(u,sp,end)
+        # Three rows, including a null row and a two-element row.
+        objects = [owner+0x400,owner+0x420,owner+0x440]
+        for offset,value in [(0x150,owner+0x200),(0x154,0),(0x158,owner+0x220),
+                             (0x200,objects[0]),(0x204,objects[1]),(0x220,objects[2]),
+                             (0x320,callback)]:
+            set_word(u,owner+offset,value)
+        for obj in objects:
+            set_word(u,obj,owner+0x300)
+        u.mem_write(callback,b"\xc3")
+        u.reg_write(UC_X86_REG_ECX,owner)
+        u.reg_write(UC_X86_REG_ESP,sp)
+        saved = {UC_X86_REG_EBX:10, UC_X86_REG_ESI:20, UC_X86_REG_EDI:30, UC_X86_REG_EBP:40}
+        for register,value in saved.items():
+            u.reg_write(register,value)
+        visited = []
+        u.hook_add(UC_HOOK_CODE,lambda cpu,*_:visited.append(cpu.reg_read(UC_X86_REG_ECX)),
+                   begin=callback,end=callback)
+        u.emu_start(site,end,count=100)
+        self.assertEqual(visited,objects)
+        self.assertEqual(u.reg_read(UC_X86_REG_EIP),end)
+        self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp+4)
+        for register,value in saved.items():
+            self.assertEqual(u.reg_read(register),value)

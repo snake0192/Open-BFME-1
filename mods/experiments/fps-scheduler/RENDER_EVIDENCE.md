@@ -251,3 +251,43 @@ arena target at 897050 zeroes fields in the current record. The motion
 blur post-render path ends its render-to-texture pass, binds the texture,
 applies state changes and sets the vertex shader. Restoring one global
 would not restore that whole device state.
+
+### Drawable retirement and publication handoff
+
+The original 410b60 body is now executed in Unicorn with three synthetic
+rows, one null row and multiple receivers. Virtual slot +20h receives the
+row object in ECX, with no stack arguments. The real body returns with
+ESP restored and preserves EBX, ESI, EDI and EBP. The 43111a call and RET 4
+of the parent were already pinned. The fixture establishes the dispatch
+contract, while concrete vtables and side effects remain unknown.
+
+The pinned destruction inventory covers 4302b0, Drawable::~Drawable
+at 419a10, W3DDefaultDraw::~W3DDefaultDraw at 7510d0 and
+SimpleSceneClass::Remove_Render_Object at 9438c0. The matched base Drawable
+destructor deletes modules, and the default draw module removes its
+RenderObj from the scene and releases its reference in its destructor.
+Thus at least one concrete removal path is a destructor operation.
+Client unlinking at 431134 cannot serve as a general RenderList drain
+certificate. Continue tracing the row-entry producers and their vtables,
+then the slot +1ch deleting dispatch at 4302cb for concrete Drawable types.
+The early 6e94d boundary remains a candidate only after a normal completed
+client frame with verified draw and drain. No late phase-1 publication is
+authorized by these findings.
+
+SnapshotPublication is an offline owner-thread and device-epoch wrapper.
+The backend boundary is retain(key,epoch) and release(key,epoch). A real
+backend must map opaque keys to stable leases, resolve actual resource
+ownership and serialize all calls on the owner thread. Close the epoch
+before Reset_Device or device teardown while releases are legal, then
+open a strictly newer epoch and publish a fresh generation. A destruction
+event invalidates both buffers before any later reader is allowed.
+No binding to Device, scene list or Drawable pointers is installed.
+
+NormalFrameTimings accepts caller-provided ticks and owner identity for
+Draw, Present, Cleanup and Snapshot. Its fixed sample supports nested
+different stages and distinguishes a zero-duration span from an absent
+measurement by a mask. It drops incomplete, foreign-thread and reversed
+samples. A future observer can sample at the existing cadence boundary
+and batch output. The timer collector itself installs no hook, runs no
+timer and emits no output. Present and cleanup still need verified call
+sites and measurement of instrumentation overhead.

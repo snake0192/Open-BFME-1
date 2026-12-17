@@ -2,6 +2,20 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.13-dev engine handoff follow-up
+
+Reference fad470ec3a46cd81cdf52b626d884a7a48f25ed6. Added an offline
+owner-thread snapshot adapter with explicit close/open device epochs and
+invalidation of staged and published data. Added fixed-storage timing for
+Draw, Present, Cleanup and Snapshot. A Unicorn test exercises the actual
+clear-IK dispatch body with synthetic receivers. The renderer lifetime
+audit now includes the Drawable and default draw destructors.
+
+Local verification passed the CSV check, original-image inspector, 37
+Python tests and eleven C++03 executables. See RENDER_EVIDENCE.md for
+runtime evidence still required. No live hooks were installed and the
+0.11-dev comparison package remains available.
+
 ## 0.13-dev owned snapshots and sync accounting
 
 Based on e31acf1f9e188151f0c854a24a5ace18956e8453 and Gemini report 03.

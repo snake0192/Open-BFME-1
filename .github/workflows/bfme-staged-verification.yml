@@ -58,7 +58,7 @@ jobs:
           ./single-loop.exe
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_phase_interpolation.cpp -o phase-interpolation.exe
           ./phase-interpolation.exe
-          for test in sync_credit owned_pose_snapshot; do
+          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings; do
             g++ -std=c++03 -Wall -Wextra -Werror "mods/experiments/fps-scheduler/test_${test}.cpp" -o "$test.exe"
             "./$test.exe"
           done
