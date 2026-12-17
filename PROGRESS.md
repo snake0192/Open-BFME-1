@@ -18,6 +18,24 @@ All seven jobs passed for it in
 [CI 50077243535](https://github.com/snake0192/Open-BFME-1/actions/runs/50077243535).
 Local ledger validation and 45 Python tests passed for this checkpoint.
 
+## 0.17-dev native diagnostic implementation
+
+`129eb2ebd15483309043176870f4054ebf64e628` adds owner-thread timing
+around the existing native End_Scene call. Reports include call durations
+and flip-request coverage. JSONL includes update sequence, native frame
+stamp and raw return EAX. The callbacks write only bounded in-memory
+records. Normal cadence batch output persists them. The diagnostic
+leaves the native clock and original render instructions in place.
+Unicorn tests cover original CALL/return address, flags, stack, registers,
+floating-point/SSE state, LastErrorValue and cleanup helpers. The
+full Windows diagnostic is still subject to the staged verification run.
+
+The complete render tail is observable at this boundary. Individual
+Draw, Present and Cleanup durations, native lease release and camera
+state writes remain gated. RENDER_EVIDENCE.md documents the verified
+paths, PresentMon/ETW test and the original assets needed to isolate
+Aragorn's animation issue.
+
 ## 0.16-dev Windows diagnostic checkpoint
 
 Base `f5ee68a32ccd0e8e36888777f65919a101f2abc5`. Changes

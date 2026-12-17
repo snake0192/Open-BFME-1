@@ -578,3 +578,105 @@ exit codes are zero. The p99 differs substantially even between the two
 provides no controlled speedup estimate. No renderer bottleneck or
 viable presentation target can be inferred. The native integration
 decisions above still apply.
+
+### Native End_Scene observer
+
+The 0.17 diagnostic payload observes the complete native End_Scene
+call from WW3D::End_Render. It patches only the MOV instructions at
+RVAs 8fd893 and 8fd89f. The original CALL at 8fd89a targets 908fe0
+and pushes the original return address. The pushed flip argument
+and caller cleanup at 8fd8a4 are unchanged. The post-call probe
+captures raw EAX before the next MOV overwrites it. This is native
+return-register state, not the HRESULT of the internal Present.
+The frame stamp is the value at VA 133f434 before the caller
+increments it. It is not a displayed-frame counter.
+
+The observer uses fixed records, clocks on the established update
+owner and takes the first complete scope within each sampled update.
+A nested or unmatched scope supplies no record. Samples accompany
+their update sequence and are flushed at the existing 128-update
+boundary. The render callbacks themselves perform no allocations
+or file I/O. The shim preserves stack, integer registers, EFLAGS,
+x87/SSE and the x86 TEB LastErrorValue. This diagnostic build targets
+x86 Windows systems with OS support for FXSAVE/FXRSTOR.
+
+The cleanup helpers at 91d9d0 and 91cd40 decrement separate counters
+at receiver offsets +10h and +08h. The routine at 9eb7a0 decrements a
+packed 16-bit count and tail-dispatches +20h only on zero with bit
+01000000h set. Fixtures execute those original helper bodies. The
+function at 908fe0 installs an exception frame before the device
+call. Its handler at c5b5c8 loads FuncInfo VA 124a620 and tails into
+the __CxxFrameHandler import. The unwind-map entry points to
+c5b5c0, which passes an EBP-relative address through thunk 30652.
+This is static unwind evidence. Real exceptions and driver recovery
+still need a Windows trace. Since the observer leaves the native
+call and its return address in place, an unwind that bypasses the
+normal return does not enter the post-call observer.
+
+Separate Draw, Present and Cleanup timings remain gated. End_Scene
+includes the device tail, conditional Present, recovery and cleanup.
+It does not cover prior scene draw submission. The duration is a
+subset of engine update time and cannot be added to it or used as
+the prospective full frame service.
+
+#### External capture on Windows
+
+[PresentMon's console documentation](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md)
+provides live ETW and offline ETL capture. For an isolated 120-second
+test of the launched client, filter on its PID if another copy of the
+game may be running. Use the same Windows session for the two clocks.
+
+```powershell
+PresentMon.exe --process_name lotrbfme.exe --qpc_time --timed 120 --terminate_after_timed --output_file bfme-present.csv
+```
+
+Record version, PID, swap chain, runtime, Present mode and supported
+columns. The CSV's CPUStartQPC denotes a frame CPU start, not
+End_Scene entry. Match by timeline and swap chain only after checking
+the clock and provider coverage. Preserve dropped and undisplayed
+events. MsInPresentAPI measures Present calls. GPU and display columns
+depend on ETW coverage and should be left missing when unavailable.
+Run a probe-off capture and a probe-on capture for overhead assessment.
+No PresentMon capture was run in the Linux workspace.
+
+### Individual attack animation and presentation readiness
+
+The campaign report describes fast-looking Aragorn attacks and overly
+bright Gandalf lighting. The latter remains a secondary visual finding.
+
+W3DModelDraw selects model animation states and starts clips with the
+configured AnimationMode and start/transition flags. Its state parser
+accepts AnimationSpeedFactorRange. The visual path can set an HLod
+frame-rate multiplier for a picked animation, or normalize a clip to
+a desired duration through setCurAnimDurationInMsec (RVA 75baf0).
+Animatable3DObjClass uses the asset frame rate, per-animation
+multiplier and elapsed WW3D sync time to advance the clip. This means
+an asset or state multiplier can change the appearance while weapon
+logic retains its own schedule. WeaponTemplate separately parses
+PreAttackDelay, PreAttackType, DelayBetweenShots, ClipReloadTime and
+related attack timing. Inspect a frame-stamped hit sequence separately
+from W3D clip progression before attributing the symptom.
+
+Needed retail inputs are the effective Aragorn Object and its ChildObject
+or campaign overrides from the installed INI BIG files (including
+patch overrides), the selected WeaponSet entries and their definitions
+from Weapon.ini, and each AnimationName's W3D clip from the W3D BIG
+archives. Include the relevant Moria map's map.ini or script overrides
+if present and the particular power/stance and attack command. Resolve the
+actual W3D names from the effective Object definitions before looking up
+clip headers. Needed runtime evidence is one attack trace with selected
+state, clip, native frame rate and frame count, multiplier, hit
+timestamps and build hash. These retail entries/assets are unavailable
+in the checked-in baselines. This observer makes no clock writes.
+The current evidence does not establish an Aragorn-specific root cause.
+
+Camera-only remains the narrowest presentation candidate because copied
+camera values do not require a live Drawable hierarchy. Before binding
+a render-only CameraClass, prove viewport/frustum ownership, script
+and shake behavior, mouse hit testing and complete restoration.
+Isolated presentation state still needs independent terrain, UI,
+particles and resource lifetime contracts. Full extra draws also
+need device recovery, GPU/CPU headroom and clock invariants. None
+of those proof sets is complete. End_Scene's return and render stamp
+are useful for diagnostic correlation and do not authorize retiring
+resources, publishing SnapshotPublication or replaying an extra frame.

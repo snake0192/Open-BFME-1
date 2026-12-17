@@ -16,9 +16,12 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
    installation for the four representative cases in RENDER_EVIDENCE.md.
    Correlate constructor receiver identities and teardown order across
    creation, deletion, map change, match end, loss and reset.
-3. Before any new observer, verify the helper and unwind edges of Cleanup
-   and the real driver/reporting routes of Present. Confirm the graphics
-   owner and compare capture overhead against the existing update observer.
+3. On Windows, compare probe-off and opt-in 0.17 runs and capture a
+   PresentMon CSV for the same isolated client. Verify thread and frame
+   association, observer overhead and behavior on device interruption.
+   Separate Draw, Present and Cleanup observers still need their own
+   execution-path and ABI evidence. Use the two-clock capture procedure
+   in RENDER_EVIDENCE.md.
 4. Bind SnapshotPublication to the native registry only after proving when
    old-epoch references can still be released. Then verify zero outstanding
    leases across an actual transition. Keep extra frames disabled.

@@ -436,6 +436,34 @@ class PhaseBinary(unittest.TestCase):
             self.assertEqual(u.reg_read(UC_X86_REG_EAX), 0x34080)
             self.assertEqual(bytes(u.mem_read(0,4)), struct.pack("<I", 0x333))
 
+    def test_cleanup_helpers_preserve_stack_and_conditionally_dispatch(self):
+        from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_ESP
+        obj, stack, stop = 0x200000, 0x201000, 0x202000
+        for address, offset, initial, remaining, dispatched in (
+                (0x91d9d0, 0x10, 4, 3, False),
+                (0x91cd40, 8, 8, 7, False),
+                (0x9eb7a0, 4, 0x1000000, 0x1000000, False),
+                (0x9eb7a0, 4, 0x1000002, 0x1000001, False),
+                (0x9eb7a0, 4, 1, 0, False),
+                (0x9eb7a0, 4, 0x1000001, 0x1000000, True)):
+            with self.subTest(address=hex(address), initial=initial):
+                u = binary_slice(self.image, address, 0x24)
+                for page in (obj, stack, stop):
+                    u.mem_map(page, 4096)
+                set_word(u, stack, stop)
+                set_word(u, obj, obj+0x100)
+                set_word(u, obj+0x120, stop+0x10)
+                set_word(u, obj+offset, initial)
+                u.mem_write(stop+0x10, bytes.fromhex("c7411801000000c3"))  # mov [ecx+0x18],1; ret
+                u.reg_write(UC_X86_REG_ECX, obj)
+                u.reg_write(UC_X86_REG_ESP, stack)
+                u.emu_start(address, stop, count=32)
+                self.assertEqual(u.reg_read(UC_X86_REG_EIP), stop)
+                self.assertEqual(u.reg_read(UC_X86_REG_ESP), stack+4)
+                self.assertEqual(u.reg_read(UC_X86_REG_ECX), obj)
+                self.assertEqual(u.mem_read(obj+offset,4), struct.pack("<I", remaining))
+                self.assertEqual(u.mem_read(obj+0x18,4), struct.pack("<I", dispatched))
+
     def test_end_scene_epilogue_restores_stack_and_seh(self):
         from unicorn.x86_const import (UC_X86_REG_EBX, UC_X86_REG_ESP,
                                       UC_X86_REG_EAX)
