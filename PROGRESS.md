@@ -14,6 +14,19 @@ pins and overshoot. Local CSV, 38 Python tests and thirteen C++03
 executables passed. ASan/UBSan ran for the scale and pipeline fixtures.
 Local -m32 lacks C++ multilib headers. A dedicated CI job installs them.
 
+All seven jobs in [CI 50066700053](https://github.com/snake0192/Open-BFME-1/actions/runs/50066700053)
+passed for `2db131e55d787cc6c4f4c256fb102b952b387105`, including native
+32-bit and ASan/UBSan tests. The
+[diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50066700053/artifacts/17124097287)
+has ZIP SHA-256 `b35083b6ff6e78cde467f2625103376b2bd823a325c9bb073e14281e322b22bf`.
+It retains the 0.13-dev launcher label and has no new live rendering path.
+
+On the local x86-64 compiler, sizeof the 4096-entry store changed from
+1,474,624 to 40 bytes. Buffer memory moved out of the object.
+The local optimized scale fixture measured 294 us mean clone/cancel
+at 4096 synthetic entries. Results depend on host and mock pin costs.
+
+
 ## Snapshot performance and renderer counters
 
 Report 04 prompted a bounded compressed binary trie for ID lookup.

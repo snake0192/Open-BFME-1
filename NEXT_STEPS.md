@@ -1,10 +1,10 @@
-# Next steps — BFME Modern 0.9-dev
+# Next steps — BFME Modern 0.14-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
 ## Next 0.14-dev evidence
 
-Use the [0.13-dev Windows diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50047272465/artifacts/17114710330). Preserve the 0.11-dev package as a comparison. Import Alex's Windows cadence logs when available.
+Use the [0.14-dev diagnostic build](https://github.com/snake0192/Open-BFME-1/actions/runs/50066700053/artifacts/17124097287). Its launcher retains the 0.13-dev label. Preserve the 0.11-dev package as a comparison. Import Alex's Windows cadence logs when available.
 
 1. Trace the producers of Drawable rows +150h, +154h and +158h to concrete
    vtables. Check slot +20h for scene removal and compare with the deleting
