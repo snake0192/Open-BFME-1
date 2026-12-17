@@ -5,8 +5,7 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 ## Next 0.10-dev integration tasks
 
 Comparison C is complete. The user deferred the Gondor farm graphics issue.
-Run staged CI for the new package, then start Play-Modern010.vbs from the
-extracted artifact under a dedicated Windows test account. Inspect
+Start Play-Modern010.vbs from the [verified package](https://github.com/snake0192/Open-BFME-1/actions/runs/50012372259/artifacts/17096302870) under a dedicated Windows test account. Check the graphical launcher and game interactively. Inspect
 modern-diagnostics.json and test recovery using the adjacent profile backup.
 Measure the overhead of batched cadence output before increasing sample detail.
 Resume work on a live normal-frame producer using the verified display

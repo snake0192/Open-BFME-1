@@ -4,12 +4,14 @@ Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Rea
 
 ## Graphical 0.10 launcher
 
-Local PowerShell 7 fixture passed for settings replacement, initial import,
-verified updates, a single rollback payload, tamper rejection, five report
-retention and rejection of a symbolic link. The staged pipeline packages
-the graphical launcher and adds a Windows PowerShell job with a junction
-test. The previous run 49875372138 failed at the earlier preparation
-fixture. The new fixture tests the graphical launcher's actual backend.
+Local PowerShell 7 and Windows PowerShell in CI passed the launcher fixture.
+All six jobs passed for source 07d1145329 in
+[run 50012372259](https://github.com/snake0192/Open-BFME-1/actions/runs/50012372259).
+The [launcher package](https://github.com/snake0192/Open-BFME-1/actions/runs/50012372259/artifacts/17096302870)
+has ZIP SHA-256 `05fc729dd9112d0165a2f474742e6f08ca823be13fb49880fb79fb7557b9e1f9`.
+The fixture covers settings replacement, import, package install and
+update, rollback retention, tamper rejection, five report retention and
+symbolic link or junction rejection.
 
 The launcher imports one verified source copy and uses it on later starts.
 It installs updates from an extracted package and stores the previous two
