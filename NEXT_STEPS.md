@@ -4,7 +4,7 @@ Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work 
 
 ## Next 0.15-dev evidence
 
-Use the [0.14-dev diagnostic build](https://github.com/snake0192/Open-BFME-1/actions/runs/50066700053/artifacts/17124097287). Its launcher retains the 0.13-dev label. Preserve the 0.11-dev package as a comparison. Import Alex's Windows cadence logs when available.
+Use the [0.15-dev diagnostic build](https://github.com/snake0192/Open-BFME-1/actions/runs/50070889028/artifacts/17125786985). Preserve the 0.11-dev package as a comparison. Import Alex's Windows cadence logs when available.
 
 1. Enumerate concrete ModuleFactory receivers for the three pinned
    Drawable constructor rows in representative templates. Check slot +20h for scene removal and compare with the deleting

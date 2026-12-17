@@ -14,6 +14,13 @@ update timing probe. See RENDER_EVIDENCE.md for the blocked live paths.
 Local checks passed CSV, 41 Python tests, fourteen C++03 programs,
 and ASan/UBSan on the lease registry test.
 
+All seven jobs in [CI 50070889028](https://github.com/snake0192/Open-BFME-1/actions/runs/50070889028)
+passed for `7794464bb16dcbbdc8a0dcbf6d47331b353d7d37`, including native
+32-bit and sanitizer tests. The
+[0.15-dev diagnostic package](https://github.com/snake0192/Open-BFME-1/actions/runs/50070889028/artifacts/17125786985)
+has ZIP SHA-256 `01b27ae41e4c6b186d06423378e9427c8fa5e041e9f414d11c5afc7bb71182f1`.
+No interactive Windows measurement is available at this checkpoint.
+
 ## 0.14-dev architecture consolidation
 
 Reference 5b9e651dfaf03d7cc229c336a053c07180784422. The audit disposition

@@ -461,3 +461,10 @@ It reports the observed p95 and worst-case fit against exact 60, 90
 and 120 Hz intervals. A fit is descriptive, not an activation rule.
 Present can stall on VSync or queue depth and cannot identify the GPU
 cost alone. Use the existing reversible D3D9/DXVK comparison.
+
+One concrete child route is CompositeRenderObjClass::Notify_Removed
+(RVA 983070). It obtains each subobject, forwards Notify_Removed and
+releases the acquired reference before notifying the parent base.
+HLodClass::Remove_Sub_Object at 97bf20 also edits the model list.
+These ownership side effects exclude reuse of the native hierarchy as
+an immutable snapshot without further proofs.
