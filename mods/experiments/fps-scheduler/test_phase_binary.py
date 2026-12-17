@@ -139,3 +139,19 @@ class PhaseBinary(unittest.TestCase):
         self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp+4)
         for register,value in saved.items():
             self.assertEqual(u.reg_read(register),value)
+
+    def test_native_counter_publication(self):
+        from inspect_render_counters import (COUNTERS, PUBLISH_BEGIN, PUBLISH_RETURN,
+                                             read_published_counters, verify)
+        verify(self.image)
+        cpu = binary_slice(self.image, PUBLISH_BEGIN, PUBLISH_RETURN-PUBLISH_BEGIN)
+        cpu.mem_map(0x1340000,4096)
+        for n, (_, current, _, _, _) in enumerate(COUNTERS.values(),1):
+            set_word(cpu,current,n*37)
+        cpu.emu_start(PUBLISH_BEGIN,PUBLISH_RETURN)
+        def read_word(address):
+            return struct.unpack("<I",cpu.mem_read(address,4))[0]
+        self.assertEqual(read_published_counters(read_word),
+                         {name:n*37 for n,name in enumerate(COUNTERS,1)})
+        for n, (_, current, _, _, _) in enumerate(COUNTERS.values(),1):
+            self.assertEqual(read_word(current),n*37)

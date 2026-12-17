@@ -58,7 +58,7 @@ jobs:
           ./single-loop.exe
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_phase_interpolation.cpp -o phase-interpolation.exe
           ./phase-interpolation.exe
-          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings; do
+          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings snapshot_scale; do
             g++ -std=c++03 -Wall -Wextra -Werror "mods/experiments/fps-scheduler/test_${test}.cpp" -o "$test.exe"
             "./$test.exe"
           done
@@ -87,7 +87,9 @@ jobs:
         working-directory: mods/experiments/fps-scheduler
         run: python3 -m unittest -v test_graphics_paths test_phase_binary
       - name: Inspect phase boundaries
-        run: python3 mods/experiments/fps-scheduler/inspect_phase_boundaries.py > phase-boundaries.txt
+        run: |
+          python3 mods/experiments/fps-scheduler/inspect_phase_boundaries.py > phase-boundaries.txt
+          python3 mods/experiments/fps-scheduler/inspect_render_counters.py > render-counters.txt
       - name: Inspect exact baseline instructions
         run: |
           set -o pipefail
@@ -108,6 +110,7 @@ jobs:
             limiter-calls.txt
             display-updates.txt
             phase-boundaries.txt
+            render-counters.txt
           if-no-files-found: error
   prototype:
     needs: [scheduler, inspect]

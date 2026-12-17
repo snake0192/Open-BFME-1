@@ -12,10 +12,12 @@ Use the [0.13-dev Windows diagnostic package](https://github.com/snake0192/Open-
 2. Bind SnapshotPublication to an owner-thread lease registry only after
    the retirement checks. Prove a normal draw and successful drain before
    publication at 6e94d. Close the epoch before resetting the device.
-3. Identify native Present and Cleanup call boundaries and emulate their
-   stack, registers and return values before selecting NormalFrameTimings
-   probes. Measure sampled overhead. Keep phase 6 skipped and additional
-   live passes disabled.
+3. Emulate Present at 909045 and Cleanup from 9090ec through return,
+   including failure and non-flip paths, before binding timing probes.
+   Sample the six counters only after verified owner-thread publication.
+   Measure sampling overhead. Keep phase 6 skipped and extra passes disabled.
+4. Use the documented D3D9/DXVK comparison on isolated Windows copies
+   once baseline logs are available.
 
 ## Repeatable checks
 

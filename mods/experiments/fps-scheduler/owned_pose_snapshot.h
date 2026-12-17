@@ -37,10 +37,84 @@ inline bool interpolateTranslationMatrix(const OwnedPose &pose,float t,float (&o
 // The store never holds or looks up retail Drawable/Object pointers.
 template <class Resources,unsigned Capacity>
 class OwnedPoseSnapshotStore {
+    // A compressed binary trie indexes dense slots by 32-bit object ID.
+    // Branch bits strictly decrease on a path, even for adversarial IDs.
     struct Buffer {
+        typedef char ValidCapacity[(Capacity>0 && Capacity<0x80000000u &&
+                                     sizeof(unsigned)==4) ? 1 : -1];
+        enum { LeafBit = 0x80000000u };
+        struct Branch { unsigned bit, child[2]; };
         OwnedPose items[Capacity];
-        unsigned count;
-        Buffer():count(0) {}
+        Branch branches[Capacity];
+        unsigned count, root, next, free;
+        Buffer():count(0),root(0),next(1),free(0) {}
+
+        unsigned leaf(unsigned id) const {
+            unsigned node=root;
+            while(node && !(node&LeafBit)) {
+                const Branch &branch=branches[node];
+                node=branch.child[(id&branch.bit)!=0];
+            }
+            return node;
+        }
+
+        unsigned idAt(unsigned node) const { return items[node&~LeafBit].identity.id; }
+
+        void insert(unsigned id,unsigned neighbor) {
+            unsigned added=LeafBit|count;
+            if(!neighbor) { root=added; return; }
+            unsigned difference=id^idAt(neighbor);
+            unsigned bit=0x80000000u;
+            while(!(difference&bit)) bit>>=1;
+            unsigned *link=&root;
+            while(!(*link&LeafBit) && branches[*link].bit>bit) {
+                Branch &branch=branches[*link];
+                link=&branch.child[(id&branch.bit)!=0];
+            }
+            unsigned index;
+            if(free) {
+                index=free;
+                free=branches[index].child[0];
+            } else index=next++;
+            Branch &branch=branches[index];
+            unsigned side=(id&bit)!=0;
+            branch.bit=bit;
+            branch.child[side]=added;
+            branch.child[1-side]=*link;
+            *link=index;
+        }
+
+        void erase(unsigned id) {
+            unsigned *link=&root;
+            unsigned *parentLink=0;
+            unsigned side=0;
+            while(!(*link&LeafBit)) {
+                parentLink=link;
+                Branch &branch=branches[*link];
+                side=(id&branch.bit)!=0;
+                link=&branch.child[side];
+            }
+            unsigned index=*link&~LeafBit;
+            if(parentLink) {
+                unsigned retired=*parentLink;
+                *parentLink=branches[retired].child[1-side];
+                branches[retired].child[0]=free;
+                free=retired;
+            } else root=0;
+            --count;
+            if(index!=count) {
+                items[index]=items[count];
+                unsigned moved=items[index].identity.id;
+                link=&root;
+                while(!(*link&LeafBit)) {
+                    Branch &branch=branches[*link];
+                    link=&branch.child[(moved&branch.bit)!=0];
+                }
+                *link=LeafBit|index;
+            }
+        }
+
+        void resetIndex() { root=free=0; next=1; }
     };
     Resources &resources_;
     Buffer buffers_[2];
@@ -52,6 +126,7 @@ class OwnedPoseSnapshotStore {
 
     void clear(Buffer &buffer) {
         while(buffer.count) resources_.release(buffer.items[--buffer.count].resource);
+        buffer.resetIndex();
     }
     Buffer &staging() { return buffers_[1-active_]; }
 public:
@@ -76,9 +151,10 @@ public:
         Buffer &buffer=staging();
         if(!pose.identity.incarnation || !pose.resource || buffer.count>=Capacity)
             { failed_=true; return false; }
-        for(unsigned i=0;i<buffer.count;++i)
-            if(buffer.items[i].identity.id==pose.identity.id) { failed_=true; return false; }
-        if(!resources_.pin(pose.resource)) { failed_=true; return false; }
+        const unsigned neighbor=buffer.leaf(pose.identity.id);
+        if(neighbor && buffer.idAt(neighbor)==pose.identity.id) { failed_=true; return false; }
+        if(!resources_.pin(pose.resource)) { cancel(); return false; }
+        buffer.insert(pose.identity.id,neighbor);
         buffer.items[buffer.count++]=pose;
         return true;
     }
@@ -86,11 +162,12 @@ public:
     bool erase(PoseIdentity identity) {
         if(!pending_ || failed_) return false;
         Buffer &buffer=staging();
-        for(unsigned i=0;i<buffer.count;++i) {
-            OwnedPose &pose=buffer.items[i];
-            if(pose.identity.id==identity.id && pose.identity.incarnation==identity.incarnation) {
+        const unsigned node=buffer.leaf(identity.id);
+        if(node && buffer.idAt(node)==identity.id) {
+            const OwnedPose &pose=buffer.items[node&~Buffer::LeafBit];
+            if(pose.identity.incarnation==identity.incarnation) {
                 resources_.release(pose.resource);
-                pose=buffer.items[--buffer.count];
+                buffer.erase(identity.id);
                 return true;
             }
         }

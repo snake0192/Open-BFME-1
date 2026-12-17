@@ -2,6 +2,27 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## Snapshot performance and renderer counters
+
+Report 04 prompted a bounded compressed binary trie for ID lookup.
+For fixed 32-bit IDs, append and erase are worst-case O(32) index
+operations, begin(true) is O(32n), and cancel is O(n). Space is O(capacity)
+with at most capacity minus one reachable branches per buffer. The
+index uses 12 bytes per allocated branch slot and no heap allocation.
+Pin failures cancel all staged leases immediately and preserve the
+published snapshot.
+
+A local g++ -O2 benchmark with mock pins measured mean clone plus cancel
+over 100 iterations. In object-count order 100, 500, 1000, 2000, 4096,
+the old implementation took 2.9, 56.9, 215.2, 944.1 and 3893.7 us and the
+new one took 3.5, 28.8, 62.5, 151.9 and 379.6 us. This is a local CPU
+fixture with constant-cost mock pins. It gives no Windows renderer or
+GPU performance estimate.
+
+The binary inspector verifies six native statistics counters and the
+x86 D3D9 loader. The reversible DXVK A/B plan and the pending live ABI
+checks are in RENDER_EVIDENCE.md.
+
 ## 0.13-dev engine handoff follow-up
 
 Reference fad470ec3a46cd81cdf52b626d884a7a48f25ed6. Added an offline

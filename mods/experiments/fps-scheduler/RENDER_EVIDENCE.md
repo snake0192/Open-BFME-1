@@ -291,3 +291,52 @@ samples. A future observer can sample at the existing cadence boundary
 and batch output. The timer collector itself installs no hook, runs no
 timer and emits no output. Present and cleanup still need verified call
 sites and measurement of instrumentation overhead.
+
+## Performance follow-up and D3D9 comparison
+
+The pinned image has six getter/load and publication-store pairs verified
+by inspect_render_counters.py. Getter RVAs 902440, 902460, 902490, 9024a0,
+9024c0 and 9024d0 read VAs 1340598, 13405a0, 13405ac, 13405b0,
+13405b8 and 13405bc respectively. End_Statistics copies the current
+values at RVA 9023c0 via the debug statistics tail jump at 937f5b.
+WW3D::End_Render calls that path at 8fd8ad after End_Scene. Other callers
+also publish statistics, so a future sample must pair with a checked
+normal-frame end on the owner thread. The read-only helper performs six
+loads, and Unicorn checks publication against synthetic current counters.
+Counter values describe engine activity. GPU duration and overhead need
+independent measurement.
+
+The conditional Present call at 909045 uses device vtable byte offset
+44h. It passes the device and four null arguments. EAX at 909048 is the
+HRESULT, before recovery or retry work. Cleanup begins at 9090ec on
+both flip and non-flip branches, releases engine references, clears
+bindings and updates render state. Emulate the full return contract and
+failure branches before registering either timing probe. Timing Present
+alone excludes both subsequent device-loss recovery and cleanup.
+
+The original is PE32 with machine 014c. At 90ad08 and 90ad1c the pinned
+instructions pass D3D9.DLL and Direct3DCreate9 to LoadLibraryA and
+GetProcAddress. DX8 in wrapper names reflects shared source ancestry.
+The report's performance gains, render queue behavior and latency
+projections remain hypotheses for this executable and driver.
+
+### Reversible backend comparison on Windows
+
+Use two isolated copies of the same verified candidate and identical
+copied profiles. Record EXE and data hashes, GPU driver, Windows version,
+resolution, refresh rate, display mode and VSync. Capture a native D3D9
+run before manually staging a known, checksum-verified x86 DXVK d3d9.dll
+beside the EXE in the comparison copy. Confirm which module actually
+loaded. Use a GPU and driver that support the Vulkan requirements of
+the chosen DXVK version. Keep default settings for the first comparison.
+Restore native loading by removing the staged DLL from the test copy.
+Save DXVK configuration and logs outside the original installation.
+
+Repeat comparable replay or savegame sections at the same camera
+position. Include quiet and crowded scenes, a German campaign cutscene
+with post-effects, subtitles, APT HUD and minimap, plus fullscreen and
+windowed Alt+Tab, resize and reset. Capture update and Present timing,
+frame-time percentiles and pacing separately. Verify UI input, effects,
+audio, save/reload and exit. Separate first-run shader compilation from
+warm runs. Preserve the native copy when interpreting visual or timing
+differences. DXVK does not change the scheduler's simulation budget.
