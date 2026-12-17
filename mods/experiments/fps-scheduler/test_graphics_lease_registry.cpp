@@ -10,12 +10,12 @@ struct Platform {
     unsigned currentThread() const { return thread; }
     unsigned long long deviceEpoch() const { return epoch; }
     bool retain(unsigned key,unsigned long long e) {
-        if(reject || thread!=1 || key!=17 || e!=epoch) return false;
+        if(reject || thread!=1 || (key<17 || key>18) || e!=epoch) return false;
         ++refs;
         return true;
     }
     bool canRelease(unsigned key,unsigned long long e) const {
-        return thread==1 && key==17 && e==releaseEpoch;
+        return thread==1 && (key==17 || key==18) && e==releaseEpoch;
     }
     void release(unsigned key,unsigned long long e) {
         assert(refs && canRelease(key,e));
@@ -23,7 +23,46 @@ struct Platform {
     }
 };
 
+static void repeated_epoch_retirement() {
+    Platform platform;
+    typedef GraphicsLeaseRegistry<Platform,2> Registry;
+    Registry registry(platform);
+    SnapshotPublication<Registry,2> publication(registry);
+    unsigned lastKey=0;
+    for(unsigned long long epoch=1;epoch<=10000;++epoch) {
+        const unsigned first=registry.registerToken(17);
+        const unsigned second=registry.registerToken(18);
+        assert(first>lastKey && second>first && !registry.registerToken(18));
+        assert(!registry.forgetClosedEpoch(epoch));
+        lastKey=second;
+        OwnedPose pose={};
+        pose.identity.incarnation=1;
+        pose.resource=first;
+        assert(publication.openEpoch(epoch));
+        assert(publication.begin(epoch,false) && publication.append(epoch,pose));
+        assert(publication.publish(epoch,epoch));
+        assert(publication.begin(epoch,true));
+        pose.identity.incarnation=2;
+        pose.identity.id=1;
+        pose.resource=second;
+        assert(publication.append(epoch,pose));
+        assert(platform.refs==3);
+        platform.epoch=epoch+1;
+        platform.releaseEpoch=0;
+        assert(publication.closeEpoch());
+        assert(!registry.forgetClosedEpoch(epoch) && !registry.drain());
+        assert(platform.refs==3 && !registry.retain(second,epoch));
+        platform.releaseEpoch=epoch;
+        assert(registry.drain() && platform.refs==0);
+        platform.thread=2;
+        assert(!registry.forgetClosedEpoch(epoch));
+        platform.thread=1;
+        assert(registry.forgetClosedEpoch(epoch));
+    }
+}
+
 int main() {
+    repeated_epoch_retirement();
     Platform platform;
     typedef GraphicsLeaseRegistry<Platform,1> Registry;
     Registry registry(platform);

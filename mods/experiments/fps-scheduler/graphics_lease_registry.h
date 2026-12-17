@@ -90,6 +90,20 @@ public:
         return complete;
     }
 
+    // Forget a closed epoch only after every acquisition has been released.
+    // The host must close publication and drain while the backend still
+    // authorizes release. A failed sweep leaves every entry intact.
+    bool forgetClosedEpoch(unsigned long long epoch) {
+        if(!onOwner() || draining_ || !epoch || epoch>=deviceEpoch()) return false;
+        for(unsigned i=0;i<Capacity;++i) {
+            const Entry &e=entries_[i];
+            if(e.epoch==epoch && (e.active || e.deferred)) return false;
+        }
+        for(unsigned i=0;i<Capacity;++i)
+            if(entries_[i].epoch==epoch) entries_[i]=Entry();
+        return true;
+    }
+
     bool remove(unsigned key,unsigned long long epoch) {
         if(!onOwner() || draining_) return false;
         Entry *e=find(key,epoch);

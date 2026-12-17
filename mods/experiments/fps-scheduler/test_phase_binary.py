@@ -211,6 +211,120 @@ class PhaseBinary(unittest.TestCase):
             if flip:
                 self.assertEqual(u.reg_read(UC_X86_REG_ESI),status)
 
+    def test_present_generic_failure_reports_original_hresult(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX,
+                                       UC_X86_REG_ECX, UC_X86_REG_ESI, UC_X86_REG_ESP)
+        site, cleanup = 0x909033, 0x9090ec
+        stack, device, reporter, message = 0x200000, 0x201000, 0x201300, 0x201400
+        vtable, present, status = 0x201100, 0x201200, 0x8876086c
+        u = binary_slice(self.image, site, cleanup-site)
+        for page in (stack, device, 0x1340000, 0x133f000, 0x1336000, 0x889000):
+            u.mem_map(page, 4096)
+        set_word(u, 0x1340534, device)
+        set_word(u, device, vtable)
+        set_word(u, vtable+0x44, present)
+        set_word(u, 0x1336e5c, reporter)
+        set_word(u, reporter, reporter+4)
+        set_word(u, message, message+4)
+        u.mem_write(present, b"\xb8"+struct.pack("<I", status)+b"\xc2\x14\x00")
+        u.mem_write(0x8896a0, b"\xc3")
+        calls = [
+            (0x8896a0, None, (1,), 0),
+            (0x201500, reporter, (), 0),
+            (0x201510, reporter, (0, 0), message),
+            (0x201520, message, (0x111d770,), message),
+            (0x201530, message, (status,), message),
+            (0x201540, message, (1,), 0),
+        ]
+        for table, offset, call in zip(
+                [reporter+4]*2+[message+4]*3, [0x60, 0x6c, 0x38, 0, 0x4c], calls[1:]):
+            address, _, args, result = call
+            set_word(u, table+offset, address)
+            u.mem_write(address, b"\xb8"+struct.pack("<I", result)+
+                        b"\xc2"+struct.pack("<H", len(args)*4))
+        sp = stack+0xf00
+        u.reg_write(UC_X86_REG_EBX, 0)
+        u.reg_write(UC_X86_REG_ESP, sp)
+        seen = []
+
+        def trace(cpu, addr, *_):
+            for address, receiver, args, _ in calls:
+                if addr == address:
+                    seen.append(addr)
+                    if receiver is not None:
+                        self.assertEqual(cpu.reg_read(UC_X86_REG_ECX), receiver)
+                    if args:
+                        data = cpu.mem_read(cpu.reg_read(UC_X86_REG_ESP)+4, 4*len(args))
+                        self.assertEqual(struct.unpack("<"+"I"*len(args), data), args)
+
+        u.hook_add(UC_HOOK_CODE, trace)
+        u.emu_start(site, cleanup, count=100)
+        self.assertEqual(u.reg_read(UC_X86_REG_EIP), cleanup)
+        self.assertEqual(u.reg_read(UC_X86_REG_ESP), sp)
+        self.assertEqual(u.reg_read(UC_X86_REG_ESI), status)
+        self.assertEqual(u.mem_read(0x133f4a0, 1), b"\x01")
+        self.assertEqual(seen, [call[0] for call in calls])
+
+    def test_cleanup_releases_only_live_slots_and_clears_state(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX,
+                                       UC_X86_REG_ECX, UC_X86_REG_ESP)
+        site, end = 0x9090ec, 0x202000
+        for counts, cleared in [((0, 0, 0), False), ((1, 2, 1), False),
+                                ((2, 1, 2), False), ((1, 1, 1), True)]:
+            u = binary_slice(self.image, site, 0x909248-site)
+            for page in (0, 0x133f000, 0x1340000, 0x1341000, 0x200000,
+                         0x201000, 0x91d000, 0x91c000, 0x9eb000):
+                u.mem_map(page, 4096)
+            sp = 0x200e00
+            for offset, value in [(0, 0x111), (4, 0x222), (8, 0x333), (20, end)]:
+                set_word(u, sp+offset, value)
+            u.reg_write(UC_X86_REG_ESP, sp)
+            u.reg_write(UC_X86_REG_EBX, 0)
+            slots = (0x1341120, 0x1341128, 0x1340ec4)
+            before_release = (0x91d9d0, 0x91cd40)
+            objects = (0x201100, 0x201200, 0x201300)
+            destroy = 0x201800
+            for address in (*before_release, 0x9eb7a0, destroy):
+                u.mem_write(address, b"\xc3")
+            set_word(u, 0x1340578, 0x201000)
+            set_word(u, 0x201278, 2)
+            set_word(u, 0x1340ecc, 0x201400)
+            set_word(u, 0x201504, destroy)
+            for slot, obj, count in zip(slots, objects, counts):
+                set_word(u, slot, obj if count else 0)
+                set_word(u, obj, 0x201504)
+                set_word(u, obj+4, count)
+            visited = []
+
+            def trace(cpu, addr, *_):
+                if addr in (*before_release, 0x9eb7a0, destroy):
+                    visited.append((addr, cpu.reg_read(UC_X86_REG_ECX)))
+                    if cleared and addr in before_release:
+                        set_word(cpu, slots[before_release.index(addr)], 0)
+
+            u.hook_add(UC_HOOK_CODE, trace)
+            u.emu_start(site, end, count=200)
+            expected = []
+            for index, (obj, count) in enumerate(zip(objects, counts)):
+                if index == 2:
+                    expected.append((0x9eb7a0, 0x201400))
+                if index < 2 and count:
+                    expected.append((before_release[index], obj))
+                if count == 1 and (not cleared or index == 2):
+                    expected.append((destroy, obj))
+                remaining = count if cleared and index < 2 else max(0, count-1)
+                self.assertEqual(bytes(u.mem_read(obj+4,4)), struct.pack("<I", remaining))
+            self.assertEqual(visited, expected)
+            for slot in (*slots, 0x1340ecc, 0x134051c):
+                self.assertEqual(bytes(u.mem_read(slot,4)), bytes(4))
+            self.assertEqual(u.reg_read(UC_X86_REG_EIP), end)
+            self.assertEqual(u.reg_read(UC_X86_REG_ESP), sp+24)
+            self.assertEqual(u.reg_read(UC_X86_REG_EBX), 0x222)
+            self.assertEqual(u.reg_read(UC_X86_REG_EAX), 0x34080)
+            self.assertEqual(bytes(u.mem_read(0,4)), struct.pack("<I", 0x333))
+
     def test_end_scene_epilogue_restores_stack_and_seh(self):
         from unicorn.x86_const import (UC_X86_REG_EBX, UC_X86_REG_ESP,
                                       UC_X86_REG_EAX)

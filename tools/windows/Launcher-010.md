@@ -1,4 +1,4 @@
-# BFME Modern 0.15-dev unter Windows
+# BFME Modern 0.16-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.

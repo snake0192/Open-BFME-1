@@ -1,4 +1,8 @@
 import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 from cadence_analyze import analyze
 
@@ -34,6 +38,25 @@ class Tests(unittest.TestCase):
         changed = dict(json.loads(lines[3]),thread=5)
         with self.assertRaisesRegex(ValueError,"thread"):
             analyze(lines[:3]+[json.dumps(changed)]+lines[4:])
+
+    def test_cli_separates_update_and_frame_evidence(self):
+        with TemporaryDirectory() as folder:
+            log = Path(folder) / "cadence.jsonl"
+            log.write_text("\n".join(fixture()), encoding="utf-8")
+            cmd = [sys.executable, str(Path(__file__).with_name("cadence_analyze.py")), str(log)]
+            base = json.loads(subprocess.check_output(cmd))["performance"]
+            self.assertEqual(base["derived"]["observed_update_hz"], 30)
+            self.assertIsNone(base["derived"]["target_fit"]["60"]["p95_fits"])
+            self.assertIn("frame_service_ms", base["missing"])
+            frames = Path(folder) / "frames.json"
+            frames.write_text(json.dumps([dict(frame_service_ms=12, cpu_submit_ms=5,
+                                              present_ms=6, limiter_wait_ms=0)]), encoding="utf-8")
+            paired = json.loads(subprocess.check_output(cmd+["--paired-frames", str(frames)]))
+            report = paired["performance"]
+            self.assertTrue(report["derived"]["target_fit"]["60"]["p95_fits"])
+            self.assertFalse(report["derived"]["target_fit"]["90"]["p95_fits"])
+            self.assertIn("gpu_ms", report["missing"])
+            self.assertIsNone(report["bottleneck"])
 
     def test_short(self):
         self.assertEqual(analyze(fixture(100))["segments"],[])

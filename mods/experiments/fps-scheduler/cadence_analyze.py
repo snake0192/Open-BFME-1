@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from statistics import median
 
+from frame_budget import assess
+
 U32 = 2**32-1
 FIELDS = ("seq", "mode", "f", "cf", "phase", "anim", "advance", "net")
 
@@ -106,11 +108,46 @@ def analyze(lines):
         observed_base_update_hz=base_rate, eligible_seconds=observed_seconds,
         caveat="Eligible counters do not prove active gameplay; inspect scenario and pauses. Updates are not FPS. 60 deadlines are theoretical, not achieved frames. Partial final batch may be lost.")
 
+def performance_report(cadence, paired_frames=()):
+    budget = assess(paired_frames)
+    return {
+        "measured": {
+            "engine_update_ms": cadence["update_duration_ms"],
+            "engine_update_samples": cadence["update_span_samples"],
+            "paired_frame_durations_ms": budget["durations"],
+        },
+        "derived": {
+            "observed_update_hz": cadence["observed_base_update_hz"],
+            "eligible_seconds": cadence["eligible_seconds"],
+            "target_fit": budget["targets"],
+        },
+        "missing": [
+            key for key in ("frame_service_ms", "cpu_submit_ms", "present_ms",
+                            "limiter_wait_ms", "gpu_ms", "cleanup_ms", "snapshot_ms")
+            if key not in budget["durations"]
+        ],
+        "bottleneck": None,
+        "interpretation": (
+            "Update-Spans enthalten mehrere Engine-Phasen. Für 60, 90 oder 120 FPS "
+            "sind separat erfasste, gepaarte Daten des vollständigen Frame-Pfads "
+            "erforderlich. p95 und Maximum mit dem Zielintervall vergleichen. "
+            "Present-Wartezeit allein unterscheidet GPU, VSync und Treiber nicht."
+        ),
+    }
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("log",type=Path)
+    p.add_argument("--paired-frames", type=Path, help="separate JSON frame measurements")
     a=p.parse_args()
     with a.log.open(encoding="utf-8-sig") as f:
-        print(json.dumps(analyze(f),indent=2))
+        result = analyze(f)
+    if a.paired_frames:
+        with a.paired_frames.open(encoding="utf-8-sig") as file:
+            result["performance"] = performance_report(result, json.load(file))
+    else:
+        result["performance"] = performance_report(result)
+    print(json.dumps(result, indent=2))
 if __name__=="__main__":
     main()
