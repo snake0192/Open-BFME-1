@@ -8,14 +8,14 @@ namespace bfme_render {
 class SingleLoop {
 public:
     typedef unsigned long long Time;
-    enum Action { WAIT, PRESENT_SNAPSHOT, RETAIL };
+    enum Action { WAIT, PRESENT_SNAPSHOT, DEADLINE_REACHED, TRANSIENT_SKIP, LATCHED_FAULT };
     struct Decision { Action action; double fraction; };
     SingleLoop() : start_(0), deadline_(0), generation_(0), last_(0),
                    offered_(false), fault_(false) {}
 
     bool completed(Time start, Time end, Time deadline, Time generation) {
         if (fault_ || !generation || generation <= generation_ ||
-            start < last_ || end < start || deadline <= end) {
+            start < last_ || end < start || deadline <= start) {
             fault_ = true;
             return false;
         }
@@ -23,20 +23,22 @@ public:
         last_ = end;
         deadline_ = deadline;
         generation_ = generation;
-        offered_ = false;
-        return true;
+        offered_ = end >= deadline;
+        return !offered_;
     }
 
     Decision poll(Time now, Time draw, Time cleanup, const Context &context) {
         Decision result = {WAIT, 0.0};
         if (now < last_) fault_ = true;
         last_ = now;
-        if (!generation_ || fault_ || context.generation != generation_ ||
-            !allowedExtra(context)) {
-            fault_ = true;
-            result.action = RETAIL;
-        } else if (now >= deadline_) {
-            result.action = RETAIL;
+        if (context.ownerThread == UNSAFE) fault_ = true;
+        if (fault_) result.action = LATCHED_FAULT;
+        else if (!generation_) result.action = TRANSIENT_SKIP;
+        else if (now >= deadline_) result.action = DEADLINE_REACHED;
+        else if (context.generation != generation_ || !allowedExtra(context) ||
+                 now-start_ > latest(deadline_-start_)) {
+            offered_ = true;
+            result.action = TRANSIENT_SKIP;
         } else if (!offered_ && now-start_ >= midpoint(deadline_-start_) &&
                    draw && cleanup && cleanup < deadline_-now &&
                    draw < deadline_-now-cleanup) {
@@ -48,6 +50,17 @@ public:
     }
 
     static Time midpoint(Time interval) { return interval/2 + interval%2; }
+
+    // 70 percent of the whole interval, without overflowing a tick count.
+    static Time latest(Time interval) { return interval/10*7 + interval%10*7/10; }
+
+    static bool phaseRatio(unsigned phase, unsigned counter, double fraction, float &ratio) {
+        if (phase < 1 || phase > 6 || phase > counter ||
+            !(fraction > 0.0 && fraction < 1.0)) return false;
+        ratio = float((phase-1+fraction)/counter);
+        if (ratio >= 1.0f) ratio = 0.99999994f;
+        return true;
+    }
 
 private:
     Time start_, deadline_, generation_, last_;

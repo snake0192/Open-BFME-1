@@ -157,3 +157,34 @@ function Remove-OldModernReports([string]$Folder) {
         [IO.File]::Delete($item.FullName)
     }
 }
+
+function Invoke-ModernProcess([string]$Executable, [string]$Arguments) {
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = $Executable
+    $info.Arguments = $Arguments
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $errors = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        [pscustomobject]@{ ExitCode=$process.ExitCode; Output=$output.Result; Error=$errors.Result }
+    } finally { $process.Dispose() }
+}
+
+function Find-ModernPython {
+    foreach ($candidate in @(@{Name='py.exe'; Prefix='-3 '}, @{Name='python.exe'; Prefix=''})) {
+        $command = Get-Command $candidate.Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (!$command) { continue }
+        try {
+            $result = Invoke-ModernProcess $command.Source ($candidate.Prefix + '-c "import sys; print(sys.version_info[0])"')
+            if ($result.ExitCode -eq 0 -and $result.Output.Trim() -eq '3') {
+                return @{ Executable=$command.Source; Prefix=$candidate.Prefix }
+            }
+        } catch { continue }
+    }
+    throw 'Keine funktionsfähige Python-3-Installation gefunden.'
+}

@@ -41,7 +41,7 @@ if (!$settings.Source) {
 }
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'BFME Modern 0.11-dev'
+$form.Text = 'BFME Modern 0.12-dev'
 $form.ClientSize = [Drawing.Size]::new(700,490)
 $form.AutoScaleMode = 'Dpi'
 $form.StartPosition = 'CenterScreen'
@@ -91,7 +91,7 @@ $title = Add-Label 'BFME Modern' 24 20 430
 $title.Font = [Drawing.Font]::new('Segoe UI',20)
 $title.Height = 45
 $title.ForeColor = $gold
-$null = Add-Label '0.11-dev' 590 31 90
+$null = Add-Label '0.12-dev' 590 31 90
 $null = Add-Label 'Ausgangsinstallation oder vorhandene Testfassung' 24 80 620
 $sourceBox = New-Object Windows.Forms.TextBox
 $sourceBox.Text = $settings.Source
@@ -181,32 +181,24 @@ $null = Add-Button 'Spielen' 24 278 150 {
         if ($settings.Diagnose) {
             $analysis = $null
             $analysisError = $null
-            $python = Get-Command py.exe -ErrorAction SilentlyContinue
+            $analysisStderr = $null
             $analyzer = Join-Path $PSScriptRoot 'cadence_analyze.py'
             $retainedLog = $null
             if (Test-Path -LiteralPath $log) {
                 try {
-                    if (!$python) { throw 'Python 3 mit Windows-Python-Launcher fehlt.' }
-                    $start = New-Object Diagnostics.ProcessStartInfo
-                    $start.FileName = $python.Source
-                    $start.Arguments = '-3 "' + $analyzer + '" "' + $log + '"'
-                    $start.UseShellExecute = $false
-                    $start.CreateNoWindow = $true
-                    $start.RedirectStandardOutput = $true
-                    $analysisProcess = [Diagnostics.Process]::Start($start)
-                    try {
-                        $result = $analysisProcess.StandardOutput.ReadToEnd()
-                        $analysisProcess.WaitForExit()
-                        if ($analysisProcess.ExitCode -ne 0) { throw 'Die Diagnoseauswertung ist fehlgeschlagen.' }
-                        $analysis = $result | ConvertFrom-Json
-                    } finally { $analysisProcess.Dispose() }
+                    $python = Find-ModernPython
+                    $result = Invoke-ModernProcess $python.Executable ($python.Prefix + '"' + $analyzer + '" "' + $log + '"')
+                    $analysisStderr = $result.Error
+                    if ($result.ExitCode -ne 0) { throw 'Die Diagnoseauswertung ist fehlgeschlagen.' }
+                    $analysis = $result.Output | ConvertFrom-Json
+
                 } catch {
                     $analysisError = $_.Exception.Message
                     $retainedLog = "Diagnose-$id.jsonl"
                     Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
                 }
             } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
-            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; Rohdaten=$retainedLog; Version='0.11-dev' }
+            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.12-dev' }
             Remove-OldModernReports $reports
         }
         if ($process.ExitCode) { throw "Spiel beendet mit Exitcode $($process.ExitCode)." }

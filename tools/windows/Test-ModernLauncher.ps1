@@ -46,3 +46,27 @@ try {
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
 }
+
+# Test discovery independently of Python installations on the runner.
+& {
+    $script:mockPython = @{ 'py.exe'='fake-py'; 'python.exe'='fake-python' }
+    $script:mockMajor = @{ 'fake-py'='3'; 'fake-python'='3' }
+    function Get-Command($Name, $CommandType, $ErrorAction) {
+        if ($script:mockPython.ContainsKey($Name)) { [pscustomobject]@{ Source=$script:mockPython[$Name] } }
+    }
+    function Invoke-ModernProcess($Executable,$Arguments) {
+        [pscustomobject]@{ ExitCode=0; Output=$script:mockMajor[$Executable]; Error='' }
+    }
+    $selected=Find-ModernPython
+    if ($selected.Executable -ne 'fake-py' -or $selected.Prefix -ne '-3 ') { throw 'Incorrect py.exe selection' }
+    $script:mockMajor['fake-py']='2'
+    $selected=Find-ModernPython
+    if ($selected.Executable -ne 'fake-python' -or $selected.Prefix -ne '') { throw 'Incorrect fallback' }
+    $script:mockPython.Remove('py.exe')
+    if ((Find-ModernPython).Executable -ne 'fake-python') { throw 'Missing launcher fallback' }
+}
+$hostExe = (Get-Process -Id $PID).Path
+$captured = Invoke-ModernProcess $hostExe '-NoProfile -Command "[Console]::WriteLine(42); [Console]::Error.WriteLine(99); exit 7"'
+if ($captured.ExitCode -ne 7 -or $captured.Output.Trim() -ne '42' -or $captured.Error.Trim() -ne '99') {
+    throw 'Child process output, error or status was lost'
+}

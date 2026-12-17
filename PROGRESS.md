@@ -2,6 +2,16 @@
 
 Updated 2026-12-16. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.12-dev scheduler and binary audit
+
+Based on 3dd793042ddcb5d58f6090fe507e19b175c5bd3a and Gemini report 02.
+The scheduler now separates missed deadlines, transient skips and
+latched invariant faults. Late offers are capped at 70 percent of the
+native interval. The allowlist has one source of truth and keeps retail
+mutations out of extra passes. The launcher probes py.exe and python.exe
+for Python 3 and captures analyzer stderr. The offline model and binary
+checks do not enable a live path.
+
 ## 0.11-dev measurement and architecture
 
 The launcher bundles the Python cadence analyzer. It pairs update spans

@@ -56,6 +56,8 @@ jobs:
           ./presentation-session.exe
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_single_loop.cpp -o single-loop.exe
           ./single-loop.exe
+          g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_phase_interpolation.cpp -o phase-interpolation.exe
+          ./phase-interpolation.exe
       - name: Test original limiter time budget
         shell: bash
         run: |
@@ -79,7 +81,9 @@ jobs:
       - run: python3 -m pip install -r tools/requirements.txt
       - name: Check retail construction, radar and GUI coordinates
         working-directory: mods/experiments/fps-scheduler
-        run: python3 -m unittest -v test_graphics_paths
+        run: python3 -m unittest -v test_graphics_paths test_phase_binary
+      - name: Inspect phase boundaries
+        run: python3 mods/experiments/fps-scheduler/inspect_phase_boundaries.py > phase-boundaries.txt
       - name: Inspect exact baseline instructions
         run: |
           set -o pipefail
@@ -99,6 +103,7 @@ jobs:
             render-calls.json
             limiter-calls.txt
             display-updates.txt
+            phase-boundaries.txt
           if-no-files-found: error
   prototype:
     needs: [scheduler, inspect]

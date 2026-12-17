@@ -6,7 +6,8 @@ enum Evidence { UNKNOWN, SAFE, UNSAFE };
 enum Operation { SIMULATION, CAMERA_UPDATE, PARTICLE_UPDATE, ANIMATION_ADVANCE,
  TERRAIN_TRACK_UPDATE, UI_UPDATE, OBJECT_FRAME_UPDATE, VIEW_DRAW,
  SHADOW_DRAW, PARTICLE_DRAW, UI_DRAW, PRESENT, TERRAIN_UPLOAD, VISIBILITY_CHECK,
- PARTICLE_QUEUE, SCENE_FLUSH, PENDING_DELETE, RENDER_ENTRY, RENDER_EXIT, COUNT };
+ PARTICLE_QUEUE, SCENE_FLUSH, PENDING_DELETE, RENDER_ENTRY, RENDER_EXIT, DRAWABLE_POSE_SYNC, WORLD_ANIM_MUTATION,
+ OVERLAY_FADE_MUTATION, TREE_SWAY_MUTATION, SHROUD_TAINT_UPDATE, COUNT };
 struct Context {
  Evidence offline, active, device, snapshot, idle, normalComplete;
  // Issued by a future snapshot producer, never a wrapping game clock.
@@ -20,23 +21,24 @@ struct Context {
   for(int i=0;i<COUNT;++i) operation[i]=UNKNOWN;
  }
 };
-inline bool update(Operation o) {return o>=SIMULATION && o<=OBJECT_FRAME_UPDATE;}
+// Retail visibility, pose synchronization and flush still mutate shared state.
+inline bool presentationOperation(Operation o) {
+ return o==VIEW_DRAW || o==SHADOW_DRAW || o==PARTICLE_DRAW || o==UI_DRAW ||
+        o==PRESENT || o==RENDER_ENTRY || o==RENDER_EXIT;
+}
 inline bool allowedExtra(const Context &c) {
  if(c.offline!=SAFE || c.active!=SAFE || c.device!=SAFE ||
  c.snapshot!=SAFE || c.idle!=SAFE || c.normalComplete!=SAFE) return false;
  if(!c.generation || c.ownerThread!=SAFE || c.fxStateSupported!=SAFE ||
     c.uiUnlocked!=SAFE || c.resourcesPinned!=SAFE) return false;
- for(int i=VIEW_DRAW;i<COUNT;++i) if(c.operation[i]!=SAFE) return false;
+ for(int i=VIEW_DRAW;i<COUNT;++i) if(presentationOperation(static_cast<Operation>(i)) && c.operation[i]!=SAFE) return false;
  return true;
 }
 inline bool execute(Pass p,Operation o,const Context &c) {
  if(o<SIMULATION || o>=COUNT) return false;
  if(p==NORMAL) return true;
  if(p!=EXTRA || !allowedExtra(c)) return false;
- // Only consume prepared draw data. The retail flush performs disposal.
- // Even a positive review of a boundary cannot authorize replaying mutations.
- return !update(o) && o!=PENDING_DELETE && o!=SCENE_FLUSH &&
-        o!=PARTICLE_QUEUE && o!=VISIBILITY_CHECK && o!=TERRAIN_UPLOAD;
+ return presentationOperation(o);
 }
 }
 #endif

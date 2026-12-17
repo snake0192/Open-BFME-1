@@ -2,14 +2,14 @@
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
-## Next 0.11-dev measurements
+## Next 0.12-dev evidence
 
-Run the [verified package](https://github.com/snake0192/Open-BFME-1/actions/runs/50019185303/artifacts/17100026666) on Windows with Python 3 and diagnostics
-enabled. Capture an offline match longer than ten seconds plus a pause.
-Record measured update, logic and client rates and the update duration
-distribution. Determine a verified snapshot publish and release boundary
-before attempting render callbacks. Audit resource, device and UI lifetime
-and measure cleanup on that boundary. Keep additional engine passes dormant.
+Preserve the 0.11-dev package as a comparison. Import Alex's offline
+Windows cadence logs when available and record measured rates and
+percentiles. Prove the virtual clear-IK target chain and renderer list
+lifetime across phase 1, identify the post-FX timer and establish owned
+snapshot publication. Emulate actual candidate gates after their full
+stack and register contracts are known. Additional live passes stay disabled.
 
 ## Repeatable checks
 

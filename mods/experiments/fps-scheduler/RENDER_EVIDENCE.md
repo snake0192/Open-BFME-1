@@ -144,3 +144,54 @@ ParticleSystemManagerUpdate.cpp can delete a system during update.
 W3DViewUpdateBfme.cpp mutates zoom and derives a camera transform before
 dispatching visible drawables. These call sites establish ordering and
 mutation risks without proving a standalone immutable render snapshot.
+
+## 0.12-dev phase boundaries
+
+The supplied second Gemini report identifies the late drawable traversal
+in W3DView::update. The pinned image confirms the frame-time subtraction
+at 745074, zero-delta exit at 74507f and frustum dispatch at 7450cf.
+A direct jump to that suffix would need the original stack and register
+state, including ESI and EBP. Skipping all updateViews also skips this
+dispatch. Pose synchronization, health bars and banners still require
+their own side-effect audit before splitting this routine.
+
+The pinned cache compares the client stamp at 41cee8 and branches at
+41ceee. The rebuild flag is read at 41cf9c, the call through 34c3e starts
+at 41cfaa, and 41cffe writes the stamp. The early age path can still copy
+a transform. A guard around one rebuild alone would leave other writes.
+The Win32 clock read/add/store starts at 6f4127. Unicorn checks these
+instruction slices, including unsigned clock wrap, under synthetic state.
+The overlay counter really decrements at 40eebb. The world-animation
+store at 43f70b, draw post-effect dispatch at 73e184 and indirect UI calls
+are identified as candidates. Their complete effect and register lifetimes
+remain open. The inspector records their calls and does not infer a live
+patch boundary from linear disassembly across jump tables.
+
+DestroyDrawable passes the Drawable in ECX to a no-stack-argument
+bfmeClearIK via 43111a → 69fb → 410b60. The callee iterates three rows and
+dispatches virtual slot 20h at 410b7e. The parent takes a Drawable argument
+and returns with RET 4. It notifies UI, unlinks the client Drawable, unbinds
+the object and queues deferred destruction. Neither that virtual loop nor
+client unlinking establishes immediate removal from every renderer list.
+
+The early client-subsystem return is before the logic phase transition.
+At phase 6 it therefore still has the old interpolation endpoints.
+The later boundary may see the new phase 1 endpoints but also sees
+resource changes and deferred deletes. The dry run resolves this by
+requiring a new generation for the new interval and treating absent or
+stale evidence as a skipped interval. A live solution needs independently
+owned snapshot data or a proven lifetime mechanism across mutation. No
+live hook can yet consume either boundary safely.
+
+The DX8 creation path sets the multithreaded flag. Render-lock code
+records GetCurrentThreadId and the movie path takes the device lock on a
+background thread. Device lock, owner-thread checks and resource lifetime
+remain separate requirements. Scene flush, visibility computation,
+drawable pose synchronization, overlay fades, animation, trees,
+shroud and taint remain outside the extra-pass allowlist.
+
+The 1,000-cycle fixtures at each rate model a six-phase interpolant,
+Catmull–Rom endpoints and integer clock conservation with deterministic
+random pauses, overruns and aborted offers. They establish model behavior.
+They do not measure renderer cost, the live destructor chain or Windows
+device reset behavior.

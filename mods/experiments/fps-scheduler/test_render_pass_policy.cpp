@@ -20,6 +20,7 @@ int main() {
   assert(execute(EXTRA,o,c)==draw);
  }
  for(int i=VIEW_DRAW;i<COUNT;++i) {
+  if(!presentationOperation(static_cast<Operation>(i))) continue;
   c.operation[i]=UNKNOWN;assert(!allowedExtra(c));
   c.operation[i]=UNSAFE;assert(!allowedExtra(c));c.operation[i]=SAFE;
  }
