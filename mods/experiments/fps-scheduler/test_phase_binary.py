@@ -27,6 +27,25 @@ class PhaseBinary(unittest.TestCase):
             cls.image = evidence.pinned_image()
         cls.addClassCleanup(cls.image.close)
 
+    def test_replay_host_retail_event_boundaries(self):
+        # EndScene's HRESULT is overwritten, so reaching Present does
+        # not provide the successful EndScene proof required for capture.
+        boundaries = {
+            0x909000: "a134053401",
+            0x909011: "ff91a80000008b3594053401",
+            0x909025: "e8e6f80400",
+            0x909039: "a1340534018b105353535350ff5244",
+            0x909091: "e81af2ffff",
+            0x908440: "a134053401",
+            0x90845d: "a1340534018b0868c400340150ff5140",
+            0x6bf48: "73218d9b00000000",
+            0x6bf5d: "8b1518d52e018bf82bc23bc672e5",
+        }
+        for rva, encoding in boundaries.items():
+            with self.subTest(rva=hex(rva)):
+                expected = bytes.fromhex(encoding)
+                self.assertEqual(self.image.get_data(rva, len(expected)), expected)
+
     def test_camera_clone_uses_native_copy_and_new_reference(self):
         from unicorn import UC_HOOK_CODE
         from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX,

@@ -1,5 +1,5 @@
 #include "native_camera_slot.h"
-#include "identical_frame_replay.h"
+#include "bfme_replay_host.h"
 #include <cassert>
 
 #if defined(_MSC_VER) && defined(_M_IX86)
@@ -68,6 +68,7 @@ struct Device {
     bool verifiedNormalImage() const { return true; }
     bool canReleaseSurfaces(unsigned e) const { return epoch==e || fence; }
     unsigned now() const { return clock; }
+    unsigned millis() const { return clock; }
 };
 
 static unsigned COMCALL release(void *surface) {
@@ -98,7 +99,7 @@ static int COMCALL create(void *device,unsigned width,unsigned height,unsigned f
 static int COMCALL copy(void *device,void *source,const void *src,void *target,const void *dst,unsigned filter) {
     Device &d=*static_cast<Device *>(device);
     assert(!src && !dst && !filter);
-    assert(d.copies==0 ? source==&d.back && target==&d.saved : source==&d.saved && target==&d.back);
+    assert(d.copies%2==0 ? source==&d.back && target==&d.saved : source==&d.saved && target==&d.back);
     if(++d.copies==2) {
         if(d.overrun) d.clock=32;
         if(d.lost) ++d.epoch;
@@ -142,6 +143,55 @@ static void replay(bool enabled,bool failPresent,bool overrun,bool lost) {
     assert(frame.close() && !host.back.refs && !host.saved.refs);
 }
 
+enum HostCase { OK, DISABLED, WRONG_THREAD, NO_FLIP, SWAPPED, FAIL_NORMAL, FAIL_EXTRA,
+                MULTISAMPLED, BAD_FORMAT, SHORT_WAIT, RESET_BEFORE_WAIT, CLOCK_WRAP };
+
+static void bfmeHost(HostCase scenario) {
+    void *deviceTable[35]={}, *surfaceTable[13]={};
+    deviceTable[17]=reinterpret_cast<void *>(&present);
+    deviceTable[18]=reinterpret_cast<void *>(&backBuffer);
+    deviceTable[28]=reinterpret_cast<void *>(&create);
+    deviceTable[34]=reinterpret_cast<void *>(&copy);
+    surfaceTable[2]=reinterpret_cast<void *>(&release);
+    surfaceTable[12]=reinterpret_cast<void *>(&describe);
+    Device device={};
+    device.table=deviceTable;
+    device.thread=7;device.epoch=1;
+    device.back.table=device.saved.table=surfaceTable;
+    device.back.desc.width=1280;device.back.desc.height=720;
+    device.back.desc.format=scenario==BAD_FORMAT ? 23 : 21;
+    device.back.desc.multisample=scenario==MULTISAMPLED ? 2 : 0;
+    device.failPresent=scenario==FAIL_EXTRA;
+    ReplayD3D9 calls;
+    BfmeReplayHost<Device> host(device,calls,scenario!=DISABLED);
+    if(scenario==WRONG_THREAD) device.thread=8;
+    host.beginUpdate(1);
+    const bool captures=scenario!=DISABLED && scenario!=WRONG_THREAD &&
+        scenario!=NO_FLIP && scenario!=SWAPPED && scenario!=MULTISAMPLED && scenario!=BAD_FORMAT;
+    if(scenario!=NO_FLIP)
+        assert(host.beforePresent(scenario==SWAPPED ? 0 : &device)==captures);
+    host.afterPresent(&device,scenario==FAIL_NORMAL ? -1 : 0);
+    if(scenario==RESET_BEFORE_WAIT) {
+        assert(host.retire() && !device.saved.refs);
+        ++device.epoch;
+    }
+    const unsigned start=scenario==CLOCK_WRAP ? 0xfffffff8u : 300u;
+    device.clock=start+4;
+    const bool waits=captures && scenario!=FAIL_NORMAL && scenario!=RESET_BEFORE_WAIT;
+    assert(host.beginWait(start,32,device.clock)==waits);
+    assert(!host.offer(3,2,2,evidence())); // Too early.
+    device.clock=start+(scenario==SHORT_WAIT ? 32 : 16);
+    const bool outputs=waits && scenario!=SHORT_WAIT && scenario!=FAIL_EXTRA;
+    assert(host.offer(3,2,2,evidence())==outputs);
+    assert(!host.offer(3,2,2,evidence()));
+    assert(device.presents==(outputs || scenario==FAIL_EXTRA ? 1u : 0u));
+    host.endWait();
+    host.beginUpdate(2);
+    assert(!host.beginWait(start,32,device.clock)); // No stale replay.
+    device.thread=7;
+    assert(host.retire() && !device.back.refs && !device.saved.refs);
+}
+
 int main() {
     Cameras host;
     NativeCameraSlot<Cameras,Cameras> slot(host,host);
@@ -162,5 +212,7 @@ int main() {
     replay(true,true,false,false);
     replay(true,false,true,false);
     replay(true,false,false,true);
+    for(int scenario=OK;scenario<=CLOCK_WRAP;++scenario)
+        bfmeHost(static_cast<HostCase>(scenario));
 }
 #undef COMCALL

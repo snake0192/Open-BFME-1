@@ -1195,3 +1195,47 @@ Only then attach a guarded identical-image offer to the wait.
 This cannot demonstrate smooth motion. A genuine interpolated
 frame remains a separate Stage B requiring a scene-less or otherwise
 proved isolated draw path and complete state restoration.
+
+## 0.23-dev BFME replay host and native integration decision
+
+The host now sequences the existing pixel replay backend from BFME-shaped
+events. The normal-update sequence invalidates pending offers. Only an
+eligible pre-Present capture followed by success on the same device can
+arm the original limiter wait. The host checks device identity, owner
+thread and epoch, uses the native unsigned millisecond delta, and
+consumes at most one scheduled offer. Unknown scene, image or swap-chain
+state denies capture. The supported surface subset is non-MSAA
+X8R8G8B8/A8R8G8B8 with equal extent and format. The backend still
+checks both COM copy results and timing before extra Present.
+A failed or late submission latches fallback and cannot undo GPU work.
+
+The pinned image loads the same device global VA 1340534 for EndScene
+(909000), Present (909039) and Reset (90845d). At 909011 EndScene calls
+vtable +A8h, but its result is overwritten before Present and helper
+958910 runs in between. The existing pre-Present probe cannot by itself
+certify a successful EndScene or a complete, reusable image. The
+ordinary Present at 909045 calls +44h with four null arguments. Failed
+Present can reach Reset_Device via 909091; the actual Reset at 90846a
+passes VA 13400c4 to +40h. A stable device pointer therefore does not
+identify a device epoch. Before any activation, acquire independent
+EndScene success, image validity and swap-chain evidence and intercept
+every required reset/teardown boundary while release is legal. The
+limiter reads previous time at VA 12ed518 and compares to ESI at
+6bf67. The host never writes those inputs. Its caller must furnish a
+fresh reading of the same native clock and captured limiter interval.
+
+Fixture coverage includes default-off, wrong owner, missing flip,
+device mismatch, normal/extra Present failure, format and MSAA
+rejection, deadline, timer wrap, stale capture and release before
+epoch change. COM calls are exercised with an in-process vtable
+fixture. The production payload registers no host callbacks. No
+launcher action calls this backend.
+
+The remaining release contract is an actual BFME owner-thread fence
+covering Reset retries and teardown, including a failed retirement
+attempt. A caller must treat failed retirement as a failed integration
+precondition, never as permission to release an old native pointer
+or to alter the original Reset call. The actual BFME swap-chain
+configuration, StretchRect support and full normal overwrite after a
+denied/failed extra Present still need driver/scene evidence. No
+successful extra Windows Present has been established.

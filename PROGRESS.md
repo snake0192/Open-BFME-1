@@ -2,6 +2,20 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.23-dev BFME event adapter
+
+Reference 177d7b2355629c80a8d068694b902550639fd1d9 passed all seven jobs
+in [CI 50323661526](https://github.com/snake0192/Open-BFME-1/actions/runs/50323661526).
+The new replay host connects normal-update identity, pre/post Present,
+the stock wait and pre-retirement events to the COM backend in native
+fixtures. It does not install callbacks into BFME. The Windows package
+continues to expose the existing launcher and diagnosis functions.
+See RENDER_EVIDENCE.md for raw binary pins and the proof still required
+for safe capture, overwrite and reset retirement.
+Local CSV validation, 58 Python tests, 16 C++03 programs and the
+ASan/UBSan replay fixture passed. The local i386 build lacks the
+multilib C++ headers. The CI job provisions and checks that toolchain.
+
 ## 0.22-dev native presentation backends
 
 Reference 5d562294e87088c9f2e1498750fdb819a7434158. The 0.21 Windows

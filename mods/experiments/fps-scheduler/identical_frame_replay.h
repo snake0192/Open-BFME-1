@@ -90,7 +90,7 @@ class IdenticalFrameReplay {
     bool acquire(ReplaySurfaceDesc &desc) {
         return current() && !buffer_ && calls_.backBuffer(device_,buffer_) && current() &&
                calls_.describe(buffer_,desc) && current() && desc.width && desc.height &&
-               !desc.multisample;
+               !desc.multisample && (desc.format == 21 || desc.format == 22);
     }
 
 public:
