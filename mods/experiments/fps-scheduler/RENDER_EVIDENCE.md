@@ -943,3 +943,87 @@ The existing SingleLoop accepts monotonic QPC intervals and
 SnapshotPublication requires an explicit epoch. They still need a
 verified native producer and retirement contract. No extra visual
 pass or live camera substitution is available in this package.
+
+## 0.20-dev normal-frame observers and render decision
+
+The package retains the 0.19 owner-thread limiter measurement. The
+0.19 and 0.20 in-game Windows checks are pending. The 0.18 Windows
+reports above remain the runtime evidence.
+
+| Observation | Verified native boundary | Meaning and remaining gap |
+| --- | --- | --- |
+| Display Draw envelope | 6eb500, normal returns through 6eb67b, 6eb984, 6eb9a8 | Inner display routine called via ILT 3e13f at 6f4334 and 6f43da. Includes lock acquisition/release, shroud, taint, views, UI and any End_Scene child. An unwind yields no normal span. |
+| Cleanup | 9090ec through entry to 90921c | Existing join after Present/recovery or no-flip. Covers normal resource cleanup before final state and SEH/stack epilogue. It omits unwind-only cleanup and the final instructions. |
+| Device recovery | Cooperative-status compare at 909088 before conditional call 909091 | Counts the native D3DERR_DEVICENOTRESET decision in observed End_Scene scopes. A request is neither a success nor a complete reset interval. Other reset callers and exception timing are unmeasured. |
+| Camera pose | 74260e, after the final W3DView camera Set_Transform dispatch and existing HorPlus hook at 742609 | Copies only raw transform and viewport words and frustum-valid byte. Checks CameraClass vtable VA 113c668 (slot +54h points to VA d312f0). No reference or cache is updated. |
+
+All probes are opt-in behind the cadence session, operate on the owner
+during a normal update, and leave the original instructions in place.
+The stage observers carry update sequence and native stamp, tolerate
+the absence of a particular scope, and reject nested, incomplete or
+invalid intervals. Storage is fixed and output occurs only at the
+existing batch flush. A partial batch or non-returning update can
+lose its pending samples. Draw and End_Scene overlap, Present and
+Cleanup are End_Scene children, and the analyzer does not add their
+wall times. Only normal paths are timed. Native runtime unwind handling
+still needs Windows observation. Original handlers and return addresses
+remain in place.
+
+### Camera and device ownership
+
+| Boundary | BFME1 evidence | Consequence |
+| --- | --- | --- |
+| W3DView::init 742700 / deleting destructor 7463f0 | Init constructs separate 3D and 2D cameras. View destructor releases the 3D camera; the deleting wrapper delegates before freeing the view. | A view slot is borrowed by the observer. Raw identity in JSONL is meaningful only within one process and can be reused. |
+| W3DView::setCameraTransform 7423b0 / final setter 742606 | View +104h points at camera. CameraClass setter 9312f0 calls 9201a0 to copy 12 dwords at +18h and clears the byte at +100h. Terrain and script notifications occur after the final setter. | Observed bits describe transform intent before later terrain/script work. Projection/frustum matrices are not emitted. |
+| CameraClass::Apply 933190 / Update_Frustum 931df0 | Apply invokes frustum update and reads normalized viewport +cch through +d8h. W3DView::update uses the frustum for drawable iteration. | Apply also queries 9323c0 for a transient projection value, reads clip depths at +f0h/+f4h and applies device state through 907120. Neither Apply nor cache recomputation is a read-only observation. A future clone needs correctly rebuilt projection and view state. |
+| RenderInfo 923690 / 923880 | Constructor stores supplied camera pointer at offset 0. Its destructor processes other entries. No independent camera reference transfer is established here. | A borrowed camera passed to the scene and mesh renderer needs an external lifetime proof. A successful scoped call is insufficient. |
+| screenToTerrain 746420 / projection and camera shake | Tactical projection/picking consumes the view's original camera state. Scripts and shake can alter its pose. | An isolated renderer camera cannot replace the authoritative view slot. Confirm input stability, script cuts and shake separately. |
+| Reset_Device 9082b0 | Releases streams, dynamic buffers, textures and backend resources before reset; failed reset can return before re-acquisition. | Reset request counters do not establish device epoch or liveness. Need Windows map-change and reset trace and an owner-thread release/reacquire proof. |
+
+The supported development order is still normal-frame observation,
+a verified isolated identical-frame route, then a presentation clone.
+No native extra render candidate can be safely called now. The limiter
+only offers time, and the scene path mutates visibility and renderer
+resources. An isolated route must prove no repeated input, logic,
+scripts, clock, particles, lighting, APT or post-FX mutation and complete
+restoration. A preflight budget can reject an offer but cannot guarantee
+completion of an already-started draw. Overrun must prevent future offers.
+
+### WW3D clock audit
+
+The pinned inspector independently rechecked all six CALLs, all eleven
+direct display-clock loads, both display-clock stores and the body of
+8fd310. That function stores old current at VA 133f424 and its argument
+at VA 133f420. Direct display clock VA 12f8064 is distinct.
+
+| Call RVA / caller | Source clock and writes | Effects and operating context | Status for interpolation |
+| --- | --- | --- | --- |
+| 6f40f4 / W3DDisplay::draw | 12f8064 plus one frame length at 6f40ef, then WW3D Sync | Fast branch runs camera movements and returns before ordinary inner draw. Branch excludes client-frozen and mode conditions; external cutscene behavior remains untested. | Display and animation clocks mutate. Exclude from visual replay. |
+| 6f413d / same | 12f8064 plus frame length × client delta at 6f4138, then WW3D Sync | Frozen client delta is zero; terrain tracks can update before the store and draw selection follows. No proof that reentering would skip particles, UI, effects or script-side work. | Normal producer only. Observe without calling twice. |
+| 782f61 / renderer helper 782ed0 | Reads 1306968, saves WW3D pair in 130695c/1306958, then Sync; also clears 1346dd8 | Distinct renderer accumulator context; no runtime evidence for pause, cutscene or scene mapping. | Do not merge clocks. |
+| 782fa9 / same | 1306960 accumulator and wall-clock-driven clamp/steps; Sync and writes 1306968 | Renderer-specific time movement. No evidence that it represents normal logic time or preserves UI/effects across repeated invocation. | Exclude until its callers and Windows transitions are classified. |
+| 78303e / helper 783010 | Reads saved old clock 1306958; Sync; clears 1346dd8 and 12d7180 | Existing conditional restore route changes renderer state. Pause/cutscene meaning unproved. | Not a generic restoration primitive. |
+| 78304a / same | Reads saved current 130695c; second Sync restores pair ordering | Impacts shared animation time; side effects belong to the enclosing caller. | Do not invoke for interpolation. |
+
+Each CALL's direct write is to the shared visual pair. No direct
+authoritative logic step occurs inside Sync itself. Particles, effects,
+UI and logic behavior of the complete call chains cannot be inferred
+from its body. In particular zero delta does not make Draw replay-safe.
+
+| Direct reader RVA | Operation after load of 12f8064 | Proven scope |
+| --- | --- | --- |
+| 75b2e0 | Returns loaded value | Getter; downstream effects unknown |
+| 75c948 | Stores instance +9ch and dispatches client slot +68h | Initialization/instance stamp; no global write |
+| 76b831 | Compares instance +9ch, may clear +1fch | Model state selection |
+| 76c2ac | Saves previous instance +9ch, then stamps | Model animation advancement |
+| 76caf0 | Only calls stale dispatch when stamp differs | Conditional update; visual state may change |
+| 76eb10 | Compares subobject +90h, may call 24f5f | Secondary accessor; function label not assigned from overlapping ledger row |
+| 76eb51 | Same stamp check inside indexed string accessor | Query can still dispatch a stale update |
+| 76ebf8 | Same check inside animation formatter | Query can still dispatch a stale update |
+| 76eda0 | Same check before frame-range output | Query can still dispatch a stale update |
+| 773570 | Stores inverted clock to +9ch | Explicit cache invalidation; no global write |
+| 77b589 | Conditional stale dispatch before mesh/state access | Visual/model path; not a pure read of visuals |
+
+These are static classifications. Independent pause, cutscene and
+fast-forward traces are still needed before treating any consumer as
+safe to replay. No clock owner or value changes in 0.20.

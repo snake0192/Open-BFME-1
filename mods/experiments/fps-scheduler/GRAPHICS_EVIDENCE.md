@@ -119,3 +119,20 @@ entries used by that test attack. The weapon definitions are for
 separating clip progression from actual hit cadence. See the native
 animation follow-up in RENDER_EVIDENCE.md. The required campaign assets
 are absent from the repository. G-01 remains deferred.
+
+## 0.20-dev read-only asset helper
+
+Run Start-ModernAssetDiagnosis.ps1 from the 0.20 package. It defaults
+to the managed copy and accepts -Installation for manual selection.
+It exports local metadata: BIG provenance, possible Object/ChildObject,
+FXList, particle and weapon definitions, candidate overrides and
+supported W3D animation header frame/rate information. It rejects
+unsafe archive entries and skips symbolic links/reparse points.
+Loose INI paths and archive member provenance stay visible so
+conflicting definitions can be compared manually.
+
+This is a candidate inventory. Arbitrary BIG precedence, effective
+inheritance and patch merge order are not inferred. Runtime spell or
+cutscene choice, hit timing, exact material and light provenance can
+still require the Moria save and matching trace. No game asset is
+extracted or transferred. G-02 and G-03 remain unmodified.

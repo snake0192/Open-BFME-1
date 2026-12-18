@@ -2,6 +2,37 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.20-dev normal-frame diagnostics checkpoint
+
+Reference 9cc079410791a34b62f838127ab2efb12afb1a83, green
+[CI 50158398387](https://github.com/snake0192/Open-BFME-1/actions/runs/50158398387).
+0.18 remains the latest in-game Windows evidence. The archived 0.19
+comparison remains available and does not require a separate routine
+test because 0.20 inherits its limiter probe.
+
+725a0cff9b adds normal-frame inner Display Draw and Cleanup wall
+times, camera transform/viewport sampling and native reset-request
+counts. The optional JSONL/launcher/PresentMon correlator checks
+PID, executable hash, process start, QPC and exact capture files.
+02e64281a2 moves the camera site after the existing HorPlus hook.
+56aa367938 adds bounded W3D animation header reads to the local
+BIG/INI asset inventory and CSV integrity checks. No extra visual
+pass, live camera substitution, global clock mutation or resource
+lease is enabled. The native integration decision and clock audit
+are in RENDER_EVIDENCE.md. The asset scope is in GRAPHICS_EVIDENCE.md.
+
+Local CSV validation, 55 Python tests, 14 C++03 programs, three
+ASan/UBSan fixtures and PowerShell parsing passed. All seven jobs passed for
+02e64281a26b7ccd8a216095138b8c8c1c39b6f7 in
+[CI 50241807062](https://github.com/snake0192/Open-BFME-1/actions/runs/50241807062),
+including compiled detours, native i386, Windows launcher and the
+BIG/W3D and pairing fixtures. The compiled synthetic session emitted
+one Draw envelope, 126 Cleanup spans and one camera pose, and
+retained startup and wait-loop checks.
+The [0.20-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50241807062/artifacts/17202324037)
+has archive SHA-256 92a20f95712cd9ea768c59d131fdfb1f0b708703ddf1002321f7372920cd4ab8.
+No live 0.20 Windows results are available.
+
 ## 0.19-dev limiter timing checkpoint
 
 Reference fb9667e7dc6d7088bdaa2d14dfa8bbd8b1d40900, verified by
