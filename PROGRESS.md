@@ -12,6 +12,25 @@ the COM swap-chain configuration. The camera fixture covers legitimate
 and foreign slot overwrites with an explicit quiescence requirement.
 See RENDER_EVIDENCE.md for the call graph and remaining live gates.
 
+Locally, CSV validation, 58 Python tests, 16 C++03 test programs and
+the ASan/UBSan native presentation fixture passed. The first package
+run 50340709085 failed when Unicorn reused the translated version of a
+fixture stub whose return instruction bytes were rewritten between
+updates. Distinct return stubs fixed the regression. The compiled
+MSVC 7.1 probe also passed the corrected Unicorn test locally using
+Wibo and a GNU PE link for the standalone probe.
+
+All seven jobs passed for package commit
+cdcefb19046397774e1dc9cb2ea0684ce7b15ee3 in
+[CI 50342876582](https://github.com/snake0192/Open-BFME-1/actions/runs/50342876582),
+including i386, sanitizers, compiled-payload Unicorn and Windows launcher.
+[0.24-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50342876582/artifacts/17248121770).
+GitHub ZIP SHA-256
+`45faa92123130f8e74a805381f03b3f0484047158d466b5bfea9f7086ca1ab6e`.
+The CI package contains its manifest and internal checksum list.
+The workspace download returned HTTP 403. No real Windows game
+session has been run for this revision.
+
 ## 0.23-dev BFME event adapter
 
 Reference 177d7b2355629c80a8d068694b902550639fd1d9 passed all seven jobs
