@@ -1,19 +1,18 @@
-# Next steps — BFME Modern 0.23-dev
+# Next steps — BFME Modern 0.24-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
 ## Next Windows checkpoint
 
-1. No repeat of the 0.19–0.21 diagnosis is needed for routine acceptance.
-   The 0.21 measurements cover those scopes. If checking the 0.22 package,
-   start the isolated copy and confirm its version, EXE hash and normal
-   Moria startup. There is no new in-game presentation switch.
-2. Qualify the 0.23 event adapter for real BFME. Prove successful
-   EndScene independently of reachability of 909039 and verify helper
-   958910, swap-chain mode and compatible non-MSAA backbuffers. Verify
-   full overwrite after denied/failed extra Present and legal release
-   at every Reset/map/teardown entry. Test on a real D3D9 driver before
-   enabling an experimental launcher option.
+1. For 0.24 acceptance, start the isolated copy in windowed mode with
+   diagnostics, play a short session and exit. Inspect device_end_scene
+   HRESULTs and matched_present in the JSON report. Save/load or a map
+   change can extend this single session. An Alt+Tab with no reset is
+   not evidence of reset recovery.
+2. Before capture, close the reset/destroy/map lifetime proof and
+   establish normal overwrite on a windowed one-buffer DISCARD swap
+   chain. Use actual EndScene HRESULT and same-device evidence. Only
+   after that may a gated capture/replay candidate be qualified.
 3. Before Stage B, prove the mesh renderer is quiescent at camera swap
    and identify its restoration/release fence. Verify tactical projection
    and sample identity through map change and recovery. Keep native

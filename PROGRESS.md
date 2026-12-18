@@ -2,6 +2,16 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.24-dev native evidence and renderer qualification
+
+Reference a21b066dfc62aaf444d0193fd74994c86fcd84e5, all seven jobs
+passed in [CI 50332827761](https://github.com/snake0192/Open-BFME-1/actions/runs/50332827761).
+This build exposes actual D3D9 EndScene HRESULTs and same-device
+correlation in the existing diagnostics. Dormant replay now checks
+the COM swap-chain configuration. The camera fixture covers legitimate
+and foreign slot overwrites with an explicit quiescence requirement.
+See RENDER_EVIDENCE.md for the call graph and remaining live gates.
+
 ## 0.23-dev BFME event adapter
 
 Reference 177d7b2355629c80a8d068694b902550639fd1d9 passed all seven jobs

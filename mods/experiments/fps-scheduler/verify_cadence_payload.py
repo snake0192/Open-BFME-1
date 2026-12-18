@@ -1,4 +1,5 @@
 """Run compiled cadence detours through the analyzer with synthetic x86 imports."""
+import json
 import argparse
 import re
 import struct
@@ -97,10 +98,11 @@ def verify(executable):
     # Mock End_Scene's device-dependent body around the original Present
     # dispatch. Both installed observer pairs and Present's CALL stay live.
     entry = 0x908fe0
-    prefix = bytes.fromhex("5333db")  # push ebx; xor ebx,ebx
-    for target in (0x909039,0x9090ec,0x90921c):
+    prefix = bytes.fromhex("5333dba134053401")  # push ebx; xor ebx,ebx; load device
+    for target in (0x909005,0x909039,0x9090ec,0x90921c):
         prefix += b"\xe8"+struct.pack("<i",target-(entry+len(prefix)+5))
     cpu.mem_write(base+entry, prefix+bytes.fromhex("5bb880400300c3"))
+    cpu.mem_write(base+0x90901d, b"\x5e\xc3")  # pop esi; ret
     cpu.mem_write(base+0x9090f2, b"\xc3")
     cpu.mem_write(base+0x909221, b"\xc3")
     cpu.mem_write(base+0x90904e, b"\xc3")
@@ -108,7 +110,19 @@ def verify(executable):
     write_word(0x1340534,device)
     write_word(device,vtable)
     write_word(vtable+0x44,present)
+    device_end = callbacks+0x120
+    write_word(vtable+0xa8,device_end)
+    cpu.mem_write(device_end, bytes.fromhex("31c0c20400"))
     cpu.mem_write(present, bytes.fromhex("b868087688c21400"))
+    alternate_device = device+4
+    write_word(alternate_device,vtable)
+    switch_device = False
+
+    def change_device(machine, address, *_):
+        if switch_device:
+            write_word(0x1340534,alternate_device)
+
+    cpu.hook_add(UC_HOOK_CODE, change_device, begin=base+0x909039, end=base+0x909039)
     native_clock, native_sleep = callbacks+0x200, callbacks+0x210
     clock_samples = iter((119, 120))
     sleeps = []
@@ -161,7 +175,12 @@ def verify(executable):
             run(0x74260e,0x742647)
         if update == 3:
             thread = 20
+        switch_device = update == 5
+        end_result = 0x88760868 if update == 4 else 0
+        cpu.mem_write(device_end, b"\xb8"+struct.pack("<I",end_result)+b"\xc2\x04\x00")
         run(0x8fd893, 0x8fd8a4)
+        write_word(0x1340534,device)
+        switch_device = False
         thread = 19
         if update == 4:
             run(0x6eb67b, 0x6eb680)
@@ -184,7 +203,7 @@ def verify(executable):
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.23-dev"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.24-dev"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
@@ -206,6 +225,10 @@ def verify(executable):
     assert report["limiter_wait_span"] == {
         "samples":1, "durations_ms":{"p50":0.01,"p95":0.01,"p99":0.01,"max":0.01},
     }
+    device_results = [json.loads(line) for line in lines if '"device_end_scene"' in line]
+    assert report["device_end_scene"] == {"hresults":{"0x00000000":125, "0x88760868":1}, "matched_present":125}
+    assert len(device_results) == 126
+    assert sum(r["hresult"] == 0 and r["matched_present"] == 1 for r in device_results) == 124
     print("Compiled cadence payload: 126 reported End_Scene spans; context exclusions accounted for.")
 
 

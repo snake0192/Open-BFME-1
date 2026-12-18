@@ -21,6 +21,7 @@ typedef int (__cdecl *Flush)(FILE *);
 #define network (*(void **)0x012F7714)
 #define anim (*(unsigned *)0x0133F420)
 #define previous_frame_time (*(unsigned *)0x012ed518)
+#define d3d_device (*(unsigned volatile *)0x01340534)
 #define frame_stamp (*(unsigned *)0x0133F434)
 struct LimiterSpan {
     Tick begin, end;
@@ -33,6 +34,7 @@ struct Sample {
 struct RenderEndSpan {
     Tick begin, end, presentBegin, presentEnd;
     unsigned stamp, flip, returnEax, valid, presentState, hresult;
+    unsigned endDevice, deviceEndState, deviceEndResult, presentDeviceMatch;
 };
 struct StageSpan {
     Tick begin, end;
@@ -94,6 +96,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_render_end_begin(unsigned 
     if(renderPending) {renderPending=2;hit(Nested);return;}
     if(span.valid) {hit(Duplicate);return;}
     span.presentState=0;
+    span.deviceEndState=span.presentDeviceMatch=0;
     span.stamp=frame_stamp;
     span.flip=flip;
     if(!qpc(&span.begin) || span.begin<updateStarted) {hit(BeginClock);return;}
@@ -121,6 +124,22 @@ extern "C" __declspec(dllexport) unsigned __cdecl modern_intro_gate(unsigned eax
     return skip && skip[0]=='1' && !skip[1] ? eax & ~255u : eax;
 }
 
+// Read-only inner COM result. Both callbacks belong to the same checked
+// owner-thread wrapper invocation, independent of the wrapper's return EAX.
+extern "C" __declspec(dllexport) void __cdecl cadence_device_end_begin(unsigned device) {
+    if(state!=1 || tid()!=owner || !updatePending || updateFault || renderPending!=1) return;
+    RenderEndSpan &span=renderEnds[count];
+    span.deviceEndState=span.deviceEndState || !device ? 3 : 1;
+    span.endDevice=device;
+}
+
+extern "C" __declspec(dllexport) void __cdecl cadence_device_end_result(unsigned hresult) {
+    if(state!=1 || tid()!=owner || !updatePending || updateFault || renderPending!=1) return;
+    RenderEndSpan &span=renderEnds[count];
+    span.deviceEndState=span.deviceEndState==1 ? 2 : 3;
+    span.deviceEndResult=hresult;
+}
+
 extern "C" __declspec(dllexport) void __cdecl cadence_present_begin() {
     if(state!=1) return;
     hit(PresentPre);
@@ -132,6 +151,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_present_begin() {
         span.presentState=3;
         hit(PresentRejected);return;
     }
+    span.presentDeviceMatch=span.deviceEndState==2 && span.endDevice==d3d_device;
     span.presentState=1;
 }
 
@@ -288,7 +308,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
         owner=tid();
         out=open_file(path,"a");
         if(!out) {state=2;return;}
-        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.23-dev\","
+        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.24-dev\","
                          "\"end_scene_hooks\":true,\"qfreq\":\"%I64u\"}\n",frequency)<0 ||
            !write_health() || flush_file(out)!=0) {state=2;return;}
         state=1;
@@ -347,6 +367,11 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
             "{\"ev\":\"end_scene_span\",\"seq\":%u,\"thread\":%u,\"begin\":\"%I64u\",\"end\":\"%I64u\",\"stamp\":%u,\"flip_arg\":%u,\"return_eax\":%u}\n",
             v.seq,owner,r.begin,r.end,r.stamp,r.flip,r.returnEax)<0) {state=2;return;}
             hit(Emitted);
+            if(r.deviceEndState==2 && print_file(out,
+                "{\"ev\":\"device_end_scene\",\"seq\":%u,\"thread\":%u,\"stamp\":%u,"
+                "\"hresult\":%u,\"matched_present\":%u}\n",
+                v.seq,owner,r.stamp,r.deviceEndResult,r.presentDeviceMatch)<0) {state=2;return;}
+
             if(r.presentState==2 && r.presentEnd<=r.end) {
                 if(print_file(out,
                     "{\"ev\":\"present_span\",\"seq\":%u,\"thread\":%u,\"stamp\":%u,"

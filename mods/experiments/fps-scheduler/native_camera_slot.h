@@ -90,6 +90,7 @@ public:
 
     bool bind(const Context &proof) {
         if(!current() || !clone_ || slot_ || fault_ || !allowedExtra(proof)) return false;
+        if(!host_.rendererQuiescent()) return false;
         void **slot=host_.meshCameraSlot();
         if(!slot || *slot==clone_ || !host_.liveCamera(*slot)) return false;
         previous_=*slot;
@@ -104,7 +105,13 @@ public:
         if(!slot_) return true;
         // A replaced renderer or unexpected writer invalidates the slot.
         // Leave the two owning references intact until the host can drain.
-        if(!current() || host_.meshCameraSlot()!=slot_ || *slot_!=clone_) {
+        if(!current() || host_.meshCameraSlot()!=slot_) {
+            fault_=true;
+            return false;
+        }
+        // A temporary non-quiescent point may be retried at the flush fence.
+        if(!host_.rendererQuiescent()) return false;
+        if(*slot_!=clone_ && !host_.ownsCameraSlotWrite(slot_,clone_,*slot_,epoch_)) {
             fault_=true;
             return false;
         }

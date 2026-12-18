@@ -1,6 +1,7 @@
 #include "native_camera_slot.h"
 #include "bfme_replay_host.h"
 #include <cassert>
+#include <cstring>
 
 #if defined(_MSC_VER) && defined(_M_IX86)
 #define COMCALL __stdcall
@@ -26,12 +27,17 @@ struct Cameras {
     int tactical, original, cloneObject;
     void *slot;
     float x;
-    bool fence;
-    Cameras():thread(7),epoch(1),clones(0),originalRefs(1),slot(&original),x(0),fence(false) {}
+    bool fence, quiescent, verifiedSubpass;
+    Cameras():thread(7),epoch(1),clones(0),originalRefs(1),slot(&original),x(0),fence(false),quiescent(true),verifiedSubpass(false) {}
     unsigned currentThread() const { return thread; }
     unsigned deviceEpoch() const { return epoch; }
     bool liveCamera(void *camera) const { return camera==&tactical || camera==&original; }
     void **meshCameraSlot() { return &slot; }
+    bool rendererQuiescent() const { return quiescent; }
+    bool ownsCameraSlotWrite(void **target,void *clone,void *value,unsigned e) const {
+        return verifiedSubpass && target==&slot && clone==&cloneObject &&
+               value==&tactical && e==epoch;
+    }
     bool retiredEpoch(unsigned e) const { return e<epoch && fence; }
     bool canRetireCamera(void *camera,unsigned e) const {
         return camera!=slot && (epoch==e || retiredEpoch(e));
@@ -58,8 +64,8 @@ struct Surface {
 struct Device {
     void **table;
     unsigned thread, epoch, copies, presents, creates, clock;
-    bool fence, failPresent, overrun, lost;
-    Surface back, saved;
+    bool fence, failPresent, overrun, lost, fullscreen, flipChain;
+    Surface back, saved, chain;
     unsigned currentThread() const { return thread; }
     unsigned deviceEpoch() const { return epoch; }
     void *device() { return this; }
@@ -75,6 +81,29 @@ static unsigned COMCALL release(void *surface) {
     Surface &s=*static_cast<Surface *>(surface);
     assert(s.refs);
     return --s.refs;
+}
+struct PresentParameters {
+    unsigned width, height, format, buffers, samples, quality, swap;
+    void *window;
+    int windowed, autoDepth;
+    unsigned depthFormat, flags, refreshRate, interval;
+};
+
+static int COMCALL parameters(void *chain,void *out) {
+    Surface &s=*static_cast<Surface *>(chain);
+    Device &d=*s.owner;
+    assert(s.refs==1);
+    const PresentParameters params={1280,720,21,1,0,0,d.flipChain ? 2u : 1u,
+                                    0,!d.fullscreen,0,0,0,0,0};
+    std::memcpy(out,&params,sizeof(params));
+    return 0;
+}
+static int COMCALL getChain(void *device,unsigned index,void **out) {
+    Device &d=*static_cast<Device *>(device);
+    assert(!index);
+    ++d.chain.refs;
+    *out=&d.chain;
+    return 0;
 }
 static int COMCALL describe(void *surface,ReplaySurfaceDesc *desc) {
     *desc=static_cast<Surface *>(surface)->desc;
@@ -115,6 +144,8 @@ static int COMCALL present(void *device,const void *src,const void *dst,void *wi
 
 static void replay(bool enabled,bool failPresent,bool overrun,bool lost) {
     void *deviceTable[35]={}, *surfaceTable[13]={};
+    deviceTable[14]=reinterpret_cast<void *>(&getChain);
+    surfaceTable[9]=reinterpret_cast<void *>(&parameters);
     deviceTable[17]=reinterpret_cast<void *>(&present);
     deviceTable[18]=reinterpret_cast<void *>(&backBuffer);
     deviceTable[28]=reinterpret_cast<void *>(&create);
@@ -125,7 +156,8 @@ static void replay(bool enabled,bool failPresent,bool overrun,bool lost) {
     host.table=deviceTable;
     host.thread=7;host.epoch=1;host.clock=16;
     host.failPresent=failPresent;host.overrun=overrun;host.lost=lost;
-    host.back.table=host.saved.table=surfaceTable;
+    host.back.table=host.saved.table=host.chain.table=surfaceTable;
+    host.chain.owner=&host;
     host.back.desc.format=21;host.back.desc.width=1280;host.back.desc.height=720;
     ReplayD3D9 calls;
     IdenticalFrameReplay<Device,ReplayD3D9> frame(host,calls,enabled);
@@ -144,10 +176,12 @@ static void replay(bool enabled,bool failPresent,bool overrun,bool lost) {
 }
 
 enum HostCase { OK, DISABLED, WRONG_THREAD, NO_FLIP, SWAPPED, FAIL_NORMAL, FAIL_EXTRA,
-                MULTISAMPLED, BAD_FORMAT, SHORT_WAIT, RESET_BEFORE_WAIT, CLOCK_WRAP };
+                MULTISAMPLED, BAD_FORMAT, SHORT_WAIT, RESET_BEFORE_WAIT, FULLSCREEN, FLIP_CHAIN, CLOCK_WRAP };
 
 static void bfmeHost(HostCase scenario) {
     void *deviceTable[35]={}, *surfaceTable[13]={};
+    deviceTable[14]=reinterpret_cast<void *>(&getChain);
+    surfaceTable[9]=reinterpret_cast<void *>(&parameters);
     deviceTable[17]=reinterpret_cast<void *>(&present);
     deviceTable[18]=reinterpret_cast<void *>(&backBuffer);
     deviceTable[28]=reinterpret_cast<void *>(&create);
@@ -157,17 +191,20 @@ static void bfmeHost(HostCase scenario) {
     Device device={};
     device.table=deviceTable;
     device.thread=7;device.epoch=1;
-    device.back.table=device.saved.table=surfaceTable;
+    device.back.table=device.saved.table=device.chain.table=surfaceTable;
+    device.chain.owner=&device;
     device.back.desc.width=1280;device.back.desc.height=720;
     device.back.desc.format=scenario==BAD_FORMAT ? 23 : 21;
     device.back.desc.multisample=scenario==MULTISAMPLED ? 2 : 0;
     device.failPresent=scenario==FAIL_EXTRA;
+    device.fullscreen=scenario==FULLSCREEN;
+    device.flipChain=scenario==FLIP_CHAIN;
     ReplayD3D9 calls;
     BfmeReplayHost<Device> host(device,calls,scenario!=DISABLED);
     if(scenario==WRONG_THREAD) device.thread=8;
     host.beginUpdate(1);
     const bool captures=scenario!=DISABLED && scenario!=WRONG_THREAD &&
-        scenario!=NO_FLIP && scenario!=SWAPPED && scenario!=MULTISAMPLED && scenario!=BAD_FORMAT;
+        scenario!=NO_FLIP && scenario!=SWAPPED && scenario!=MULTISAMPLED && scenario!=BAD_FORMAT && scenario!=FULLSCREEN && scenario!=FLIP_CHAIN;
     if(scenario!=NO_FLIP)
         assert(host.beforePresent(scenario==SWAPPED ? 0 : &device)==captures);
     host.afterPresent(&device,scenario==FAIL_NORMAL ? -1 : 0);
@@ -189,7 +226,7 @@ static void bfmeHost(HostCase scenario) {
     host.beginUpdate(2);
     assert(!host.beginWait(start,32,device.clock)); // No stale replay.
     device.thread=7;
-    assert(host.retire() && !device.back.refs && !device.saved.refs);
+    assert(host.retire() && !device.back.refs && !device.saved.refs && !device.chain.refs);
 }
 
 int main() {
@@ -207,6 +244,26 @@ int main() {
     assert(!slot.close() && host.clones==1 && host.originalRefs==2);
     host.slot=&host.original;host.fence=true;
     assert(slot.close() && !slot.hasCamera() && host.originalRefs==1 && !host.clones);
+    for(unsigned verified=0;verified<2;++verified) {
+        Cameras render;
+        NativeCameraSlot<Cameras,Cameras> transaction(render,render);
+        assert(transaction.prepare(&render.tactical,1,1,evidence()));
+        assert(transaction.bind(evidence()));
+        render.slot=&render.tactical;
+        render.verifiedSubpass=verified!=0;
+        render.quiescent=false;
+        assert(!transaction.restore() && !transaction.faulted());
+        render.quiescent=true;
+        assert(transaction.restore()==(verified!=0));
+        assert(render.slot==(verified ? &render.original : &render.tactical));
+        assert(render.originalRefs==(verified ? 1u : 2u));
+        if(!verified) {
+            ++render.epoch;
+            assert(!transaction.close());
+            render.fence=true;
+        }
+        assert(transaction.close() && !render.clones && render.originalRefs==1);
+    }
     replay(false,false,false,false);
     replay(true,false,false,false);
     replay(true,true,false,false);

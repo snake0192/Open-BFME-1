@@ -1,4 +1,4 @@
-# BFME Modern 0.23-dev unter Windows
+# BFME Modern 0.24-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -68,7 +68,7 @@ Engine-Update. `limiter_wait_span` misst verstrichene Zeit im
 CPU-Zeit. Durchläufe ohne Eintritt in die Warteschleife erzeugen
 keinen solchen Messwert. Die FPS-Auswahl bleibt gesperrt.
 
-## 0.23-dev testen
+## 0.24-dev testen
 
 1. Aktualisiere die isolierte Installation. Starte die deutsche Kampagne
    normal und lade den Moria-Spielstand. Aktiviere die Diagnose.
@@ -101,7 +101,7 @@ Moria mit Kamera und Kampf, eine belastete Passage, Alt+Tab,
 Speichern/Laden und ein Kartenwechsel. Der Asset-Bericht kann im
 selben Durchgang erstellt werden.
 
-0.23-dev enthält weiterhin den ursprünglichen Renderpfad. Die separat
+0.24-dev enthält weiterhin den ursprünglichen Renderpfad. Die separat
 getesteten Kamera- und Bildwiederholungs-Kandidaten sind nicht mit der
 Spielschleife verbunden und erscheinen nicht als FPS-Modus im Launcher.
 Der erfolgreiche 0.21-Diagnoselauf muss dafür nicht wiederholt werden.

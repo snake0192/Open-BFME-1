@@ -27,6 +27,26 @@ struct ReplayD3D9 {
     static void *method(void *object,unsigned slot) {
         return (*static_cast<void ***>(object))[slot];
     }
+    bool qualifiedSwapChain(void *device) const {
+        // Public SDK D3DPRESENT_PARAMETERS layout, independent of the
+        // engine's parameter block. The pointer-sized field is HWND.
+        struct Parameters {
+            unsigned width, height, format, buffers, samples, quality, swap;
+            void *window;
+            int windowed, autoDepth;
+            unsigned depthFormat, flags, refreshRate, interval;
+        };
+        typedef int (BFME_REPLAY_STDCALL *GetChain)(void *,unsigned,void **);
+        typedef int (BFME_REPLAY_STDCALL *GetParameters)(void *,Parameters *);
+        void *chain=0;
+        const int opened=reinterpret_cast<GetChain>(method(device,14))(device,0,&chain);
+        if(opened!=0 || !chain) return false;
+        Parameters parameters;
+        const int result=reinterpret_cast<GetParameters>(method(chain,9))(chain,&parameters);
+        release(chain);
+        return result==0 && parameters.windowed && parameters.buffers==1 &&
+               parameters.swap==1 && !parameters.samples;
+    }
     bool backBuffer(void *device,void *&surface) const {
         typedef int (BFME_REPLAY_STDCALL *Get)(void *,unsigned,unsigned,unsigned,void **);
         return reinterpret_cast<Get>(method(device,18))(device,0,0,0,&surface)==0 && surface;
@@ -104,7 +124,7 @@ public:
         epoch_=host_.deviceEpoch();
         device_=host_.device();
         busy_=true;
-        const bool ok=acquire(image_) && calls_.create(device_,image_,saved_) && current();
+        const bool ok=current() && calls_.qualifiedSwapChain(device_) && acquire(image_) && calls_.create(device_,image_,saved_) && current();
         const bool released=releaseBuffer();
         busy_=false;
         if(!ok || !released) fault_=true;

@@ -674,6 +674,9 @@ def build_cadence_probe(pe, feature_dir, probe=False):
             (0x74260e, "85c074358b0d58802f01"),
             (0xd3c6bc, "f012d300"),
             (0x43281c, "8a81b60b000084c00f8403010000"),
+            (0x909000, "a1340534018b085633db50891dc4053401ff91a80000008b3594053401"),
+            (0x909025, "e8e6f80400"),
+            (0x958910, "a180b2340185c0741f8b5424048b085652508bf0ff513885c07d0c6800df13015650e8194c1a005ec3"),
             (0x909033, "0f84b3000000a1340534018b105353535350ff52448b0d94053401")):
         if pe.read(site, len(bytes.fromhex(raw))) != bytes.fromhex(raw):
             raise SystemExit(f"cadence package: original boundary changed at {site:#x}")
@@ -683,6 +686,8 @@ def build_cadence_probe(pe, feature_dir, probe=False):
         (0x0006BC39, "cadence_sample", ()),
         (begin, "cadence_render_end_begin", ("stack_offset:0",), None, False, False, True),
         (end, "cadence_render_end_sample", ("eax",), None, False, False, True),
+        (0x909005, "cadence_device_end_begin", ("eax",), None, False, False, True),
+        (0x909017, "cadence_device_end_result", ("eax",), None, False, False, True),
         (0x909039, "cadence_present_begin", (), None, False, False, True),
         (0x909048, "cadence_present_sample", ("eax",), None, False, False, True),
         (0x432822, "modern_intro_gate", ("eax",), None, True, False, True),

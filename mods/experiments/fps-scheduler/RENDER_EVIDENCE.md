@@ -1255,3 +1255,49 @@ change which surface the next update sees. Qualify per swap chain,
 using actual GetPresentParameters and fresh GetBackBuffer, and begin
 with a verified windowed single-buffer device. Even DISCARD requires
 proof that the next normal render overwrites the entire surface.
+
+## 0.24-dev native qualification
+
+The named Research Report 06 was absent from the workspace attachments.
+The following results come from the requested hypotheses, the pinned
+BFME1 binary and matching reconstruction sources.
+
+* The diagnostic payload observes the actual EndScene receiver at
+  909005 and its HRESULT at 909017. The original COM call at 909011
+  stays in place. The existing preserving shim replays the displaced
+  instructions. Pairing is scoped to the owner-thread update and the
+  observed wrapper invocation. A separately reported device EndScene
+  HRESULT is correlated by update/frame identity with the original
+  Present entry and records whether the devices matched. This is
+  observation only. A scope without a matched normal wrapper return
+  is not published as a completed pair.
+* The complete helper at 958910 was pinned. The null COM dispatch
+  skips work. Slot +38h can raise through the error helper at afd550
+  after a negative HRESULT. Present entry is downstream of normal
+  helper return. Inner EndScene success by itself cannot authorize
+  capture. No native capture hook is installed.
+* The dormant replay backend reads GetSwapChain(0) and
+  GetPresentParameters through D3D9 COM. Qualification requires one
+  backbuffer, windowed DISCARD and no MSAA, plus the existing surface
+  and epoch checks. Qualification does not prove complete overwrite
+  or cooperative state after an extra Present.
+* Camera restoration now waits for quiescence. It accepts a different
+  slot content only if the host can attest the write belonged to this
+  exclusive pass, in the same slot and epoch. The three pinned writes
+  at 8fe6b9, 8fe775 and 7b6e8a explain why clone-pointer equality is
+  too restrictive across nested passes. They do not authenticate a
+  writer or provide a live fence. The fixture tests both accepted
+  sub-pass writes and rejected foreign writes.
+* 93a810 resolves to SortingRendererClass::Flush. Its matched body
+  drains state and releases references. WW3D's scene overload calls
+  the flush helper at 8fd840, which flushes meshes, consumes static
+  lists, flushes sorting, then calls Clear_Pending_Delete_Lists as a
+  separate operation. Skipping that last call alone does not isolate
+  queue ownership. A direct repeat of this call graph is ineligible.
+  No isolated scene dispatch or interpolated draw is enabled.
+
+Remaining live requirements include legal pre-Reset/Destroy release
+on every branch, confirmed reset result and requalifying the new
+epoch, map invalidation and real-driver proof of full overwrite
+after a failed or denied extra Present. The package can test the
+EndScene result observer while leaving those rendering paths dormant.
