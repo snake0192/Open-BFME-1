@@ -27,6 +27,20 @@ class PhaseBinary(unittest.TestCase):
             cls.image = evidence.pinned_image()
         cls.addClassCleanup(cls.image.close)
 
+    def test_native_dispatch_precedes_debug_and_client_services(self):
+        from native_draw_dispatch import FROZEN_DRAW, PROLOGUE, SITE, TAIL
+        boundaries = {
+            SITE: PROLOGUE,
+            FROZEN_DRAW: TAIL,
+            0x6E936: bytes.fromhex("8b0d6c072f01e8424ef9ff8ad88b068bceff908000000084db7420"),
+            0x3783: bytes.fromhex("e9c8373300"),
+            0x6EA70: bytes.fromhex("8bce897e30e8194bfaffeb08"),
+            0x6F40E3: bytes.fromhex("a164802f010305ccb12b0150a364802f01e817922000"),
+        }
+        for rva, encoding in boundaries.items():
+            with self.subTest(rva=hex(rva)):
+                self.assertEqual(self.image.get_data(rva,len(encoding)),encoding)
+
     def test_replay_host_retail_event_boundaries(self):
         # EndScene's HRESULT is overwritten, so reaching Present does
         # not provide the successful EndScene proof required for capture.

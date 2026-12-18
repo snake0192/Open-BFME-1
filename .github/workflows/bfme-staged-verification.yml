@@ -76,7 +76,7 @@ jobs:
         shell: bash
         run: |
           cd mods/experiments/fps-scheduler
-          python -m unittest -v test_display_update_gates.py
+          python -m unittest -v test_display_update_gates.py test_native_draw_dispatch.py
   inspect:
     needs: ledger
     runs-on: ubuntu-24.04
@@ -85,7 +85,7 @@ jobs:
       - run: python3 -m pip install -r tools/requirements.txt
       - name: Check retail construction, radar and GUI coordinates
         working-directory: mods/experiments/fps-scheduler
-        run: python3 -m unittest -v test_graphics_paths test_phase_binary test_frame_budget test_diagnostic_tools
+        run: python3 -m unittest -v test_graphics_paths test_phase_binary test_frame_budget test_diagnostic_tools test_native_draw_dispatch
       - name: Inspect phase boundaries
         run: |
           python3 mods/experiments/fps-scheduler/inspect_phase_boundaries.py > phase-boundaries.txt
