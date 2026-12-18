@@ -669,7 +669,9 @@ def build_cadence_probe(pe, feature_dir, probe=False):
             (0x9090ec, "8b0d20113401"),
             (0x90921c, "a19cf43301"),
             (0x909088, "3d69087688750c6a01e81af2ffff"),
-            (0x7425f9, "8b8e040100008b018d54241452ff5054a1e07f2f01"),
+            (0x7425f9, "8b8e040100008b018d54241452ff5054"),
+            # HorPlus already detours the preceding MOV at 742609.
+            (0x74260e, "85c074358b0d58802f01"),
             (0xd3c6bc, "f012d300"),
             (0x43281c, "8a81b60b000084c00f8403010000"),
             (0x909033, "0f84b3000000a1340534018b105353535350ff52448b0d94053401")):
@@ -693,7 +695,7 @@ def build_cadence_probe(pe, feature_dir, probe=False):
         (0x9090ec, "cadence_cleanup_begin", (), None, False, False, True),
         (0x90921c, "cadence_cleanup_end", (), None, False, False, True),
         (0x909088, "cadence_reset_requested", ("eax",), None, False, False, True),
-        (0x742609, "cadence_camera_pose", ("esi",), None, False, False, True),
+        (0x74260e, "cadence_camera_pose", ("esi",), None, False, False, True),
     ), probe=probe)
 
 

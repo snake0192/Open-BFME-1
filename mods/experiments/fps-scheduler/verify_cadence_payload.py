@@ -157,7 +157,8 @@ def verify(executable):
             write_word(camera,0x113c668)
             write_word(camera+0x18,0x3f800000)
             cpu.reg_write(UC_X86_REG_ESI, view)
-            run(0x742609,0x74260e)
+            cpu.reg_write(UC_X86_REG_EAX, 0)
+            run(0x74260e,0x742647)
         if update == 3:
             thread = 20
         run(0x8fd893, 0x8fd8a4)

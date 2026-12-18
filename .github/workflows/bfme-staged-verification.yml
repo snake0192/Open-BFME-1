@@ -307,7 +307,7 @@ jobs:
 
           with pefile.PE("build/modern010/lotrbfme.exe") as image:
               cave = next(s for s in image.sections if s.Name.rstrip(b"\0") == b".bfmemod")
-              for site in (0x6bc2b, 0x6bc39, 0x8fd893, 0x8fd89f, 0x909039, 0x909048, 0x432822, 0x6bf4a, 0x6bf6b, 0x6eb500, 0x6eb67b, 0x6eb984, 0x6eb9a8, 0x9090ec, 0x90921c, 0x909088, 0x742609):
+              for site in (0x6bc2b, 0x6bc39, 0x8fd893, 0x8fd89f, 0x909039, 0x909048, 0x432822, 0x6bf4a, 0x6bf6b, 0x6eb500, 0x6eb67b, 0x6eb984, 0x6eb9a8, 0x9090ec, 0x90921c, 0x909088, 0x74260e):
                   jump = image.get_data(site, 5)
                   assert jump[0] == 0xe9, hex(site)
                   target = site + 5 + struct.unpack("<i", jump[1:])[0]
