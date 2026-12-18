@@ -268,7 +268,7 @@ def verify(executable, capture_probe=False):
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.28-dev"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.29-dev"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
@@ -302,9 +302,72 @@ def verify(executable, capture_probe=False):
     print("Compiled cadence payload: 126 reported End_Scene spans; context exclusions accounted for.")
 
 
+def verify_overlay(executable):
+    """Run the actual linked source split through the installed entry."""
+    from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_EFLAGS, UC_X86_REG_EDX
+
+    with pefile.PE(str(executable)) as pe:
+        base=pe.OPTIONAL_HEADER.ImageBase
+        mapped=pe.get_memory_mapped_image()
+        size=pe.OPTIONAL_HEADER.SizeOfImage
+        entry=0x40ee90
+        target=entry+5+struct.unpack("<i",pe.get_data(entry+1,4))[0]
+        gate=pe.get_data(target,10)
+        assert gate[:3]==bytes.fromhex("9c803d")
+        marker=struct.unpack_from("<I",gate,3)[0]
+        assert pe.get_data(marker-base,1)==bytes(1)
+
+    for mode, countdown, fade, key, expected in (
+            (0,3,0x3f000000,1,None),(2,3,0x3f000000,1,None),
+            (1,3,0x3f000000,1,0xffffffff),(1,0,0x3f000000,1,0x7fffffff),
+            (1,0,0x7fc00000,1,None),(1,1,0x3f000000,2,None)):
+        cpu=Uc(UC_ARCH_X86, UC_MODE_32)
+        cpu.mem_map(base,(size+4095)&~4095)
+        cpu.mem_write(base,mapped)
+        cpu.mem_map(0,4096)
+        owner, stack, returned=0x200000,0x201000,0x202000
+        cpu.mem_map(owner,3*4096)
+        cpu.mem_write(marker,bytes([mode]))
+        cpu.mem_write(owner+0x10c,struct.pack("<i",countdown))
+        cpu.mem_write(owner+0x11c,struct.pack("<III",fade,1,0))
+        cpu.mem_write(owner+0x134,struct.pack("<I",key))
+        before=bytes(cpu.mem_read(owner,0x138))
+        helper=base+0x40e2f0
+        cpu.mem_write(helper,bytes.fromhex("c20c00"))
+        called=[]
+
+        def draw(machine,address,*_):
+            sp=machine.reg_read(UC_X86_REG_ESP)
+            this=machine.reg_read(UC_X86_REG_ECX)
+            args=struct.unpack("<III",machine.mem_read(sp+4,12))
+            called.append((this,args))
+            machine.reg_write(UC_X86_REG_EAX,0xabc00000)
+            machine.mem_write(0x34,bytes.fromhex("efbeadde"))
+
+        cpu.hook_add(UC_HOOK_CODE,draw,begin=helper,end=helper)
+        sp=stack+0x800
+        cpu.mem_write(sp,struct.pack("<I",returned))
+        cpu.mem_write(0x34,bytes.fromhex("efcdab00"))
+        regs={UC_X86_REG_ESP:sp,UC_X86_REG_ECX:owner,UC_X86_REG_EAX:11,
+              UC_X86_REG_EDX:22,UC_X86_REG_EFLAGS:0x647}
+        for reg,value in regs.items():
+            cpu.reg_write(reg,value)
+        stop=returned if mode==1 else base+entry+9
+        cpu.emu_start(base+entry,stop,count=2000)
+        assert cpu.reg_read(UC_X86_REG_EIP)==stop
+        assert bytes(cpu.mem_read(owner,0x138))==before
+        assert bytes(cpu.mem_read(0x34,4))==bytes.fromhex("efcdab00")
+        assert called==([] if expected is None else [(owner+0x120,(owner,1,expected))])
+        if mode==1:
+            for reg,value in regs.items():
+                assert cpu.reg_read(reg)==value+(4 if reg==UC_X86_REG_ESP else 0)
+    print("Compiled overlay: stock continuation and read-only marked draw ABI verified.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     executable = parser.parse_args().executable
     verify(executable)
     verify(executable, capture_probe=True)
+    verify_overlay(executable)

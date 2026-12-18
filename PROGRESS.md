@@ -2,6 +2,18 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.29-dev source-level boundary and FPS stop decision
+
+Reference 113e0593fa0885ceca2bef64799eb9f736730c1f passed
+[CI 50390734471](https://github.com/snake0192/Open-BFME-1/actions/runs/50390734471).
+The 064 C++ overlay split compiles into the real hybrid payload and
+reuses the existing draw record without advancing it on the marked
+path. The original path retains its retail update. The existing
+marker remains zero and has no in-game writer. The full UI/APT,
+scene queue, timing and camera ownership contracts leave no
+qualified gameplay FPS mode. Record the comparison and stop
+decision in RENDER_EVIDENCE.md. No repeat Windows baseline needed.
+
 ## 0.28-dev native display isolation
 
 Reference b2f165558f261298b186af6d28c9909d601a503e passed

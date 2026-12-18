@@ -317,7 +317,10 @@ def build_feature(pe, source, entry, hooks, probe=False, defines=()):
     returns non-zero to swallow the call and `ret` that many argument bytes
     instead of running the function. A fifth element opts into replacing EAX
     with the payload's return value. A sixth element selects ECX instead.
-    A seventh element preserves x87/SSE and LastErrorValue. See PE.shim."""
+    A seventh element preserves x87/SSE and LastErrorValue. An eighth
+    element is the checked marker VA for a void entry with no stack
+    arguments. Only that marker can replace the entire original call.
+    See PE.shim."""
     with tempfile.TemporaryDirectory() as tmp:
         stem = Path(source).stem
         obj = compile_payload(source, Path(tmp) / f"{stem}.obj", probe=probe,
@@ -342,9 +345,21 @@ def build_feature(pe, source, entry, hooks, probe=False, defines=()):
         preserve_fp = hook[6] if len(hook) > 6 else False
         if name not in entries:
             raise SystemExit(f"{Path(source).name} exports {sorted(entries)}, not {name}")
-        start = pe.detour_call(target, entries[name], args=args,
-                               swallow_ret=swallow_ret, replace_eax=replace_eax,
-                               replace_ecx=replace_ecx, preserve_fp=preserve_fp)
+        marker = hook[7] if len(hook) > 7 else None
+        if marker is not None:
+            # At a void, zero-stack-argument entry, replace the entire
+            # original only for the exact marker. The normal arm restores
+            # flags before executing the relocated original instructions.
+            start_va = pe.image_base + pe.next_rva()
+            prefix = b"\x9c\x80\x3d" + struct.pack("<I", marker) + b"\x01"
+            callback = pe.shim(entries[name], start_va+11, args=args, preserve_fp=True)
+            body = prefix + b"\x75" + bytes([len(callback)+2])
+            body += b"\x9d" + callback + b"\xc3\x9d"
+            start = pe.detour(target, payload=body)
+        else:
+            start = pe.detour_call(target, entries[name], args=args,
+                                   swallow_ret=swallow_ret, replace_eax=replace_eax,
+                                   replace_ecx=replace_ecx, preserve_fp=preserve_fp)
         detours.append(dict(target=target, entry=name, code_rva=start,
                             code_len=pe.cave_rva + pe.cave_used - start))
     return dict(code_rva=rva, code_len=len(blob), detours=detours)
@@ -654,6 +669,21 @@ def build_native_draw_dispatch(pe, feature_dir, probe=False):
                 code_len=sum(d["code_len"] for d in detours), detours=detours)
 
 
+def build_overlay_presentation(pe, feature_dir, probe=False):
+    """Reuse an existing overlay image record without advancing its lifetime."""
+    marker = render_update_marker(pe)
+    for site, encoding in (
+            (0x40ee90, "568bf1d9861c010000"),
+            (0x40e2f0, "83ec0c578b3985ff74658b4424183b4114755c")):
+        original = bytes.fromhex(encoding)
+        if pe.read(site, len(original)) != original:
+            raise SystemExit(f"overlay presentation: unexpected boundary at {site:#x}")
+    return build_feature(pe, feature_dir / "src/overlay_presentation.cpp",
+                         "overlay_presentation", (
+        (0x40ee90, "overlay_presentation", ("ecx",), None, False, False, True, marker),
+    ), probe=probe, defines=(f"OVERLAY_MARKER={marker:#x}",))
+
+
 def build_display_update_gates(pe, feature_dir, probe=False):
     """Requires 060 earlier in the same build. Reuse its exact zero marker."""
     import importlib.util
@@ -854,6 +884,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "064-overlay-presentation": (build_overlay_presentation,
+                                 "dormant overlay draw separation; requires 060"),
     "063-native-draw-dispatch": (build_native_draw_dispatch,
                                  "dormant native draw route; requires 060"),
     "062-display-update-gates": (build_display_update_gates,

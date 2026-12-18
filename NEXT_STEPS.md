@@ -1,22 +1,17 @@
-# Next steps — BFME Modern 0.28-dev
+# Next steps — BFME Modern 0.29-dev
 
-The 0.28 package has a dormant native Draw route with clock and
-frozen-loop isolation. The 0.26 Capture and standalone replay tests
-are outside this architecture.
+The hybrid now compiles and emulates a source-level overlay draw split.
+The rest of the full Draw still lacks safe state ownership across a
+second frame. Stop the existing 60-FPS patch sequence here. No new
+gameplay mode or Windows baseline test is required.
 
-* A first active candidate must identify a campaign-safe boundary for
-  UI/APT, shroud/Taint, and scene/particle state. Pick a narrow
-  source-level split if it gives stronger ownership guarantees than
-  separate binary gates at the remaining shared callsites.
-* Qualify higher-rate outer-loop services before connecting a deadline
-  scheduler. Preserve the native limiter inputs, six phases, client
-  counter and phase-1 retry semantics. A marker writer must fall back
-  before entering unqualified or stale contexts.
-* For smooth camera motion, prove restoration of projection and
-  culling state and leave scripted waypoint progression on its normal
-  clock. The nine known ratio sites include animation consumers, so a
-  global ratio write requires additional qualification.
+A separate decision is needed before resuming the FPS goal. The
+smallest meaningful scope is a source-owned display/presentation
+slice with the original client cadence and explicit UI, scene and
+camera lifetimes. See the architecture comparison in RENDER_EVIDENCE.md.
 
-For the current package, a short ordinary Moria launch, camera motion
-and save/load can check compatibility. The launcher exposes the original
-mode. There is no experimental 60-FPS test in this build.
+Independent work remains available in the isolated Windows launcher,
+original-rate frame pacing, and narrowly reproduced visual bugs.
+G-02 needs the specific Moria effect and overrides. G-03 needs the
+effective clip metadata and hit timing to protect the attack cadence.
+Retain existing replay, cadence, snapshot and synchronization evidence.

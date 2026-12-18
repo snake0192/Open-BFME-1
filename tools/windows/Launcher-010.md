@@ -1,4 +1,4 @@
-# BFME Modern 0.28-dev unter Windows
+# BFME Modern 0.29-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -149,3 +149,9 @@ Originalmodus starten, kurz in Moria scrollen und einen Spielstand in
 der Testkopie speichern und laden. Ein 60-FPS-Spieltest ist mit diesem
 Paket nicht vorgesehen. Der ältere 0.26-Capture-Test ist für den nativen
 Loop nicht erforderlich.
+
+## 0.29-dev
+
+Der Launcher bietet den Originalmodus. Der kompilierte Overlay-
+Versuch ist im Spiel inaktiv. Ein wiederholter Baseline-Test ist
+für diesen Stand nicht erforderlich.

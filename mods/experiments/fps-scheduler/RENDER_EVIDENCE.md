@@ -1562,3 +1562,72 @@ separating command consumption from drawing has not been proven safe.
 In contrast, the new terrain-track bypass excludes a known release
 path: the matched update can remove a track from the used list and
 return it to the free list even during a frozen draw.
+
+## 0.29-dev architecture decision and source experiment
+
+Reviewed the matched GameEngine_execute.cpp and GameEngineUpdate.cpp
+outer pacing and client phase paths, GameEngineFramePacing.cpp client
+and network work, W3DDisplayDraw.cpp and W3DDisplayRva006EB500.cpp,
+W3DViewUpdateCameraMovementsBfme.cpp, RTS3DSceneCustomizedRender.cpp,
+WW3DRenderScene.cpp, the overlay owner and APT arena body, and the
+terrain/particle/shroud/Taint calls they reach. Report 07 remains the
+starting hypothesis. The 0.28 tests established clock isolation on a
+marked dispatch but do not validate the full call graph.
+
+### Binary and C++ alternatives actually tried
+
+The binary 063 route enters the retail frozen Draw while skipping the
+client/logic prefix. With 060/062 and the newer Sync and frozen-repeat
+gates it avoids those updates in installed-code Unicorn tests. It
+does not isolate the outer GameEngine::execute services, APT arena,
+renderer queues, or view state. Entering the inner display body
+would bypass the explicit Sync call and still run those shared
+subsystems. Raising the outer iteration rate would change timing
+inputs outside the gated function.
+
+The separate 064 C++ experiment reconstructs the rendering half
+of the overlay owner at 40ee90. The exact zero-based marker branches
+to the original prologue for all values other than 1. On a marked
+call it reads the existing image record and alpha at +120 and +11c,
+derives its color, and invokes the original key-checked renderer
+at 40e2f0 with its three arguments and RET 12. It does not decrement
+the countdown or fade, zero the record, retain pointers, or change
+the update path. This is a deliberately narrow current-state redraw;
+it does not need to reproduce the next frame's fade decrement.
+VC7.1 compiled and linked the CRT-free overlay into the hybrid cave
+after adapting the native thiscall explicitly. The installed PE
+test executes both branches and checks the frame state, registers,
+EFLAGS, stack, LastErrorValue, and call arguments with a mocked
+native draw callee. It does not qualify live resource lifetime.
+
+The successful small boundary demonstrates that the hybrid can host
+isolated C++ replacements. Moving matched large functions as-is
+would preserve their coupling: APT 892040 drains and repopulates
+the arena, scene dispatch queues particles and flushes release
+lists, and shroud and Taint run on the inner display path. Their
+state must be published or consumed with explicit ownership.
+Camera movement also combines scripted progression with the
+view/projection subsequently read by picking and culling. Matching
+a function's bytes alone does not provide those contracts.
+
+### Stop decision and independent improvements
+
+Choose a source-level split for the narrow scheduling/display slice
+if native 60 FPS is pursued again: GameEngine execute/client phase,
+W3DDisplay/View, scene queue submission/retirement, and the relevant
+APT, particle and visibility endpoints. This does not require
+rebuilding game logic, campaigns, assets or D3D9. The hybrid remains
+economic for self-contained rendering changes with pinned native
+contracts. Continuing the global FPS target by adding independent
+binary gates around shared render ownership is not economic on the
+current evidence. There is no automatic follow-up 60 FPS cycle.
+
+G-02 can proceed independently once the active Moria effect and its
+asset overrides are identified. G-03 needs effective clip/rate and
+hit cadence evidence before changing any visual multiplier.
+Graphics-quality and UI changes can use the existing isolated
+installation and compare one change at a time. Frame pacing work
+can use the existing PresentMon and cadence baselines at the
+original rate. Windows launcher/install compatibility remains
+independently testable. No visual or gameplay fix was claimed
+for these items in this package.
