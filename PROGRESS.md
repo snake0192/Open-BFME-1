@@ -2,6 +2,22 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.25-dev driver qualification
+
+Alex's 0.24 Windows session reported 9,728 updates and 9,727 successful
+EndScene/Present pairs with matching identities, 30.2566 Hz updates,
+5.028–5.041 Hz logic and animation at 998–999 ms/s. Exit code 0 with
+no reported faults or observed reset requests. Draw/update/Present
+p95 were 3.3563/8.4295/0.071 ms and median limiter wait was 29.653 ms.
+RENDER_EVIDENCE.md records provenance and the reported raw SHA-256.
+
+The replay host now requires explicit pre-transition retirement,
+confirmed completion in a new epoch, cooperative device state and
+overwrite evidence. The package adds a standalone D3D9 probe for a
+real-driver test of image replay, overwrite and reset. The fixture
+does not attach to BFME. No extra gameplay frames or launcher modes
+are enabled. Research Report 06 remains unavailable in this workspace.
+
 ## 0.24-dev native evidence and renderer qualification
 
 Reference a21b066dfc62aaf444d0193fd74994c86fcd84e5, all seven jobs
@@ -28,8 +44,8 @@ including i386, sanitizers, compiled-payload Unicorn and Windows launcher.
 GitHub ZIP SHA-256
 `45faa92123130f8e74a805381f03b3f0484047158d466b5bfea9f7086ca1ab6e`.
 The CI package contains its manifest and internal checksum list.
-The workspace download returned HTTP 403. No real Windows game
-session has been run for this revision.
+The workspace download returned HTTP 403. Alex subsequently reported
+the 0.24 Windows game session summarized above.
 
 ## 0.23-dev BFME event adapter
 

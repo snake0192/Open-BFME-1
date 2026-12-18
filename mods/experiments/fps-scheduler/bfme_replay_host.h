@@ -17,10 +17,10 @@ class BfmeReplayHost {
     const bool enabled_;
     const unsigned owner_;
     void *device_;
-    Tick epoch_, sequence_;
+    Tick epoch_, sequence_, retiredEpoch_;
     unsigned previous_, lastMillis_;
     Phase phase_;
-    bool prepared_, fault_, busy_;
+    bool prepared_, fault_, busy_, suspended_;
     IdenticalFrameReplay<BfmeReplayHost, Calls> replay_;
 
     BfmeReplayHost(const BfmeReplayHost &);
@@ -34,8 +34,8 @@ class BfmeReplayHost {
 public:
     BfmeReplayHost(Platform &platform, Calls &calls, bool enabled = false)
         : platform_(platform), enabled_(enabled), owner_(platform.currentThread()),
-          device_(0), epoch_(0), sequence_(0), previous_(0), lastMillis_(0),
-          phase_(IDLE), prepared_(false), fault_(false), busy_(false),
+          device_(0), epoch_(0), sequence_(0), retiredEpoch_(0), previous_(0), lastMillis_(0),
+          phase_(IDLE), prepared_(false), fault_(false), busy_(false), suspended_(false),
           replay_(*this, calls, enabled) {}
 
     // Invoke for every owner-thread update, including updates without Present.
@@ -49,7 +49,7 @@ public:
     // Receives the actual device argument from the regular Present site.
     // Called after successful EndScene, before invoking the original Present.
     bool beforePresent(void *actualDevice) {
-        if (!enabled_ || !owned() || busy_ || faulted() || !sequence_) return false;
+        if (!enabled_ || !owned() || busy_ || suspended_ || faulted() || !sequence_) return false;
         if (phase_ != IDLE) {
             phase_ = IDLE;
             fault_ = true;
@@ -138,6 +138,23 @@ public:
         return true;
     }
 
+    // Central fence for all owner-thread reset/destroy/map transitions.
+    // Block capture before draining. An unsuccessful transition never
+    // opens a fresh epoch, even if the native pointer happens to match.
+    bool beginTransition() {
+        if (!owned() || busy_) return false;
+        if (!suspended_) retiredEpoch_ = deviceEpoch();
+        suspended_ = true;
+        return retire();
+    }
+
+    bool finishTransition(bool succeeded) {
+        if (!owned() || busy_ || !suspended_ || prepared_ || device_ ||
+            faulted() || !succeeded || !device() || deviceEpoch() <= retiredEpoch_) return false;
+        suspended_ = false;
+        return true;
+    }
+
     bool faulted() const { return fault_ || replay_.faulted(); }
 
     // Backend contract. These queries are synchronous on the owner thread.
@@ -146,6 +163,7 @@ public:
     void *device() const { return platform_.device(); }
     bool outsideScene() const { return platform_.outsideScene(); }
     bool verifiedSwapChain() const { return platform_.verifiedSwapChain(); }
+    bool verifiedOverwrite() const { return platform_.verifiedOverwrite(); }
     bool verifiedNormalImage() const { return platform_.verifiedNormalImage(); }
     bool canReleaseSurfaces(Tick epoch) const {
         return (phase_ == RETIRING || matches()) && platform_.canReleaseSurfaces(epoch);

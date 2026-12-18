@@ -1,4 +1,4 @@
-# BFME Modern 0.24-dev unter Windows
+# BFME Modern 0.25-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -68,7 +68,7 @@ Engine-Update. `limiter_wait_span` misst verstrichene Zeit im
 CPU-Zeit. Durchläufe ohne Eintritt in die Warteschleife erzeugen
 keinen solchen Messwert. Die FPS-Auswahl bleibt gesperrt.
 
-## 0.24-dev testen
+## 0.25-dev testen
 
 1. Aktualisiere die isolierte Installation. Starte die deutsche Kampagne
    normal und lade den Moria-Spielstand. Aktiviere die Diagnose.
@@ -101,7 +101,18 @@ Moria mit Kamera und Kampf, eine belastete Passage, Alt+Tab,
 Speichern/Laden und ein Kartenwechsel. Der Asset-Bericht kann im
 selben Durchgang erstellt werden.
 
-0.24-dev enthält weiterhin den ursprünglichen Renderpfad. Die separat
+0.25-dev enthält weiterhin den ursprünglichen Renderpfad. Die separat
 getesteten Kamera- und Bildwiederholungs-Kandidaten sind nicht mit der
 Spielschleife verbunden und erscheinen nicht als FPS-Modus im Launcher.
 Der erfolgreiche 0.21-Diagnoselauf muss dafür nicht wiederholt werden.
+
+## D3D9-Treiber separat prüfen
+
+`Test-D3D9Replay.exe` aus dem Paket in einem normalen Windows-Terminal
+starten. Das Programm öffnet ein kurzes eigenes D3D9-Fenster und greift
+weder auf BFME noch auf Spielstände zu. Erwartet werden drei `case`-Zeilen
+mit `overwrite=1`, genau ein erfolgreicher Zusatz-Present in Fall 2,
+`Reset HRESULT: 0x00000000` und `Replay probe: PASS`. Fall 3 injiziert
+einen Fehler nach der tatsächlichen Bildkopie. Der Test weist Verhalten
+für sein eigenes Fenster und seine Vollbildflächen-Clears nach. Er
+aktiviert keinen Spielmodus und erfasst keine BFME-Bildrate.

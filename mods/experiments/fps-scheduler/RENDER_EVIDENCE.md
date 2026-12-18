@@ -1324,3 +1324,42 @@ A duplicate invocation of Begin_Render → Customized_Render → End_Render
 therefore fails the isolation requirements even with a separate camera
 and a frozen animation clock. Before adding an experimental 3D call,
 prove isolated queue ownership and a scene path without these mutations.
+
+## 0.24-dev Windows baseline reported by Alex
+
+The supplied result summary attributes 9,728 updates, 9,727 successful
+native EndScene results and 9,727 successful Presents to one Windows
+session. Sequence, thread and stamp matched for every observed pair.
+Engine update rate was 30.2566 Hz, logic 5.028–5.041 Hz, animation
+998–999 ms/s. Display Draw p95 was 3.3563 ms, update p95 8.4295 ms,
+median limiter wait 29.653 ms and Present p95 0.071 ms. Exit code 0,
+no reported faults and no observed reset requests.
+
+Raw SHA-256, independently confirmed per the supplied summary:
+`1E48F0FB635C0E3D750D8E452446FD0E47F1FE31CE356C2ED41F3D9EB525F64C`.
+The two trace files were not materialized in this workspace, so the
+results above are transcribed rather than independently rechecked here.
+The sample confirms the ordinary observed path. It does not establish
+Reset recovery, displayed FPS or total time for a second scene.
+
+## 0.25-dev replay qualification
+
+The adapter now drains before a reset, teardown or map transition and
+stays suspended until the caller supplies successful completion and a
+strictly newer epoch. A failed reset or unchanged epoch cannot rearm it.
+The phase does not install a fence by itself. Replay also requires
+cooperative D3D9 state and separate proof of complete normal overwrite
+before executing a backbuffer write. Test coverage includes missing
+overwrite proof, simulated device loss, failed reset and epoch reuse.
+
+The separate Windows SDK fixture runs this host with real D3D9 in its
+own 320x200 window. It attempts budget denial, a real successful extra
+Present, and an injected failure after the copy. It compares all RGB
+pixels after a full normal clear and attempts actual Reset after
+releasing the saved target. No BFME runtime callbacks are installed.
+On the BFME side the matched inner display draw does request a full
+color/depth clear on its normal Begin_Render branch. Proof is still
+needed that every post-replay branch that presents reaches an accepted
+full clear/overwrite of the same swap chain, and that every reset or
+destroy drains while references remain valid. No additional 3D draw or
+camera substitution is admissible on the evidence available.

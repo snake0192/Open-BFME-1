@@ -1,7 +1,6 @@
 #include "native_camera_slot.h"
 #include "bfme_replay_host.h"
 #include <cassert>
-#include <cstring>
 
 #if defined(_MSC_VER) && defined(_M_IX86)
 #define COMCALL __stdcall
@@ -64,13 +63,14 @@ struct Surface {
 struct Device {
     void **table;
     unsigned thread, epoch, copies, presents, creates, clock;
-    bool fence, failPresent, overrun, lost, fullscreen, flipChain;
+    bool fence, failPresent, overrun, lost, fullscreen, flipChain, unknownOverwrite, deviceLost;
     Surface back, saved, chain;
     unsigned currentThread() const { return thread; }
     unsigned deviceEpoch() const { return epoch; }
     void *device() { return this; }
     bool outsideScene() const { return true; }
     bool verifiedSwapChain() const { return true; }
+    bool verifiedOverwrite() const { return !unknownOverwrite; }
     bool verifiedNormalImage() const { return true; }
     bool canReleaseSurfaces(unsigned e) const { return epoch==e || fence; }
     unsigned now() const { return clock; }
@@ -82,21 +82,17 @@ static unsigned COMCALL release(void *surface) {
     assert(s.refs);
     return --s.refs;
 }
-struct PresentParameters {
-    unsigned width, height, format, buffers, samples, quality, swap;
-    void *window;
-    int windowed, autoDepth;
-    unsigned depthFormat, flags, refreshRate, interval;
-};
-
-static int COMCALL parameters(void *chain,void *out) {
+static int COMCALL parameters(void *chain,ReplayPresentParameters *out) {
     Surface &s=*static_cast<Surface *>(chain);
     Device &d=*s.owner;
     assert(s.refs==1);
-    const PresentParameters params={1280,720,21,1,0,0,d.flipChain ? 2u : 1u,
+    const ReplayPresentParameters params={1280,720,21,1,0,0,d.flipChain ? 2u : 1u,
                                     0,!d.fullscreen,0,0,0,0,0};
-    std::memcpy(out,&params,sizeof(params));
+    *out=params;
     return 0;
+}
+static int COMCALL cooperative(void *device) {
+    return static_cast<Device *>(device)->deviceLost ? -1 : 0;
 }
 static int COMCALL getChain(void *device,unsigned index,void **out) {
     Device &d=*static_cast<Device *>(device);
@@ -144,6 +140,7 @@ static int COMCALL present(void *device,const void *src,const void *dst,void *wi
 
 static void replay(bool enabled,bool failPresent,bool overrun,bool lost) {
     void *deviceTable[35]={}, *surfaceTable[13]={};
+    deviceTable[3]=reinterpret_cast<void *>(&cooperative);
     deviceTable[14]=reinterpret_cast<void *>(&getChain);
     surfaceTable[9]=reinterpret_cast<void *>(&parameters);
     deviceTable[17]=reinterpret_cast<void *>(&present);
@@ -176,10 +173,11 @@ static void replay(bool enabled,bool failPresent,bool overrun,bool lost) {
 }
 
 enum HostCase { OK, DISABLED, WRONG_THREAD, NO_FLIP, SWAPPED, FAIL_NORMAL, FAIL_EXTRA,
-                MULTISAMPLED, BAD_FORMAT, SHORT_WAIT, RESET_BEFORE_WAIT, FULLSCREEN, FLIP_CHAIN, CLOCK_WRAP };
+                MULTISAMPLED, BAD_FORMAT, SHORT_WAIT, RESET_BEFORE_WAIT, FULLSCREEN, FLIP_CHAIN, NO_OVERWRITE, LOST_BEFORE_WAIT, CLOCK_WRAP };
 
 static void bfmeHost(HostCase scenario) {
     void *deviceTable[35]={}, *surfaceTable[13]={};
+    deviceTable[3]=reinterpret_cast<void *>(&cooperative);
     deviceTable[14]=reinterpret_cast<void *>(&getChain);
     surfaceTable[9]=reinterpret_cast<void *>(&parameters);
     deviceTable[17]=reinterpret_cast<void *>(&present);
@@ -209,8 +207,12 @@ static void bfmeHost(HostCase scenario) {
         assert(host.beforePresent(scenario==SWAPPED ? 0 : &device)==captures);
     host.afterPresent(&device,scenario==FAIL_NORMAL ? -1 : 0);
     if(scenario==RESET_BEFORE_WAIT) {
-        assert(host.retire() && !device.saved.refs);
+        assert(host.beginTransition() && !device.saved.refs);
+        assert(!host.finishTransition(true)); // Same device/epoch.
         ++device.epoch;
+        assert(!host.finishTransition(false)); // Failed Reset stays suspended.
+        assert(!host.beforePresent(&device));
+        assert(host.finishTransition(true));
     }
     const unsigned start=scenario==CLOCK_WRAP ? 0xfffffff8u : 300u;
     device.clock=start+4;
@@ -218,7 +220,10 @@ static void bfmeHost(HostCase scenario) {
     assert(host.beginWait(start,32,device.clock)==waits);
     assert(!host.offer(3,2,2,evidence())); // Too early.
     device.clock=start+(scenario==SHORT_WAIT ? 32 : 16);
-    const bool outputs=waits && scenario!=SHORT_WAIT && scenario!=FAIL_EXTRA;
+    device.unknownOverwrite=scenario==NO_OVERWRITE;
+    device.deviceLost=scenario==LOST_BEFORE_WAIT;
+    const bool outputs=waits && scenario!=SHORT_WAIT && scenario!=FAIL_EXTRA &&
+                       scenario!=NO_OVERWRITE && scenario!=LOST_BEFORE_WAIT;
     assert(host.offer(3,2,2,evidence())==outputs);
     assert(!host.offer(3,2,2,evidence()));
     assert(device.presents==(outputs || scenario==FAIL_EXTRA ? 1u : 0u));

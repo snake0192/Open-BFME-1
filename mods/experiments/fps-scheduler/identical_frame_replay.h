@@ -21,27 +21,31 @@ struct ReplaySurfaceDesc {
     }
 };
 
+// SDK layout, independent of BFME's in-process presentation settings.
+struct ReplayPresentParameters {
+    unsigned width, height, format, buffers, samples, quality, swap;
+    void *window;
+    int windowed, autoDepth;
+    unsigned depthFormat, flags, refreshRate, interval;
+};
+
 // The D3D9 calls operate on COM interface pointers. For compilation and
 // offline fixtures only. No BFME hook supplies a device to this backend.
 struct ReplayD3D9 {
     static void *method(void *object,unsigned slot) {
         return (*static_cast<void ***>(object))[slot];
     }
+    bool cooperative(void *device) const {
+        typedef int (BFME_REPLAY_STDCALL *Test)(void *);
+        return reinterpret_cast<Test>(method(device,3))(device)==0;
+    }
     bool qualifiedSwapChain(void *device) const {
-        // Public SDK D3DPRESENT_PARAMETERS layout, independent of the
-        // engine's parameter block. The pointer-sized field is HWND.
-        struct Parameters {
-            unsigned width, height, format, buffers, samples, quality, swap;
-            void *window;
-            int windowed, autoDepth;
-            unsigned depthFormat, flags, refreshRate, interval;
-        };
         typedef int (BFME_REPLAY_STDCALL *GetChain)(void *,unsigned,void **);
-        typedef int (BFME_REPLAY_STDCALL *GetParameters)(void *,Parameters *);
+        typedef int (BFME_REPLAY_STDCALL *GetParameters)(void *,ReplayPresentParameters *);
         void *chain=0;
         const int opened=reinterpret_cast<GetChain>(method(device,14))(device,0,&chain);
         if(opened!=0 || !chain) return false;
-        Parameters parameters;
+        ReplayPresentParameters parameters;
         const int result=reinterpret_cast<GetParameters>(method(chain,9))(chain,&parameters);
         release(chain);
         return result==0 && parameters.windowed && parameters.buffers==1 &&
@@ -124,7 +128,7 @@ public:
         epoch_=host_.deviceEpoch();
         device_=host_.device();
         busy_=true;
-        const bool ok=current() && calls_.qualifiedSwapChain(device_) && acquire(image_) && calls_.create(device_,image_,saved_) && current();
+        const bool ok=current() && calls_.cooperative(device_) && calls_.qualifiedSwapChain(device_) && acquire(image_) && calls_.create(device_,image_,saved_) && current();
         const bool released=releaseBuffer();
         busy_=false;
         if(!ok || !released) fault_=true;
@@ -137,7 +141,7 @@ public:
            !generation || generation<=generation_ || !host_.verifiedNormalImage()) return false;
         busy_=true;
         ReplaySurfaceDesc desc;
-        const bool copied=acquire(desc) && image_.sameImage(desc) &&
+        const bool copied=calls_.cooperative(device_) && acquire(desc) && image_.sameImage(desc) &&
                           calls_.copy(device_,buffer_,saved_) && current();
         const bool released=releaseBuffer();
         busy_=false;
@@ -153,7 +157,8 @@ public:
 
     bool offer(Tick now,Tick copyCost,Tick presentCost,Tick reserve,const Context &proof) {
         if(!enabled_ || busy_ || fault_ || !saved_ || !current() ||
-           proof.generation!=generation_ || !host_.verifiedSwapChain()) return false;
+           proof.generation!=generation_ || !host_.verifiedSwapChain() ||
+           !host_.verifiedOverwrite()) return false;
         const Tick deadline=loop_.deadline();
         if(deadline<=now || !reserve || reserve>=deadline-now || !presentCost ||
            presentCost>=deadline-now-reserve || !copyCost ||
@@ -163,7 +168,7 @@ public:
         busy_=true;
         ReplaySurfaceDesc desc;
         const Tick cutoff=deadline-reserve-presentCost;
-        const bool compatible=acquire(desc) && image_.sameImage(desc);
+        const bool compatible=calls_.cooperative(device_) && acquire(desc) && image_.sameImage(desc);
         const Tick ready=host_.now();
         const bool copied=compatible && ready>=now && ready<cutoff-copyCost &&
                           calls_.copy(device_,saved_,buffer_) && current();
