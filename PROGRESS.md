@@ -16,6 +16,18 @@ Local CSV validation, 58 Python tests, 16 C++03 programs and the
 ASan/UBSan replay fixture passed. The local i386 build lacks the
 multilib C++ headers. The CI job provisions and checks that toolchain.
 
+All seven jobs passed for package commit
+5d4a461044363c51438e84d35f2c6ee768c0584d in
+[CI 50330691462](https://github.com/snake0192/Open-BFME-1/actions/runs/50330691462),
+including the native i386 fixture, sanitizers, compiled payload and
+Windows launcher tests. The
+[0.23-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50330691462/artifacts/17241964415)
+has GitHub artifact ZIP SHA-256
+`c0448574e8bb102d644c875ee191e5b4b556b7704c51c105a1410c9bec39e2c9`.
+The workflow produced its internal manifest and SHA256SUMS.txt.
+An independent ZIP download from the workspace returned HTTP 403.
+
+
 ## 0.22-dev native presentation backends
 
 Reference 5d562294e87088c9f2e1498750fdb819a7434158. The 0.21 Windows

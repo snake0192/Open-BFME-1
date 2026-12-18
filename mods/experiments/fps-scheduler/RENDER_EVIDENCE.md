@@ -1239,3 +1239,19 @@ or to alter the original Reset call. The actual BFME swap-chain
 configuration, StretchRect support and full normal overwrite after a
 denied/failed extra Present still need driver/scene evidence. No
 successful extra Windows Present has been established.
+
+At 958910 the binary reads VA 134b280 and optionally dispatches COM
+slot +38h. Negative HRESULT routes through 0xafd550. The matched
+DX8WrapperEndSceneHelper.cpp identifies the interface as
+IFEBrowserEngine2. A candidate EndScene success sample therefore
+belongs at 909017 while EAX is still live. The later pre-Present
+consumer must require the same update and device, and a normal return
+through the helper. It must discard the observation on no-flip and
+unwind paths.
+
+The matched device setup uses one backbuffer with DISCARD in windowed
+mode and two with FLIP in fullscreen. A successful extra Present can
+change which surface the next update sees. Qualify per swap chain,
+using actual GetPresentParameters and fresh GetBackBuffer, and begin
+with a verified windowed single-buffer device. Even DISCARD requires
+proof that the next normal render overwrites the entire surface.
