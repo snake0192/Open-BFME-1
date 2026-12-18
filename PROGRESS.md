@@ -16,6 +16,19 @@ camera entry contracts are recorded in RENDER_EVIDENCE.md. The new
 route has no gameplay writer, no limiter change and no launcher toggle.
 The old wait-loop replay and capture path is frozen as reference.
 
+The native fixture verifies normal-return restoration of the previous
+client advance byte, which the next original update consumes. The
+ratio scan confirms Draw-side reads including status-circle rendering.
+Local CSV, 60 Python tests, 16 C++03 programs, ASan/UBSan and the
+compiled cadence Unicorn fixture passed. All eight jobs passed in
+[CI 50379199917](https://github.com/snake0192/Open-BFME-1/actions/runs/50379199917)
+on package commit 4170a577bf2bc5cff2ef2dea4b52280563b46517.
+[0.27-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50379199917/artifacts/17263038991).
+GitHub ZIP SHA-256
+`8024b6046fc451c38b12921c7785b60b58ebe5e2bdcf937788ae6de42e8a1824`.
+The workspace ZIP download returned HTTP 403. No real Windows game
+session has been run for this revision.
+
 ## 0.26-dev scoped live capture
 
 Alex reported a successful 0.25 D3D9 driver probe. The three cases

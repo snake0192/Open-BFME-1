@@ -1458,8 +1458,8 @@ their tests are retained as references.
   the phase to 1, calls +7c, and can restore the old phase and ratio
   when client advance is refused. A fixed 200-ms counter or capped
   catch-up would miss the retail retry semantics. The frozen tail
-  does not publish an intermediate ratio. A Draw-side unit consumer
-  of +38 was not established.
+  does not publish an intermediate ratio. The consumer scan below
+  identifies some Draw-side reads without establishing general unit interpolation.
 * 742920 is a scroll method receiving a Coord2D pointer and returning
   flags with ret 4. 744530 is a stateful thiscall dispatcher with
   zoom/pitch/rotate easing and logic-frame/waypoint state. Neither
@@ -1492,3 +1492,16 @@ pose over the existing W3DView. Dispatching the unqualified debugger
 tail at twice the rate would neither preserve active gameplay state
 nor smooth camera input. Re-entering the limiter or duplicating
 pixels offers no solution for those contracts.
+
+### Ratio consumer follow-up
+
+A bounded instruction scan followed direct loads from TheGameEngine
+at VA 12ed524 up to their next branch, call or receiver clobber.
+Nine +38 access sites were found: 29bd36, 411b57, 41cfb4, 41d0c0,
+41d17a, 7265f0, 75f45c, 762ce4 and 76bf9e. In particular 7265f0
+is inside W3DStatusCircle::Render, which selects a frame fraction.
+41d0c0 and 41d17a are rope position helpers, 762ce4 an attachment
+transform and 76bf9e an animation update. The field demonstrably
+has Draw-side consumers. The scan does not enumerate indirect
+receivers or establish an alternate-time contract for all consumers.
+No general unit interpolation or frame-count cap was verified.
