@@ -1552,3 +1552,13 @@ Prototype alternatives considered:
   the reconstruction if the binary path still needs unrelated patched
   callsites for each reachable subsystem. No reconstruction baseline
   was changed in this development branch.
+
+Concrete remaining UI source boundaries: the overlay update at 40ee90
+pre-decrements its frame counter or fade value and can zero its stored
+state. The APT step reached from 465b4e calls 892040, which can flush
+and queue commands and move g_bfmeArenaCursor by -0x60. These must
+remain coupled to their retail owner; skipping the step without
+separating command consumption from drawing has not been proven safe.
+In contrast, the new terrain-track bypass excludes a known release
+path: the matched update can remove a track from the used list and
+return it to the free list even during a frozen draw.

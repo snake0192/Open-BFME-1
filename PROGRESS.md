@@ -17,6 +17,19 @@ continues to have no in-game writer. The outer-loop, UI and scene
 effects remain concrete blockers. No new FPS selector, camera motion
 or ratio writes are enabled.
 
+Local CSV, 62 Python tests, 16 C++03 programs and ASan/UBSan
+passed. The compiled cadence fixture and native display-gate fixture
+passed on the locally built probe. All eight jobs passed in
+[CI 50388819955](https://github.com/snake0192/Open-BFME-1/actions/runs/50388819955)
+on package commit 5e2674f0bc9739e15330e0c0b6671b66f6c2d320, including
+Unicorn execution of the installed PE gate bytes, i386 and Windows
+launcher checks.
+[0.28-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50388819955/artifacts/17267502987).
+GitHub ZIP SHA-256
+`031cc5d9f41b37394de48cf5e560c912abb4ad1e075ecf0611d7c9e951e7dd48`.
+The workspace ZIP download returned HTTP 403. No real Windows game
+session has been run for this revision.
+
 ## 0.27-dev native-loop dispatch
 
 Research Report 07 redirected the branch to the native engine loop.
