@@ -1433,3 +1433,57 @@ branches inventoried above. The suggested Destroy site 90b7ca
 clears the renderer global. It does not replace the device Release
 boundary at 907bd0. The proposed unconditional camera restoration
 remains ineligible without exclusive ownership and quiescence.
+
+## 0.27-dev native outer-loop architecture
+
+Research Report 07 was read and checked against the pinned 1.03 image.
+The proposed native direction replaces the replay experiment. Existing
+replay, backbuffer capture, CameraClass cloning, SyncCreditTracker and
+their tests are retained as references.
+
+* 6bef7–6bf15 computes the retail wait using [EBX+8], the float at
+  12a72a4, the numerator at 1075c68 and an additional integer term
+  through [12a7244] before conversion. Replacing it with 16/17 ms
+  globally would discard scheduling inputs. The retail loop also
+  publishes elapsed and wait accounting at 6bf23/6bf3c/6bf42.
+* 6e943 is the +80h virtual client-subsystem call. At 6e93c the
+  3783 ILT resolves to 336f50, the ScriptEngine debug freeze predicate.
+  The original 6e951 branch runs after the two subsystem calls,
+  debug frame publication and +80h client work. It writes GameClient
+  +C4=0 before the +90h Draw tail at 6e96b. The normal arm sets +C4=1
+  and ends at 6ea84–6ea92. These are native Draw dispatches with
+  different preceding contracts.
+* The phase/divisor/ratio are at +30/+34/+38. The ordinary route
+  updates and clamps ratio before invoking +7c. The >6 route resets
+  the phase to 1, calls +7c, and can restore the old phase and ratio
+  when client advance is refused. A fixed 200-ms counter or capped
+  catch-up would miss the retail retry semantics. The frozen tail
+  does not publish an intermediate ratio. A Draw-side unit consumer
+  of +38 was not established.
+* 742920 is a scroll method receiving a Coord2D pointer and returning
+  flags with ret 4. 744530 is a stateful thiscall dispatcher with
+  zoom/pitch/rotate easing and logic-frame/waypoint state. Neither
+  supplies an independent input sample or a pure pose evaluator.
+* 060 guards a scene update range. 062 guards the camera region
+  6eb54e and particle update 6eb55d. These do not cover the
+  fast-forward branch at 6f40e3 which adds an unconditional frame
+  length, or the ordinary Sync call at 6f413d which still executes
+  on zero delta. They also do not isolate UI/script/terrain effects.
+  Thus advance=0 and the tested marker cannot qualify active gameplay.
+
+Feature 063 installs a guarded trampoline at 6e910. Exact marker 1
+with no network and valid client/display pointers reaches the pinned
+retail 6e951 tail before the normal update prefix. Other cases restore
+flags, replay all five original prologue bytes and continue at 6e915.
+The Unicorn fixture proves the conditional stack paths, native client
+advance write and display receiver. The package shares the initial
+zero marker with 060/062. It installs no writer, limiter bridge,
+scheduler or camera mutation. Therefore the only reachable in-game
+path in this build is the original one.
+
+The remaining alternative with fewer side effects is to isolate
+updates on the regular native Draw path and validate a scoped render
+pose over the existing W3DView. Dispatching the unqualified debugger
+tail at twice the rate would neither preserve active gameplay state
+nor smooth camera input. Re-entering the limiter or duplicating
+pixels offers no solution for those contracts.

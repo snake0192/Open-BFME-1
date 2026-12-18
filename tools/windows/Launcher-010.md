@@ -1,4 +1,4 @@
-# BFME Modern 0.26-dev unter Windows
+# BFME Modern 0.27-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -133,3 +133,11 @@ JSON-Bericht soll unter `native_replay_capture.status`
 `copied_and_released` enthalten. Dieser Versuch kopiert das Bild genau
 einmal in eine private Fläche und gibt sie vor dem normalen Present
 frei. Es gibt keine zusätzliche Ausgabe ins Spielfenster.
+
+## 0.27-dev nativer Loop
+
+Der neue Draw-Einstieg ist im Paket installiert und standardmäßig
+unerreichbar. Der Launcher startet den bisherigen Spielmodus. Für
+einen Paketcheck die isolierte Kopie einmal bis Moria starten, kurz
+spielen und normal beenden. Der 0.26-Capture-Test ist für diesen
+Entwicklungszweig nicht erforderlich.

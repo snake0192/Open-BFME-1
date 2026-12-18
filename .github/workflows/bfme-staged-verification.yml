@@ -300,7 +300,7 @@ jobs:
       - name: Build live update timing diagnostic
         run: |
           mkdir -p build/modern010/apt
-          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe -o build/modern010/lotrbfme.exe
+          python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe --only 060-render-update-gate --only 062-display-update-gates --only 063-native-draw-dispatch -o build/modern010/lotrbfme.exe
           python3 - <<'PYCODE'
           import struct
           import pefile
@@ -316,8 +316,17 @@ jobs:
                       assert image.get_data(target, 3) == bytes.fromhex("609cfc")
               assert image.get_data(0x8fd89a, 5) == bytes.fromhex("e841b70000")
               assert image.get_data(0x909045, 3) == bytes.fromhex("ff5244")
+              assert image.get_data(0x6e910, 1) == b"\xe9"
+              assert image.get_data(0x6bf50, 2) == b"\x6a\x00"
+              scene_jump = image.get_data(0x71445f, 5)
+              scene_gate = 0x714464 + struct.unpack("<i", scene_jump[1:])[0]
+              marker = struct.unpack("<I", image.get_data(scene_gate+3,4))[0] - image.OPTIONAL_HEADER.ImageBase
+              assert image.get_data(marker, 1) == bytes(1)
+              dispatch_jump = image.get_data(0x6e910, 5)
+              dispatch = 0x6e915 + struct.unpack("<i", dispatch_jump[1:])[0]
+              assert image.get_data(dispatch+3,4) == image.get_data(scene_gate+3,4)
               payload = cave.get_data()
-              assert b'"payload":"0.26-dev"' in payload and b'"ev":"end_scene_health"' in payload
+              assert b'"payload":"0.27-dev"' in payload and b'"ev":"end_scene_health"' in payload
           PYCODE
           python3 mods/experiments/fps-scheduler/verify_cadence_payload.py build/modern010/lotrbfme.exe
           cp mods/dist/apt/options.big build/modern010/apt/
@@ -329,7 +338,7 @@ jobs:
           from pathlib import Path
           root = Path("build/modern010")
           files = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
-          manifest = {"version": "0.26-dev", "source_commit": (root/"SOURCE-COMMIT.txt").read_text().strip(),
+          manifest = {"version": "0.27-dev", "source_commit": (root/"SOURCE-COMMIT.txt").read_text().strip(),
                       "sha256": {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}}
           (root/"manifest.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
           PYCODE
@@ -364,7 +373,7 @@ jobs:
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern026-staged
+          name: bfme-modern027-staged
           path: build/modern010/
           if-no-files-found: error
 
@@ -375,7 +384,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: bfme-modern026-staged
+          name: bfme-modern027-staged
           path: build/modern010
       - uses: actions/download-artifact@v4
         with:
@@ -408,7 +417,7 @@ jobs:
               for p in entries), encoding="utf-8")
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern026-d3d9-qualification
+          name: bfme-modern027-native-loop
           path: build/modern010/
           if-no-files-found: error
 

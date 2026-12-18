@@ -609,16 +609,10 @@ def build_render_update_gate(pe, feature_dir, probe=False):
              entry="render_update_gate_dormant")])
 
 
-def build_display_update_gates(pe, feature_dir, probe=False):
-    """Requires 060 earlier in the same build. Reuse its exact zero marker."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "display_update_gates", feature_dir.parent.parent / "experiments" /
-        "fps-scheduler" / "display_update_gates.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+def render_update_marker(pe):
+    """Validate the zero-initialized marker allocated by feature 060."""
     patch = pe.read(0x71445f, 5)
-    if pe.image_base != mod.BASE or patch[0] != 0xe9:
+    if pe.image_base != 0x400000 or patch[0] != 0xe9:
         raise SystemExit("display gates require 060-render-update-gate first")
     existing = 0x714464 + struct.unpack("<i", patch[1:])[0]
     if not pe.cave_rva <= existing < pe.cave_rva + pe.cave_used:
@@ -630,6 +624,39 @@ def build_display_update_gates(pe, feature_dir, probe=False):
     flag = flag_va - pe.image_base
     if not pe.cave_rva <= flag < existing or pe.read(flag, 1) != bytes(1):
         raise SystemExit("display gates: invalid shared marker")
+    return flag_va
+
+
+def build_native_draw_dispatch(pe, feature_dir, probe=False):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "native_draw_dispatch", feature_dir.parent.parent / "experiments" /
+        "fps-scheduler" / "native_draw_dispatch.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    marker = render_update_marker(pe)
+    for site, original in ((mod.SITE, mod.PROLOGUE), (mod.FROZEN_DRAW, mod.TAIL)):
+        if pe.read(site, len(original)) != original:
+            raise SystemExit(f"native draw dispatch: unexpected boundary at {site:#x}")
+    stub = pe.next_rva()
+    code = mod.dispatch(stub, marker)
+    if pe.alloc(code) != stub:
+        raise SystemExit("native draw dispatch: allocation moved")
+    pe.write(mod.SITE, mod.jump(mod.SITE, stub))
+    return dict(code_rva=stub, code_len=len(code), detours=[
+        dict(target=mod.SITE, code_rva=stub, code_len=len(code),
+             entry="native_draw_dispatch_dormant")])
+
+
+def build_display_update_gates(pe, feature_dir, probe=False):
+    """Requires 060 earlier in the same build. Reuse its exact zero marker."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "display_update_gates", feature_dir.parent.parent / "experiments" /
+        "fps-scheduler" / "display_update_gates.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    flag_va = render_update_marker(pe)
     # Validate both regions before modifying either. Incoming branch at
     # 0x6eb54c targets the beginning of the particle region, not its interior.
     if pe.read(0x6eb54c, 2) != bytes.fromhex("750f"):
@@ -821,6 +848,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "063-native-draw-dispatch": (build_native_draw_dispatch,
+                                 "dormant native draw route; requires 060"),
     "062-display-update-gates": (build_display_update_gates,
                                  "dormant camera and particle gates; requires 060"),
     "061-limiter-bridge": (build_limiter_bridge,

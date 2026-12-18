@@ -2,6 +2,20 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.27-dev native-loop dispatch
+
+Research Report 07 redirected the branch to the native engine loop.
+The reference is c47c34d324900ea27730d322185949242e2de509. Its
+[staged verification](https://github.com/snake0192/Open-BFME-1/actions/runs/50358281224) passed.
+
+The first package installs a dormant native Draw-dispatch detour with
+the existing 060 and 062 gates and zero marker. The compiled candidate
+was built locally and the pinned tail exercised in Unicorn. The
+original debugger predicate, phase retry path, side-effect limits and
+camera entry contracts are recorded in RENDER_EVIDENCE.md. The new
+route has no gameplay writer, no limiter change and no launcher toggle.
+The old wait-loop replay and capture path is frozen as reference.
+
 ## 0.26-dev scoped live capture
 
 Alex reported a successful 0.25 D3D9 driver probe. The three cases
