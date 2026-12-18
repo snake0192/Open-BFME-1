@@ -2,6 +2,30 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.21-dev presentation camera transaction
+
+Reference c70f80979baaaf7fa45fd20d42178ceae89b7c03. The 0.20
+Windows acceptance remains open. 7a9403fb12 implements an offline
+camera transaction over the existing pipeline and leases. a47a30a8e0
+adds separate draw/Present deadline reserves and a native clone
+setter fixture. Neither change installs a live callback. Native
+fixtures verify the retail clone allocation, copy, cache behavior
+and return contract. The mock backend tests camera restoration,
+evidence gating, rollback and old-epoch retirement. RENDER_EVIDENCE.md
+identifies the renderer binding and the remaining native proof.
+
+The package inherits 0.20 runtime diagnostics and includes a bounded
+compressed W3D header reader fix. There is no visible gameplay change.
+Local checks include CSV, 56 Python tests, 15 C++03 programs and four
+ASan/UBSan fixtures. All seven jobs passed for
+a47a30a8e06e19230543d5fc69f3d0f8517435e5 in
+[CI 50315311994](https://github.com/snake0192/Open-BFME-1/actions/runs/50315311994),
+including the native x86 fixture, i386/sanitized camera transaction and
+Windows launcher tests. The
+[0.21-dev package](https://github.com/snake0192/Open-BFME-1/actions/runs/50315311994/artifacts/17235218392)
+has archive SHA-256 129e2454212576f7bc9952c42adb89ef88ef41bcecfee91323ad188bc69bd9cf.
+No live 0.21 Windows results are available.
+
 ## 0.20-dev normal-frame diagnostics checkpoint
 
 Reference 9cc079410791a34b62f838127ab2efb12afb1a83, green

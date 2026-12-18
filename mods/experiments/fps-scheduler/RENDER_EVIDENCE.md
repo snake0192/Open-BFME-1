@@ -1027,3 +1027,67 @@ from its body. In particular zero delta does not make Draw replay-safe.
 These are static classifications. Independent pause, cutscene and
 fast-forward traces are still needed before treating any consumer as
 safe to replay. No clock owner or value changes in 0.20.
+
+## 0.21-dev presentation camera candidate
+
+### Native object and binding contract
+
+| Boundary | BFME1 evidence | Limit |
+| --- | --- | --- |
+| Default camera constructor | 932560, base construction then camera initialization | Retail-owned construction, not a byte-copy contract |
+| Clone | 932b50 requests 3c0h bytes through 881f30; calls 932690 with destination in ECX and source on the stack; returns EAX or zero | Native allocation is permitted only with a future verified owner-thread host and allocator lifetime |
+| Copy constructor | 932690 calls base copy at 91ffe0, initializes vtables, copies through +3bch, clears +100h and returns with RET 4 | New reference count starts at one at +4h; cache invalidation means projection is rebuilt when needed |
+| Set_Transform | 9312f0 calls 9201a0 to copy 12 dwords and invalidates +100h; RET 4 | Can update other object state in the base path. Tests cover a fresh, unbound clone |
+| Destructor | 9312d0 installs camera vtables and tails to 91fc10 | Invocation alone does not establish when the renderer has finished borrowing the camera |
+| Renderer binding | 8fe6ae reads the mesh renderer from VA 134b0e8 and 8fe6b9 writes the RenderInfo camera to its +4h field | A borrowed pointer write. The ordinary scene path is not a scoped camera swap and also mutates render state and deletion queues |
+
+The Unicorn fixture executes the claimed Clone, copy constructor, base
+copy and Set_Transform ranges with a synthetic allocator and source
+virtual query. It verifies successful return and allocation failure,
+separate-object size and reference initialization, cache invalidation,
+source unchanged by the setter, destructor-independent stack behavior,
+callee-saved registers and restored SEH predecessor. This is not a
+real-driver test of camera retirement or exception unwinding.
+
+### Offline transaction and deadline
+
+PresentationCamera reuses NormalFramePipeline and its snapshot
+generation and device epoch. It is disabled by default even in the
+offline adapter. The test backend saves an owned renderer binding,
+clones a distinct camera, and changes only that clone's pose. It can
+attempt an identical snapshot or a quaternion/translation blend using
+the existing QPC window fraction. Both endpoints must match the camera
+identity and epoch and be consecutive generations. Projection and
+viewport remain the authoritative values of the clone source; no
+flat CameraClass copy or animation-time advances are used. Existing
+OwnedPose values can supply future object transforms independently
+of animation time. They do not prove native character replay safety.
+
+The adapter checks draw, Present and restoration reserves before entry.
+It rechecks after camera preparation and again before Present. A
+failed bind is treated as potentially partial and must be restored.
+Exceptions from the synthetic draw path, deadline overruns, loss
+and restoration failure latch fallback. An overrun before Present
+prevents it; a Present that overruns cannot be undone. Binding and clone
+stay owned until the backend proves complete retirement. Across an
+epoch change it does not write the old renderer slot. The registry
+fixture refuses release before the host acknowledges teardown. It
+also verifies the input-camera binding and authoritative clock
+increment remain intact. Restoration and retirement callbacks must be
+nonthrowing and acquisitions must fail without transferring hidden
+ownership.
+
+### Live blocker and next proof
+
+There is no native adapter from the limiter into this transaction.
+Before attempting even an identical visual frame, trace the renderer
+camera slot at VA 134b0e8 +4h through the scene call, sorting/flush,
+failure exits and a device epoch change. Prove what additional viewport,
+projection, render target, cache, visibility and pending-delete state
+must be restored and when retained references can be released. Then
+bind the simplest isolated identical-frame route and test rollback
+on that backend. Restoring one pointer alone is insufficient. Neither
+raw Clone nor WW3D::Render is approved for the limiter on the current
+evidence. The callback remains dormant. Live rendering, interpolation
+and resource leases remain disabled. The 0.20 Windows package has
+not yet been practically accepted.

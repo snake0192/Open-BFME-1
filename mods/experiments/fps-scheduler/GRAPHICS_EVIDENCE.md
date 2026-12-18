@@ -136,3 +136,20 @@ inheritance and patch merge order are not inferred. Runtime spell or
 cutscene choice, hit timing, exact material and light provenance can
 still require the Moria save and matching trace. No game asset is
 extracted or transferred. G-02 and G-03 remain unmodified.
+
+## 0.21-dev asset review
+
+The compressed W3D header stores FrameRate as a low 16-bit field and
+Flavor as its own high 16-bit field. The reader now exports the flavor
+and reports a short backing read as a malformed header instead of
+allowing struct unpacking to abort the inventory. No native asset is
+rewritten.
+
+tools/ini_value.py establishes ini.big then _patch222.big for the
+GameData path. That evidence is insufficient to assign global
+precedence to arbitrary BIG files, map layers, or mod archives.
+The G-02/G-03 helper reports candidate provenance and ChildObject
+parent names; it does not compute a fully effective inheritance
+graph or merge INI overrides. Moria archive and loose-path matches
+remain candidates until the installed campaign definitions are
+available. No change to Gandalf, Aragorn or their weapon/clock paths.
