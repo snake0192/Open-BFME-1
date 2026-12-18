@@ -1337,8 +1337,11 @@ no reported faults and no observed reset requests.
 
 Raw SHA-256, independently confirmed per the supplied summary:
 `1E48F0FB635C0E3D750D8E452446FD0E47F1FE31CE356C2ED41F3D9EB525F64C`.
-The two trace files were not materialized in this workspace, so the
-results above are transcribed rather than independently rechecked here.
+The 0.26 follow-up retrieved both files, independently recomputed
+the raw SHA-256 and matched all 9,727 sequence/thread/stamp tuples.
+The analyzer reproduced the reported normal-path update and Present data.
+The observed Present maximum was 20.1181 ms. The nominal midpoint
+reserve is not a bound on a native call that has already started.
 The sample confirms the ordinary observed path. It does not establish
 Reset recovery, displayed FPS or total time for a second scene.
 

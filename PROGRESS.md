@@ -16,6 +16,18 @@ before native Present. It deliberately publishes no limiter offer
 or launcher FPS switch. The remaining cross-boundary lifetime and
 overwrite contracts are recorded in RENDER_EVIDENCE.md.
 
+Local CSV validation, 58 Python tests, 16 C++03 programs and the
+ASan/UBSan native presentation fixture passed. The standalone
+compiled VC7 probe passed Unicorn in default and opt-in modes.
+All eight jobs in
+[CI 50356120152](https://github.com/snake0192/Open-BFME-1/actions/runs/50356120152)
+passed on package commit 592215c5ce8ca887742909408bd2bc96ea510447.
+[0.26-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50356120152/artifacts/17254855771).
+GitHub ZIP SHA-256
+`5f427120d1b2962acfcbda8d3ab9ab563de63e91ed8ed1ca030ea2f5cca5a905`.
+The workspace ZIP download returned HTTP 403. The one-shot BFME test
+on Windows hardware is pending.
+
 ## 0.25-dev driver qualification
 
 Alex's 0.24 Windows session reported 9,728 updates and 9,727 successful
@@ -25,8 +37,8 @@ no reported faults or observed reset requests. Draw/update/Present
 p95 were 3.3563/8.4295/0.071 ms and median limiter wait was 29.653 ms.
 Reported raw SHA-256:
 `1E48F0FB635C0E3D750D8E452446FD0E47F1FE31CE356C2ED41F3D9EB525F64C`.
-The supplied summary reports independent hash verification. The JSON
-and JSONL were unavailable to this workspace for a second check.
+The 0.26 follow-up retrieved both attachments and independently
+recomputed the hash and all 9,727 EndScene/Present identity matches.
 The trace covers normal presentation and carries no evidence of Reset
 recovery or of complete 60-FPS frame-service time.
 
@@ -35,7 +47,7 @@ confirmed completion in a new epoch, cooperative device state and
 overwrite evidence. The package adds a standalone D3D9 probe for a
 real-driver test of image replay, overwrite and reset. The fixture
 does not attach to BFME. No extra gameplay frames or launcher modes
-are enabled. Research Report 06 remains unavailable in this workspace.
+were enabled. Research Report 06 was received in the 0.26 follow-up.
 
 Local CSV validation, 58 Python tests, 16 C++03 programs and the
 ASan/UBSan native presentation fixture passed. The first run
