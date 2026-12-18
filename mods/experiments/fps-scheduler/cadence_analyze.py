@@ -64,6 +64,7 @@ def analyze(lines):
     last_update = None
     last_render_seq = last_device_end_seq = None
     end_results, end_matched = {}, 0
+    native_capture = None
     parent = None
     last_present_seq = None
     present_durations, outer_remainders, hresults = [], [], {}
@@ -162,6 +163,16 @@ def analyze(lines):
             key = f"0x{hr:08x}"
             end_results[key] = end_results.get(key, 0) + 1
             end_matched += matched
+            continue
+        if d["ev"] == "native_replay_capture" and freq is not None:
+            seq, thread, stamp = (uint(d[k], U32) for k in ("seq", "thread", "stamp"))
+            result = uint(d["result"], 3)
+            if (native_capture is not None or not result or pending is not None or
+                    not prev or seq != prev["seq"] or seq != last_device_end_seq or
+                    thread != owner or stamp != parent[2] or not parent[3]):
+                raise ValueError("invalid native replay capture association")
+            native_capture = dict(seq=seq, thread=thread, stamp=stamp,
+                status={1:"rejected",2:"copied_and_released",3:"retirement_failed"}[result])
             continue
         if d["ev"] == "present_span" and freq is not None:
             begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
@@ -282,6 +293,7 @@ def analyze(lines):
         limiter_wait_span=dict(samples=len(wait_durations), durations_ms=percentiles(wait_durations, freq)),
         qpc=dict(frequency=freq, first=str(first_qpc) if prev else None,
                  last=str(prev["q"]) if prev else None),
+        native_replay_capture=native_capture,
         device_end_scene=dict(hresults=end_results, matched_present=end_matched),
         present_span=dict(samples=len(present_durations), durations_ms=percentiles(present_durations, freq),
                           end_scene_without_present_ms=percentiles(outer_remainders, freq),

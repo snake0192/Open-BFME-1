@@ -1376,3 +1376,48 @@ Begin_Render, 8fe3aa to Clear, and D3D9 vtable +ACh at 904389.
 The immediate result boundary is 90438f. The normal display
 flip calls are 6eb66a and 6eb923. Other callers of End_Render
 must still be accounted for before accepting a live path.
+
+## 0.25 Windows driver qualification reported by Alex
+
+The standalone D3D9 fixture on Alex's Windows machine reported:
+
+```
+case 1: dispatched=0 successful=0 overwrite=1
+case 2: dispatched=1 successful=1 overwrite=1
+Reset HRESULT: 0x00000000
+case 3: dispatched=1 successful=0 overwrite=1
+CreateDevice HRESULT: 0x00000000. Replay probe: PASS
+```
+
+This qualifies its own device, full surface clears, successful duplicate
+Present and Reset, and injected failure after the copy. It does not
+qualify the BFME device lifetime or future BFME overwrite paths.
+
+## 0.26 scoped live BFME capture
+
+The existing 909039 pre-Present detour can now run one bounded native
+capture per explicitly enabled diagnostic session. It requires the
+actual 909017 EndScene success, normal return through the helper, the
+same device, owner thread, update and stamp, and a flip request.
+The backend tests device cooperation and windowed one-buffer DISCARD
+without MSAA. It compares GetRenderTarget(0) with the actual backbuffer,
+limits allocations to 2560x1440, and copies to its own target. The
+temporary references, including the saved surface, are released
+synchronously before the original Present at 909045. This scope does
+not cross a limiter, reset, map or destroy boundary. The original
+Present timing begins after the optional capture. The compiled x86
+fixture verifies both default-off and opt-in behavior, COM argument
+passing, copy direction and zero retained references at stock Present.
+
+Holding a saved target to the limiter would cross original Present
+failure recovery and engine cleanup. The retirement hooks at reset,
+destroy and map boundaries must be proven for that longer scope.
+Primary-backbuffer replay also requires an accepted next overwrite:
+90438f carries the actual Clear result, while Begin_Render alone
+cannot establish it. An alternative presentation swap chain would
+avoid writing the primary backbuffer but needs its own HWND, pacing
+and reset validation. Re-entering the stock 3D draw remains higher
+risk because its shared sort queues, pending-delete lists and scene
+updates are destructive. No safe isolated 3D route has been proven.
+Research Report 06 was named in the upload but not materialized in
+this workspace.

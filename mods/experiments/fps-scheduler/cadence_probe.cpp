@@ -1,6 +1,7 @@
 // Read-only cadence observer. No scheduler commands executed in game.
 // Fixed-width integer samples; offline analysis runs the tested scheduler.
 // Same normal-return hook as 058, never installed together with it.
+#include "identical_frame_replay.h"
 struct FILE;
 typedef unsigned long long Tick;
 typedef int (__stdcall *Counter)(Tick *);
@@ -34,7 +35,7 @@ struct Sample {
 struct RenderEndSpan {
     Tick begin, end, presentBegin, presentEnd;
     unsigned stamp, flip, returnEax, valid, presentState, hresult;
-    unsigned endDevice, deviceEndState, deviceEndResult, presentDeviceMatch;
+    unsigned endDevice, deviceEndState, deviceEndResult, presentDeviceMatch, captureResult;
 };
 struct StageSpan {
     Tick begin, end;
@@ -54,7 +55,7 @@ static Sample samples[128];
 static RenderEndSpan renderEnds[128];
 static LimiterSpan waits[128], wait;
 static unsigned waitState, waitSequence, waitPrevious;
-static unsigned count, seq, owner, state;
+static unsigned count, seq, owner, state, captureArmed;
 static Tick last, frequency;
 static FILE *out;
 static Tick updateStarted;
@@ -96,7 +97,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_render_end_begin(unsigned 
     if(renderPending) {renderPending=2;hit(Nested);return;}
     if(span.valid) {hit(Duplicate);return;}
     span.presentState=0;
-    span.deviceEndState=span.presentDeviceMatch=0;
+    span.deviceEndState=span.presentDeviceMatch=span.captureResult=0;
     span.stamp=frame_stamp;
     span.flip=flip;
     if(!qpc(&span.begin) || span.begin<updateStarted) {hit(BeginClock);return;}
@@ -140,6 +141,46 @@ extern "C" __declspec(dllexport) void __cdecl cadence_device_end_result(unsigned
     span.deviceEndResult=hresult;
 }
 
+// A scope-local capture uses the real pre-Present receiver. No reference
+// escapes this callback and no wait-loop or additional Present is dispatched.
+struct NativeCapturePlatform {
+    void *receiver;
+    unsigned currentThread() const { return tid(); }
+    unsigned deviceEpoch() const { return 1; } // One synchronous scope.
+    void *device() const { return reinterpret_cast<void *>(d3d_device); }
+    bool outsideScene() const { return receiver==device(); }
+    bool verifiedSwapChain() const { return receiver==device(); }
+    bool verifiedNormalImage() const { return receiver==device(); }
+    bool canReleaseSurfaces(Tick e) const { return e==1; }
+};
+
+struct NativeCaptureCalls : bfme_render::ReplayD3D9 {
+    bool backBuffer(void *device,void *&surface) const {
+        if(!ReplayD3D9::backBuffer(device,surface)) return false;
+        typedef int (__stdcall *GetRenderTarget)(void *,unsigned,void **);
+        void *target=0;
+        const int status=reinterpret_cast<GetRenderTarget>(method(device,38))(device,0,&target);
+        const bool same=status==0 && target==surface;
+        if(target) release(target);
+        return same;
+    }
+    bool create(void *device,const bfme_render::ReplaySurfaceDesc &desc,void *&surface) const {
+        if(desc.width>2560u || desc.height>1440u) return false;
+        return ReplayD3D9::create(device,desc,surface);
+    }
+};
+
+static unsigned capture_normal_image(unsigned device,unsigned sequence) {
+    NativeCapturePlatform platform={reinterpret_cast<void *>(device)};
+    NativeCaptureCalls calls;
+    bfme_render::IdenticalFrameReplay<NativeCapturePlatform,NativeCaptureCalls> replay(platform,calls,true);
+    const bool captured=replay.prepare() && replay.capture(sequence);
+    // No original Present, engine recovery routine or map work can execute
+    // on this owner thread between capture and retirement.
+    const bool retired=replay.close();
+    return retired ? (captured ? 2u : 1u) : 3u;
+}
+
 extern "C" __declspec(dllexport) void __cdecl cadence_present_begin() {
     if(state!=1) return;
     hit(PresentPre);
@@ -147,11 +188,20 @@ extern "C" __declspec(dllexport) void __cdecl cadence_present_begin() {
         hit(PresentRejected);return;
     }
     RenderEndSpan &span=renderEnds[count];
-    if(span.presentState || !qpc(&span.presentBegin) || span.presentBegin<span.begin) {
+    if(span.presentState) {
         span.presentState=3;
         hit(PresentRejected);return;
     }
     span.presentDeviceMatch=span.deviceEndState==2 && span.endDevice==d3d_device;
+    if(captureArmed && span.presentDeviceMatch && !span.deviceEndResult && span.endDevice &&
+       span.stamp==frame_stamp && (span.flip & 255u) && seq<0x7fffffffu) {
+        captureArmed=0;
+        span.captureResult=capture_normal_image(span.endDevice,seq+1);
+    }
+    if(!qpc(&span.presentBegin) || span.presentBegin<span.begin) {
+        span.presentState=3;
+        hit(PresentRejected);return;
+    }
     span.presentState=1;
 }
 
@@ -306,9 +356,11 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
         const char *path=env("BFME_CADENCE_PATH");
         if(!path || !*path || !qpf(&frequency) || !frequency) {state=2;return;}
         owner=tid();
+        const char *capture=env("BFME_D3D9_CAPTURE_PROBE");
+        captureArmed=capture && capture[0]=='1' && !capture[1] ? 1u : 0u;
         out=open_file(path,"a");
         if(!out) {state=2;return;}
-        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.25-dev\","
+        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.26-dev\","
                          "\"end_scene_hooks\":true,\"qfreq\":\"%I64u\"}\n",frequency)<0 ||
            !write_health() || flush_file(out)!=0) {state=2;return;}
         state=1;
@@ -372,6 +424,10 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
                 "\"hresult\":%u,\"matched_present\":%u}\n",
                 v.seq,owner,r.stamp,r.deviceEndResult,r.presentDeviceMatch)<0) {state=2;return;}
 
+            if(r.captureResult && print_file(out,
+                "{\"ev\":\"native_replay_capture\",\"seq\":%u,\"thread\":%u,\"stamp\":%u,"
+                "\"result\":%u}\n",
+                v.seq,owner,r.stamp,r.captureResult)<0) {state=2;return;}
             if(r.presentState==2 && r.presentEnd<=r.end) {
                 if(print_file(out,
                     "{\"ev\":\"present_span\",\"seq\":%u,\"thread\":%u,\"stamp\":%u,"

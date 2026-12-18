@@ -2,6 +2,20 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.26-dev scoped live capture
+
+Alex reported a successful 0.25 D3D9 driver probe. The three cases
+reported dispatched/successful/overwrite = 0/0/1, 1/1/1 and 1/0/1.
+CreateDevice and Reset returned 0 and the probe reported PASS. This
+qualifies the standalone fixture on that driver.
+
+BFME now invokes the existing native replay capture backend from its
+own normal pre-Present boundary when independently enabled for one
+diagnostic capture. The scope releases every temporary reference
+before native Present. It deliberately publishes no limiter offer
+or launcher FPS switch. The remaining cross-boundary lifetime and
+overwrite contracts are recorded in RENDER_EVIDENCE.md.
+
 ## 0.25-dev driver qualification
 
 Alex's 0.24 Windows session reported 9,728 updates and 9,727 successful

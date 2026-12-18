@@ -14,7 +14,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP,
 from cadence_analyze import analyze
 
 
-def verify(executable):
+def verify(executable, capture_probe=False):
     with pefile.PE(str(executable)) as image:
         base = image.OPTIONAL_HEADER.ImageBase
         size = image.OPTIONAL_HEADER.SizeOfImage
@@ -73,8 +73,12 @@ def verify(executable):
             result = thread
         elif name == "env":
             name = read_string(read_word(args))
-            assert name in ("BFME_CADENCE_PATH", "BFME_MODERN_SKIP_INTRO")
-            result = path if name == "BFME_CADENCE_PATH" else (memory+0x200 if skip_intro else 0)
+            assert name in ("BFME_CADENCE_PATH", "BFME_MODERN_SKIP_INTRO", "BFME_D3D9_CAPTURE_PROBE")
+            if name == "BFME_CADENCE_PATH":
+                result = path
+            else:
+                enabled = skip_intro if name == "BFME_MODERN_SKIP_INTRO" else capture_probe
+                result = memory+0x200 if enabled else 0
         elif name == "open":
             assert read_word(args) == path
             result = file_handle
@@ -116,6 +120,65 @@ def verify(executable):
     failed_device_end = callbacks+0x130
     cpu.mem_write(failed_device_end, bytes.fromhex("b868087688c20400"))
     cpu.mem_write(present, bytes.fromhex("b868087688c21400"))
+    # Exercise the actual compiled ABI at the installed pre-Present hook.
+    # COM objects carry explicit references. The stock Present must see zero.
+    back, target, chain = memory+0x900, memory+0x910, memory+0x920
+    surface_table, chain_table = memory+0xa00, memory+0xb00
+    references = dict.fromkeys((back,target,chain),0)
+    copies = []
+    calls = {}
+    for obj, table in ((back,surface_table),(target,surface_table),(chain,chain_table)):
+        write_word(obj,table)
+
+    def bind(table, slot, name, words):
+        address = callbacks+0x300+len(calls)*16
+        calls[address] = name
+        write_word(table+slot*4,address)
+        cpu.mem_write(address,b"\xc2"+struct.pack("<H",words*4))
+
+    bind(vtable,3,"cooperative",1)
+    bind(vtable,14,"chain",3)
+    bind(vtable,18,"back",5)
+    bind(vtable,28,"create",9)
+    bind(vtable,34,"copy",6)
+    bind(vtable,38,"get_target",3)
+    bind(surface_table,12,"desc",2)
+    bind(surface_table,2,"release",1)
+    bind(chain_table,9,"params",2)
+    bind(chain_table,2,"release",1)
+
+    def com(machine,address,*_):
+        if address==present:
+            assert not any(references.values()), references
+            return
+        if address not in calls:
+            return
+        sp=machine.reg_read(UC_X86_REG_ESP)+4
+        word=lambda index: read_word(sp+4*index)
+        method=calls[address]
+        result=0
+        if method=="release":
+            obj=word(0)
+            assert references[obj]>0
+            references[obj]-=1
+            result=references[obj]
+        elif method in ("chain","back","create","get_target"):
+            obj,out={
+                "chain":(chain,2),"back":(back,4),"create":(target,7),"get_target":(back,2)
+            }[method]
+            references[obj]+=1
+            write_word(word(out),obj)
+        elif method=="desc":
+            cpu.mem_write(word(1),struct.pack("<8I",21,1,1,0,0,0,1280,720))
+        elif method=="params":
+            cpu.mem_write(word(1),struct.pack("<14I",1280,720,21,1,0,0,1,0,1,0,0,0,0,0))
+        elif method=="copy":
+            assert word(1)==back and word(3)==target
+            assert references[back] and references[target]
+            copies.append((word(1),word(3)))
+        machine.reg_write(UC_X86_REG_EAX,result)
+
+    cpu.hook_add(UC_HOOK_CODE,com,begin=present,end=callbacks+0x3ff)
     alternate_device = device+4
     write_word(alternate_device,vtable)
     switch_device = False
@@ -204,7 +267,7 @@ def verify(executable):
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.25-dev"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.26-dev"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
@@ -230,10 +293,17 @@ def verify(executable):
     assert report["device_end_scene"] == {"hresults":{"0x00000000":125, "0x88760868":1}, "matched_present":125}
     assert len(device_results) == 126
     assert sum(r["hresult"] == 0 and r["matched_present"] == 1 for r in device_results) == 124
+    captures = [json.loads(line) for line in lines if '"native_replay_capture"' in line]
+    assert len(copies)==len(captures)==int(capture_probe)
+    if capture_probe:
+        assert captures == [dict(ev="native_replay_capture",seq=2,thread=19,stamp=1,result=2)]
+    assert not any(references.values())
     print("Compiled cadence payload: 126 reported End_Scene spans; context exclusions accounted for.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
-    verify(parser.parse_args().executable)
+    executable = parser.parse_args().executable
+    verify(executable)
+    verify(executable, capture_probe=True)

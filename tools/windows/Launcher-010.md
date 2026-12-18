@@ -1,4 +1,4 @@
-# BFME Modern 0.25-dev unter Windows
+# BFME Modern 0.26-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -68,7 +68,7 @@ Engine-Update. `limiter_wait_span` misst verstrichene Zeit im
 CPU-Zeit. Durchläufe ohne Eintritt in die Warteschleife erzeugen
 keinen solchen Messwert. Die FPS-Auswahl bleibt gesperrt.
 
-## 0.25-dev testen
+## 0.26-dev testen
 
 1. Aktualisiere die isolierte Installation. Starte die deutsche Kampagne
    normal und lade den Moria-Spielstand. Aktiviere die Diagnose.
@@ -101,7 +101,7 @@ Moria mit Kamera und Kampf, eine belastete Passage, Alt+Tab,
 Speichern/Laden und ein Kartenwechsel. Der Asset-Bericht kann im
 selben Durchgang erstellt werden.
 
-0.25-dev enthält weiterhin den ursprünglichen Renderpfad. Die separat
+0.26-dev enthält weiterhin den ursprünglichen Renderpfad. Die separat
 getesteten Kamera- und Bildwiederholungs-Kandidaten sind nicht mit der
 Spielschleife verbunden und erscheinen nicht als FPS-Modus im Launcher.
 Der erfolgreiche 0.21-Diagnoselauf muss dafür nicht wiederholt werden.
@@ -116,3 +116,20 @@ mit `overwrite=1`, genau ein erfolgreicher Zusatz-Present in Fall 2,
 einen Fehler nach der tatsächlichen Bildkopie. Der Test weist Verhalten
 für sein eigenes Fenster und seine Vollbildflächen-Clears nach. Er
 aktiviert keinen Spielmodus und erfasst keine BFME-Bildrate.
+
+## Einmaligen nativen BFME-Capture prüfen
+
+In PowerShell im entpackten Paketordner starten:
+
+```powershell
+$env:BFME_D3D9_CAPTURE_PROBE = '1'
+Start-Process .\Play-Modern010.vbs
+Remove-Item Env:\BFME_D3D9_CAPTURE_PROBE
+```
+
+Im Launcher Fenstermodus bis 2560 × 1440 und Diagnose wählen. Kurz spielen
+und normal beenden, damit ein Diagnoseblock geschrieben wird. Der
+JSON-Bericht soll unter `native_replay_capture.status`
+`copied_and_released` enthalten. Dieser Versuch kopiert das Bild genau
+einmal in eine private Fläche und gibt sie vor dem normalen Present
+frei. Es gibt keine zusätzliche Ausgabe ins Spielfenster.
