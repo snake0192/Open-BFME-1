@@ -5,7 +5,7 @@
 using namespace bfme_render;
 
 struct Host {
-    enum Failure { OK, NO_CLONE, PARTIAL_BIND, THROW_DRAW, OVERRUN, LOST, RESTORE_FAILED, PRESENT_OVERRUN };
+    enum Failure { OK, NO_CLONE, PARTIAL_BIND, THROW_DRAW, OVERRUN, LOST, RESTORE_FAILED, LATE_PREPARE, LATE_DRAW, PRESENT_OVERRUN };
     Failure failure;
     CameraTick tick, epoch;
     unsigned thread, binding, inputCamera, refs, saved, clones, draws, presents, restores;
@@ -36,7 +36,11 @@ struct Host {
         drawnX=pose.position[0];
         return true;
     }
-    bool bindCamera(unsigned camera) { binding=camera;return failure!=PARTIAL_BIND; }
+    bool bindCamera(unsigned camera) {
+        binding=camera;
+        if(failure==LATE_PREPARE) tick=25;
+        return failure!=PARTIAL_BIND;
+    }
     template<class Snapshot>
     bool drawSnapshot(Snapshot &snapshot,CameraTick e,CameraTick generation) {
         OwnedPose pose;
@@ -45,6 +49,7 @@ struct Host {
         ++tick;
         if(failure==THROW_DRAW) throw 1;
         if(failure==LOST) ++epoch;
+        if(failure==LATE_DRAW) tick=28;
         if(failure==OVERRUN) tick=34;
         return true;
     }
@@ -90,12 +95,12 @@ static void exercise(Host::Failure failure,bool enabled,bool interpolate) {
     CameraPose current={1,1,2,{8,0,0},{0,0,0,-1}};
     PresentationCamera<Host,Pipeline> camera(host,pipeline,enabled);
     host.thread=8;
-    assert(!camera.offer(16,6,2,context,previous,current,interpolate) && !host.saved);
+    assert(!camera.offer(16,4,2,2,context,previous,current,interpolate) && !host.saved);
     host.thread=7;
-    assert(!camera.offer(16,14,2,context,previous,current,interpolate) && !host.saved);
-    assert(camera.offer(16,6,2,context,previous,current,interpolate)==(enabled && failure==Host::OK));
+    assert(!camera.offer(16,12,2,2,context,previous,current,interpolate) && !host.saved);
+    assert(camera.offer(16,4,2,2,context,previous,current,interpolate)==(enabled && failure==Host::OK));
     assert(host.inputCamera==11 && pipeline.normalClockIncrement(33,1)==33);
-    assert(!camera.offer(16,6,2,context,previous,current,interpolate));
+    assert(!camera.offer(16,4,2,2,context,previous,current,interpolate));
 
     if(enabled && (failure==Host::LOST || failure==Host::RESTORE_FAILED)) {
         assert(camera.hasPendingRetirement() && host.clones==1);
@@ -111,7 +116,9 @@ static void exercise(Host::Failure failure,bool enabled,bool interpolate) {
         assert(host.presents==1 && host.draws==1 && host.restores==1);
         assert(host.drawnX==(interpolate?4:8));
     }
-    if(failure==Host::OVERRUN || failure==Host::LOST) assert(!host.presents);
+    if(failure==Host::OVERRUN || failure==Host::LOST ||
+       failure==Host::LATE_PREPARE || failure==Host::LATE_DRAW) assert(!host.presents);
+    if(failure==Host::LATE_PREPARE) assert(!host.draws);
     assert(pipeline.closeDevice() && leases.drain() && !host.refs);
     if(host.epoch!=1) assert(leases.forgetClosedEpoch(1));
 }

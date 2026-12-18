@@ -90,6 +90,22 @@ class PhaseBinary(unittest.TestCase):
                     self.assertEqual(read_word(clone+0xcc),0x3f400000)
                     self.assertEqual(u.mem_read(clone+0x100,1),b"\0")
                     self.assertEqual(read_word(clone+0x3bc),0x41000000)
+                    # Set_Transform uses thiscall with one stack argument and
+                    # invalidates the clone's cache without applying a device state.
+                    set_word(u,clone+0x100,1)
+                    matrix=source+0x600
+                    for n in range(12):
+                        set_word(u,matrix+4*n,0x3f800000+n)
+                    set_word(u,sp+4,matrix)
+                    u.reg_write(UC_X86_REG_ECX,clone)
+                    u.reg_write(UC_X86_REG_ESP,sp)
+                    u.emu_start(0x9312f0,stop,count=300)
+                    self.assertEqual(u.reg_read(UC_X86_REG_EIP),stop)
+                    self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp+8)
+                    self.assertEqual(u.mem_read(clone+0x18,48),u.mem_read(matrix,48))
+                    self.assertEqual(u.mem_read(clone+0x100,1),b"\0")
+                    self.assertEqual(read_word(source+0x100),1)
+
 
     def test_view_frame_time_join(self):
         for delta, destination in [(0, 0x7450d2), (17, 0x745081)]:

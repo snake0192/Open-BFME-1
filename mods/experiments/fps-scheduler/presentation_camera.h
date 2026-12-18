@@ -106,7 +106,7 @@ public:
         return released;
     }
 
-    bool offer(CameraTick now,CameraTick cost,CameraTick restoreCost,
+    bool offer(CameraTick now,CameraTick drawCost,CameraTick presentCost,CameraTick restoreCost,
                const Context &context,const CameraPose &previous,const CameraPose &currentPose,
                bool interpolate) {
         if(!enabled_ || busy_ || fault_ || saved_ || !current(currentPose.epoch)) return false;
@@ -114,8 +114,10 @@ public:
            (interpolate && previous.generation!=currentPose.generation-1)) return false;
         const CameraTick deadline=pipeline_.deadline();
         if(deadline<=now || !restoreCost || restoreCost>=deadline-now ||
-           !cost || cost>=deadline-now-restoreCost) return false;
-        const SingleLoop::Decision decision=pipeline_.poll(now,cost,restoreCost,currentPose.epoch,context);
+           !presentCost || presentCost>=deadline-now-restoreCost ||
+           !drawCost || drawCost>=deadline-now-restoreCost-presentCost) return false;
+        const SingleLoop::Decision decision=
+            pipeline_.poll(now,drawCost+presentCost,restoreCost,currentPose.epoch,context);
         if(decision.action!=SingleLoop::PRESENT_SNAPSHOT) return false;
 
         busy_=true;
@@ -133,9 +135,9 @@ public:
                 // Flag before calling bind, which can fail after modifying state.
                 bound=true;
                 if(current(epoch_) && backend_.bindCamera(clone_) && current(epoch_) &&
-                   beforeDeadline(sampled,deadline-restoreCost) &&
+                   beforeDeadline(sampled,deadline-restoreCost-presentCost-drawCost) &&
                    backend_.drawSnapshot(pipeline_.snapshots,epoch_,context.generation) &&
-                   current(epoch_) && beforeDeadline(sampled,deadline-restoreCost))
+                   current(epoch_) && beforeDeadline(sampled,deadline-restoreCost-presentCost))
                     presented=backend_.present();
             }
         } catch(...) {
