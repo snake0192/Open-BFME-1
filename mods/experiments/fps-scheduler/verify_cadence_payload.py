@@ -240,6 +240,7 @@ def verify(executable, capture_probe=False):
             run(0x74260e,0x742647)
         if update == 3:
             thread = 20
+        write_word(0x134b280, 1 if update == 1 else 0)  # Reject browser-active capture.
         switch_device = update == 5
         write_word(vtable+0xa8, failed_device_end if update == 4 else device_end)
         run(0x8fd893, 0x8fd8a4)
@@ -296,7 +297,7 @@ def verify(executable, capture_probe=False):
     captures = [json.loads(line) for line in lines if '"native_replay_capture"' in line]
     assert len(copies)==len(captures)==int(capture_probe)
     if capture_probe:
-        assert captures == [dict(ev="native_replay_capture",seq=2,thread=19,stamp=1,result=2)]
+        assert captures == [dict(ev="native_replay_capture",seq=3,thread=19,stamp=2,result=2)]
     assert not any(references.values())
     print("Compiled cadence payload: 126 reported End_Scene spans; context exclusions accounted for.")
 

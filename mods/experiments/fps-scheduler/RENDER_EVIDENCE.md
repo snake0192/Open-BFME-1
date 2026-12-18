@@ -1419,5 +1419,14 @@ avoid writing the primary backbuffer but needs its own HWND, pacing
 and reset validation. Re-entering the stock 3D draw remains higher
 risk because its shared sort queues, pending-delete lists and scene
 updates are destructive. No safe isolated 3D route has been proven.
-Research Report 06 was named in the upload but not materialized in
-this workspace.
+Research Report 06 was retrieved via the attachment connector. Its
+helper, EndScene and Present addresses match the pinned image.
+Capture additionally requires the native browser COM global 134b280
+to be null. The report's description of 13405c4/13405c8 as scene flags
+is unproven: End_Scene copies one into the other then clears the
+source, so the pair is not an authoritative outside-scene test.
+The five Reset callers listed there are a subset of the nine direct
+branches inventoried above. The suggested Destroy site 90b7ca
+clears the renderer global. It does not replace the device Release
+boundary at 907bd0. The proposed unconditional camera restoration
+remains ineligible without exclusive ownership and quiescence.

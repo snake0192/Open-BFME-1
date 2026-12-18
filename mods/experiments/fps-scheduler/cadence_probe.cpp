@@ -22,6 +22,7 @@ typedef int (__cdecl *Flush)(FILE *);
 #define network (*(void **)0x012F7714)
 #define anim (*(unsigned *)0x0133F420)
 #define previous_frame_time (*(unsigned *)0x012ed518)
+#define browser_engine (*(unsigned volatile *)0x0134b280)
 #define d3d_device (*(unsigned volatile *)0x01340534)
 #define frame_stamp (*(unsigned *)0x0133F434)
 struct LimiterSpan {
@@ -194,7 +195,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_present_begin() {
     }
     span.presentDeviceMatch=span.deviceEndState==2 && span.endDevice==d3d_device;
     if(captureArmed && span.presentDeviceMatch && !span.deviceEndResult && span.endDevice &&
-       span.stamp==frame_stamp && (span.flip & 255u) && seq<0x7fffffffu) {
+       span.stamp==frame_stamp && (span.flip & 255u) && !browser_engine && seq<0x7fffffffu) {
         captureArmed=0;
         span.captureResult=capture_normal_image(span.endDevice,seq+1);
     }
