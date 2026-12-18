@@ -27,6 +27,70 @@ class PhaseBinary(unittest.TestCase):
             cls.image = evidence.pinned_image()
         cls.addClassCleanup(cls.image.close)
 
+    def test_camera_clone_uses_native_copy_and_new_reference(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX,
+            UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESP)
+        entry, allocator = 0x932b50, 0x881f30
+        source, clone, stack, virtual = 0x200000, 0x201000, 0x202000, 0x203000
+        stop = 0x204000
+        for fail in (False, True):
+            with self.subTest(allocation_failed=fail):
+                u = Uc(UC_ARCH_X86, UC_MODE_32)
+                for page in (0x91f000,0x920000,0x931000,0x932000):
+                    u.mem_map(page,4096)
+                    u.mem_write(page,self.image.get_data(page,4096))
+                for page in (0,source,clone,stack,virtual,allocator&~4095):
+                    u.mem_map(page,4096)
+                u.mem_write(virtual,b"\x31\xc0\xc3")
+                set_word(u, source, virtual+0x100)
+                set_word(u, virtual+0x100+0x18c, virtual)
+                for offset,value in [(4,9),(0x18,0x3f800000),(0xcc,0x3f400000),
+                                     (0x100,1),(0x3bc,0x41000000)]:
+                    set_word(u,source+offset,value)
+                set_word(u,clone+0x3c0,0xabcdef00)
+                set_word(u,0,0x12345678)
+                sp=stack+0xf00
+                set_word(u,sp,stop)
+                u.reg_write(UC_X86_REG_ESP,sp)
+                u.reg_write(UC_X86_REG_ECX,source)
+                u.reg_write(UC_X86_REG_EBX,0x12)
+                u.reg_write(UC_X86_REG_EDI,0x34)
+                u.reg_write(UC_X86_REG_ESI,0x56)
+                u.mem_write(allocator,b"\xb8"+struct.pack("<I",0 if fail else clone)+b"\xc3")
+                calls=[]
+
+                def read_word(address):
+                    return struct.unpack("<I",u.mem_read(address,4))[0]
+
+                def trace(cpu,addr,*_):
+                    if addr==allocator:
+                        calls.append(read_word(cpu.reg_read(UC_X86_REG_ESP)+4))
+                    if addr==0x932690:
+                        self.assertEqual(cpu.reg_read(UC_X86_REG_ECX),clone)
+                        self.assertEqual(read_word(cpu.reg_read(UC_X86_REG_ESP)+4),source)
+                        calls.append("copy")
+
+                u.hook_add(UC_HOOK_CODE,trace)
+                u.emu_start(entry,stop,count=1500)
+                self.assertEqual(u.reg_read(UC_X86_REG_EIP),stop)
+                self.assertEqual(calls,[0x3c0] if fail else [0x3c0,"copy"])
+                self.assertEqual(u.reg_read(UC_X86_REG_EAX),0 if fail else clone)
+                self.assertEqual(u.reg_read(UC_X86_REG_ESP),sp+4)
+                self.assertEqual(u.reg_read(UC_X86_REG_EBX),0x12)
+                self.assertEqual(u.reg_read(UC_X86_REG_EDI),0x34)
+                self.assertEqual(u.reg_read(UC_X86_REG_ESI),0x56)
+                self.assertEqual(read_word(0),0x12345678)
+                self.assertEqual(read_word(source+4),9)
+                self.assertEqual(read_word(clone+0x3c0),0xabcdef00)
+                if not fail:
+                    self.assertEqual(read_word(clone),0x113c668)
+                    self.assertEqual(read_word(clone+4),1)
+                    self.assertEqual(read_word(clone+0x18),0x3f800000)
+                    self.assertEqual(read_word(clone+0xcc),0x3f400000)
+                    self.assertEqual(u.mem_read(clone+0x100,1),b"\0")
+                    self.assertEqual(read_word(clone+0x3bc),0x41000000)
+
     def test_view_frame_time_join(self):
         for delta, destination in [(0, 0x7450d2), (17, 0x745081)]:
             u = binary_slice(self.image, 0x745074, 13)

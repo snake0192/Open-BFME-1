@@ -22,6 +22,7 @@ public:
     NormalFramePipeline(Backend &backend,Tick frequency)
         :frequency_(frequency),running_(false),snapshots(backend) {}
     Tick frequency() const { return frequency_; }
+    Tick deadline() const { return loop_.deadline(); }
 
     bool completed(Tick nominalStart,Tick actualEnd,Tick deadline,Tick generation) {
         return !running_ && frequency_ && loop_.completed(nominalStart,actualEnd,deadline,generation);

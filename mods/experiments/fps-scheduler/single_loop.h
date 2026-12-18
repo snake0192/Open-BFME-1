@@ -52,6 +52,8 @@ public:
         return result;
     }
 
+    Time deadline() const { return deadline_; }
+
     static Time midpoint(Time interval) { return interval/2 + interval%2; }
 
     // 70 percent of the whole interval, without overflowing a tick count.

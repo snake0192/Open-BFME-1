@@ -1,4 +1,4 @@
-# BFME Modern 0.20-dev unter Windows
+# BFME Modern 0.21-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -68,7 +68,7 @@ Engine-Update. `limiter_wait_span` misst verstrichene Zeit im
 CPU-Zeit. Durchläufe ohne Eintritt in die Warteschleife erzeugen
 keinen solchen Messwert. Die FPS-Auswahl bleibt gesperrt.
 
-## 0.20-dev testen
+## 0.21-dev testen
 
 1. Aktualisiere die isolierte Installation. Starte die deutsche Kampagne
    normal und lade den Moria-Spielstand. Aktiviere die Diagnose.
@@ -93,3 +93,10 @@ Draw bezeichnet das innere Display-Rendering, einschließlich möglicher
 Kindmessungen. Cleanup reicht bis zum normalen Epilogeneintritt. Recovery
 wird als Anforderung gezählt. Alle überlappenden Zeiten getrennt lesen.
 Die Kamera-Stichprobe kopiert Matrix- und Viewportwerte für die Diagnose.
+
+Der Präsentationskamera-Kandidat wird in CI mit einer simulierten
+Renderer-Anbindung getestet. Im Windows-Paket bleibt das zusätzliche
+Rendering deaktiviert. Für die gebündelte Laufzeitprüfung genügen
+Moria mit Kamera und Kampf, eine belastete Passage, Alt+Tab,
+Speichern/Laden und ein Kartenwechsel. Der Asset-Bericht kann im
+selben Durchgang erstellt werden.

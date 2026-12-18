@@ -288,7 +288,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
         owner=tid();
         out=open_file(path,"a");
         if(!out) {state=2;return;}
-        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.20-dev\","
+        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.21-dev\","
                          "\"end_scene_hooks\":true,\"qfreq\":\"%I64u\"}\n",frequency)<0 ||
            !write_health() || flush_file(out)!=0) {state=2;return;}
         state=1;

@@ -75,12 +75,16 @@ def w3d_animation_headers(file, offset, length):
                 if size<44:
                     raise ValueError("abgeschnittener W3D-Animationsheader")
                 data = file.read(44)
+                if len(data)!=44:
+                    raise ValueError("abgeschnittener W3D-Animationsheader")
                 version, name, hierarchy, frames, rate = struct.unpack("<I16s16sII",data)
+                compression = rate >> 16 if kind==0x281 else None
                 if kind==0x281:
                     rate &= 0xffff
                 result.append({"name":name.partition(b"\0")[0].decode("latin1"),
                                "hierarchy":hierarchy.partition(b"\0")[0].decode("latin1"),
-                               "frames":frames,"fps":rate or None,"version":version})
+                               "frames":frames,"fps":rate or None,"version":version,
+                               "compression_flavor":compression})
             start += size
 
     scan(offset,offset+length)
