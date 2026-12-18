@@ -113,6 +113,8 @@ def verify(executable):
     device_end = callbacks+0x120
     write_word(vtable+0xa8,device_end)
     cpu.mem_write(device_end, bytes.fromhex("31c0c20400"))
+    failed_device_end = callbacks+0x130
+    cpu.mem_write(failed_device_end, bytes.fromhex("b868087688c20400"))
     cpu.mem_write(present, bytes.fromhex("b868087688c21400"))
     alternate_device = device+4
     write_word(alternate_device,vtable)
@@ -176,8 +178,7 @@ def verify(executable):
         if update == 3:
             thread = 20
         switch_device = update == 5
-        end_result = 0x88760868 if update == 4 else 0
-        cpu.mem_write(device_end, b"\xb8"+struct.pack("<I",end_result)+b"\xc2\x04\x00")
+        write_word(vtable+0xa8, failed_device_end if update == 4 else device_end)
         run(0x8fd893, 0x8fd8a4)
         write_word(0x1340534,device)
         switch_device = False

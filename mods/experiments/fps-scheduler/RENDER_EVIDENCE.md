@@ -1290,9 +1290,9 @@ BFME1 binary and matching reconstruction sources.
   sub-pass writes and rejected foreign writes.
 * 93a810 resolves to SortingRendererClass::Flush. Its matched body
   drains state and releases references. WW3D's scene overload calls
-  the flush helper at 8fd840, which flushes meshes, consumes static
-  lists, flushes sorting, then calls Clear_Pending_Delete_Lists as a
-  separate operation. Skipping that last call alone does not isolate
+  the same flush sequence as helper 8fd840, inlined at 8fe6d1–8fe706.
+  It flushes meshes, consumes static lists, flushes sorting, then calls
+  Clear_Pending_Delete_Lists at 8fe706 as a separate operation. Skipping that last call alone does not isolate
   queue ownership. A direct repeat of this call graph is ineligible.
   No isolated scene dispatch or interpolated draw is enabled.
 
@@ -1301,3 +1301,26 @@ on every branch, confirmed reset result and requalifying the new
 epoch, map invalidation and real-driver proof of full overwrite
 after a failed or denied extra Present. The package can test the
 EndScene result observer while leaving those rendering paths dormant.
+
+A direct rel32 search in the pinned text found Reset_Device branches
+at 8fe2bc, 908e73, 908e86, 908e99, 908ea8, 908fca, 909091,
+9092ab and 90b392. Central retirement would need to precede the
+release sequence at reset, regardless of which caller was involved.
+The wrapper can bail out before reaching COM Reset at 90846a.
+The HRESULT first survives at 90846d and moves to ESI at 90847a.
+The device teardown at 907bd0 calls COM Release and clears the
+global at 907bd3. It is an independent retirement boundary. This
+direct search does not exhaust virtual dispatch, initialization
+failure or scene teardown. A device-global clear is too late to
+prove safe release.
+
+The matched Begin_Render at 8fe280 can itself enter device recovery.
+It resets dynamic vertex/index buffer access, updates capture state
+and changes viewport/clear state. The default RTS3DScene path at
+7143b0 resets counters, runs visibility and On_Frame_Update dispatch,
+and can queue particles and change shadow readiness. RenderInfoClass
+destruction at 923880 follows the drain in the scene overload.
+A duplicate invocation of Begin_Render → Customized_Render → End_Render
+therefore fails the isolation requirements even with a separate camera
+and a frozen animation clock. Before adding an experimental 3D call,
+prove isolated queue ownership and a scene path without these mutations.
