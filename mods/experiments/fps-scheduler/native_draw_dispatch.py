@@ -28,8 +28,25 @@ def dispatch(stub, marker_va):
     for address, opcode in ((0x12F7714, 0x75), (0x12F1464, 0x74), (0x1336E5C, 0x74)):
         code.extend(b"\x83\x3d" + struct.pack("<I", address) + b"\0")
         normal_if(opcode)  # Network, missing client, missing display.
-    code.extend(b"\x9d" + PROLOGUE)
+    code.extend(bytes.fromhex(
+        "9d"              # popfd
+        "5356"            # Save nonvolatile scratch.
+        "8b1d64142f01"    # ebx = client identity.
+        "0fb6b3c4000000"  # esi = old advance byte.
+    ))
+    call = len(code)
+    code.extend(b"\xe8\0\0\0\0")
+    code.extend(bytes.fromhex(
+        "9c"              # Retain Draw's return flags.
+        "3b1d64142f01"    # Client still the same pointer?
+        "750a"            # If changed, never write through the old pointer.
+        "508bc68883c400000058"  # Save EAX, restore advance byte, restore EAX.
+        "9d5e5bc3"        # popfd; pop esi; pop ebx; ret.
+    ))
+    frozen = len(code)
+    code.extend(PROLOGUE)
     code.extend(jump(stub + len(code), FROZEN_DRAW))
+    struct.pack_into("<i",code,call+1,frozen-call-5)
     normal = len(code)
     code.extend(b"\x9d" + PROLOGUE)
     code.extend(jump(stub + len(code), SITE + len(PROLOGUE)))

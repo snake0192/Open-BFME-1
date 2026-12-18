@@ -1473,10 +1473,15 @@ their tests are retained as references.
 
 Feature 063 installs a guarded trampoline at 6e910. Exact marker 1
 with no network and valid client/display pointers reaches the pinned
-retail 6e951 tail before the normal update prefix. Other cases restore
+retail 6e951 tail before the normal update prefix. On normal Draw
+return it restores the prior client advance byte only if the client
+pointer still matches. This matters because the *next* ordinary
++80h client update reads the byte before the normal path sets it again.
+No exception/unwind or object-reuse contract is established. Other cases restore
 flags, replay all five original prologue bytes and continue at 6e915.
 The Unicorn fixture proves the conditional stack paths, native client
-advance write and display receiver. The package shares the initial
+advance write, normal-return restoration, changed-client refusal and
+display receiver. The package shares the initial
 zero marker with 060/062. It installs no writer, limiter bridge,
 scheduler or camera mutation. Therefore the only reachable in-game
 path in this build is the original one.
