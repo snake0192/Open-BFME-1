@@ -9,7 +9,12 @@ EndScene/Present pairs with matching identities, 30.2566 Hz updates,
 5.028–5.041 Hz logic and animation at 998–999 ms/s. Exit code 0 with
 no reported faults or observed reset requests. Draw/update/Present
 p95 were 3.3563/8.4295/0.071 ms and median limiter wait was 29.653 ms.
-RENDER_EVIDENCE.md records provenance and the reported raw SHA-256.
+Reported raw SHA-256:
+`1E48F0FB635C0E3D750D8E452446FD0E47F1FE31CE356C2ED41F3D9EB525F64C`.
+The supplied summary reports independent hash verification. The JSON
+and JSONL were unavailable to this workspace for a second check.
+The trace covers normal presentation and carries no evidence of Reset
+recovery or of complete 60-FPS frame-service time.
 
 The replay host now requires explicit pre-transition retirement,
 confirmed completion in a new epoch, cooperative device state and
@@ -17,6 +22,20 @@ overwrite evidence. The package adds a standalone D3D9 probe for a
 real-driver test of image replay, overwrite and reset. The fixture
 does not attach to BFME. No extra gameplay frames or launcher modes
 are enabled. Research Report 06 remains unavailable in this workspace.
+
+Local CSV validation, 58 Python tests, 16 C++03 programs and the
+ASan/UBSan native presentation fixture passed. The first run
+50349965043 built the staged package but failed at the probe build.
+The standalone x86 SDK build and final assembly passed in all eight
+jobs of [CI 50352085428](https://github.com/snake0192/Open-BFME-1/actions/runs/50352085428)
+on package commit 604cb9325b496fbc4061548d684fece4f92c42a6, including i386,
+sanitizers and Windows launcher tests. Real D3D9 execution is pending.
+
+[0.25-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50352085428/artifacts/17252531367).
+GitHub ZIP SHA-256
+`d6b2b6aeb421f7a705551d8858d961786dc64c07d99ed771f0515188b12a37f9`.
+The workspace download returned HTTP 403. The artifact includes the
+updated manifest and per-file SHA256SUMS.txt.
 
 ## 0.24-dev native evidence and renderer qualification
 
