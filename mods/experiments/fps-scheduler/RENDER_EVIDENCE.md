@@ -1363,3 +1363,16 @@ needed that every post-replay branch that presents reaches an accepted
 full clear/overwrite of the same swap chain, and that every reset or
 destroy drains while references remain valid. No additional 3D draw or
 camera substitution is admissible on the evidence available.
+
+The matched Clear wrapper at 904250 issues zero rectangles and the
+target clear flag on the normal color-clear path. It discards the
+D3D9 HRESULT. Thus a successful outer Begin_Render does not establish
+successful full-color overwrite. A BFME runtime gate needs evidence
+from the actual Clear result, target identity, viewport and path
+coverage. The standalone probe explicitly checks its own Clear result
+and reads back its own full viewport instead.
+The pinned call chain for this candidate is display 6eb60c to
+Begin_Render, 8fe3aa to Clear, and D3D9 vtable +ACh at 904389.
+The immediate result boundary is 90438f. The normal display
+flip calls are 6eb66a and 6eb923. Other callers of End_Render
+must still be accounted for before accepting a live path.

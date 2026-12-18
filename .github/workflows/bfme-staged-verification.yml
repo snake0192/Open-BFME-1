@@ -369,7 +369,7 @@ jobs:
           if-no-files-found: error
 
   windows-launcher:
-    needs: prototype
+    needs: [prototype, d3d9-replay-probe]
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
@@ -385,20 +385,10 @@ jobs:
         shell: powershell
         run: ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern010 -Control build/fps-control
 
-      - name: Build x86 D3D9 driver qualification probe
-        shell: powershell
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $vs) { throw 'MSVC x86 toolchain missing' }
-          @(
-            '@echo off',
-            ('call "' + $vs + '\VC\Auxiliary\Build\vcvars32.bat"'),
-            'if errorlevel 1 exit /b 1',
-            'cl /nologo /W4 /WX /EHsc mods\experiments\fps-scheduler\windows_replay_probe.cpp /Fe:build\modern010\Test-D3D9Replay.exe /link d3d9.lib user32.lib'
-          ) | Set-Content -Encoding Ascii build\build-replay-probe.cmd
-          & cmd.exe /c build\build-replay-probe.cmd
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/download-artifact@v4
+        with:
+          name: bfme-d3d9-replay-probe-x86
+          path: build/modern010
       - name: Refresh final package checksums
         shell: python
         run: |
@@ -422,6 +412,41 @@ jobs:
           path: build/modern010/
           if-no-files-found: error
 
+
+  d3d9-replay-probe:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build x86 D3D9 driver qualification probe
+        shell: powershell
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) {
+            Write-Output '::error::MSVC x86 toolchain missing'
+            exit 1
+          }
+          New-Item -ItemType Directory -Force build\d3d9-probe | Out-Null
+          @(
+            '@echo off',
+            ('call "' + $vs + '\VC\Auxiliary\Build\vcvars32.bat"'),
+            'if errorlevel 1 exit /b 1',
+            'cl /nologo /W4 /EHsc /MT /Fewindows-replay-probe.exe mods\experiments\fps-scheduler\windows_replay_probe.cpp /link d3d9.lib user32.lib'
+          ) | Set-Content -Encoding Ascii build\build-replay-probe.cmd
+          & cmd.exe /c build\build-replay-probe.cmd > build\build-replay-probe.log 2>&1
+          $status = $LASTEXITCODE
+          Get-Content build\build-replay-probe.log
+          if ($status -ne 0) {
+            Get-Content build\build-replay-probe.log | Where-Object { $_ -match '(error|fatal|not recognized)' } |
+              Select-Object -Last 10 | ForEach-Object { Write-Output "::error::$_" }
+            exit $status
+          }
+          Move-Item windows-replay-probe.exe build\d3d9-probe\Test-D3D9Replay.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bfme-d3d9-replay-probe-x86
+          path: build/d3d9-probe/
+          if-no-files-found: error
 
   snapshot-native-checks:
     needs: ledger
