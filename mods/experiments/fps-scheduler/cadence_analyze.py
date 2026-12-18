@@ -66,6 +66,11 @@ def analyze(lines):
     parent = None
     last_present_seq = None
     present_durations, outer_remainders, hresults = [], [], {}
+    stages = {"display_draw_span": [], "cleanup_span": []}
+    stage_seq = {}
+    stage_health = None
+    camera_samples = camera_changes = 0
+    camera_identity = None
     wait_durations = []
     wait_end = None
     owner = None
@@ -157,6 +162,51 @@ def analyze(lines):
             key = f"0x{hr:08x}"
             hresults[key] = hresults.get(key, 0) + 1
             continue
+        if d["ev"] == "render_stage_health" and freq is not None:
+            through = uint(d["through_seq"], U32)
+            if (pending is not None or not prev or through != prev["seq"] or
+                    stage_health and through <= stage_health["through_seq"]):
+                raise ValueError("invalid render stage checkpoint")
+            keys = ("draw_pre", "draw_post", "draw_rejected", "draw_emitted",
+                    "cleanup_pre", "cleanup_post", "cleanup_rejected", "cleanup_emitted",
+                    "camera_rejected", "camera_emitted", "reset_requests")
+            stage_health = {key: uint(d[key], U32) for key in keys}
+            for key, observed in (("draw_emitted", len(stages["display_draw_span"])),
+                                  ("cleanup_emitted", len(stages["cleanup_span"])),
+                                  ("camera_emitted", camera_samples)):
+                if stage_health[key] != observed % (U32 + 1):
+                    raise ValueError("render stage count differs from raw events")
+            stage_health["through_seq"] = through
+            continue
+        if d["ev"] in (*stages, "camera_pose") and freq is not None:
+            kind = d["ev"]
+            seq, thread, stamp = (uint(d[k], U32) for k in ("seq", "thread", "stamp"))
+            if (pending is not None or not prev or not last_update or seq != prev["seq"] or
+                    thread != owner or stage_seq.get(kind) == seq):
+                raise ValueError("invalid render stage association")
+            stage_seq[kind] = seq
+            if kind == "camera_pose":
+                instant = uint(d["q"], 2**63-1)
+                identity = uint(d["identity"], U32)
+                if (not last_update[0] <= instant <= last_update[1] or not identity or
+                        len(d["transform_bits"]) != 12 or len(d["viewport_bits"]) != 4):
+                    raise ValueError("invalid camera sample")
+                for word in d["transform_bits"] + d["viewport_bits"]:
+                    uint(word, U32)
+                uint(d["frustum_valid"], 255)
+                camera_samples += 1
+                camera_changes += camera_identity is not None and camera_identity != identity
+                camera_identity = identity
+            else:
+                begin, end = (uint(d[k], 2**63-1) for k in ("begin", "end"))
+                if not last_update[0] <= begin <= end <= last_update[1]:
+                    raise ValueError("render stage outside update")
+                if kind == "cleanup_span" and (
+                        seq != last_render_seq or stamp != parent[2] or
+                        not parent[0] <= begin <= end <= parent[1]):
+                    raise ValueError("cleanup outside End_Scene")
+                stages[kind].append(end-begin)
+            continue
         if freq is None or d["ev"] != "tick":
             raise ValueError("unexpected record")
         x = {k: uint(d[k], U32) for k in FIELDS}
@@ -211,6 +261,10 @@ def analyze(lines):
     return dict(segments=results, splits=reasons, samples=prev["seq"] if prev else 0,
         update_duration_ms=percentiles(durations, freq), update_span_samples=len(durations),
         update_thread=owner,
+        render_stages={key: dict(samples=len(values), durations_ms=percentiles(values, freq))
+                       for key, values in stages.items()},
+        render_stage_health=stage_health,
+        camera_pose=dict(samples=camera_samples, identity_changes=camera_changes),
         limiter_wait_span=dict(samples=len(wait_durations), durations_ms=percentiles(wait_durations, freq)),
         qpc=dict(frequency=freq, first=str(first_qpc) if prev else None,
                  last=str(prev["q"]) if prev else None),
@@ -230,6 +284,7 @@ def performance_report(cadence, paired_frames=()):
         "measured": {
             "engine_update_ms": cadence["update_duration_ms"],
             "engine_update_samples": cadence["update_span_samples"],
+            "overlapping_render_scopes": cadence["render_stages"],
             "native_limiter_wait": cadence["limiter_wait_span"],
             "end_scene_call": cadence["end_scene_span"],
             "present_call_nested_in_end_scene": cadence["present_span"],

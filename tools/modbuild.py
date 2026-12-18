@@ -662,6 +662,15 @@ def build_cadence_probe(pe, feature_dir, probe=False):
         raise SystemExit("cadence observer: End_Scene call boundary changed")
     for site, raw in (
             (0x6bf48, "73218d9b000000006a00ff15308f3501e887c2fdff8b1518d52e018bf82bc23bc672e5893d18d52e01"),
+            (0x6eb500, "6aff6898b5040164a100000000"),
+            (0x6eb67b, "5f5e5db0015b8b4c240864890d00000000"),
+            (0x6eb984, "5f5e5db0015b8b4c240864890d00000000"),
+            (0x6eb9a8, "8b4c24185f5e5d32c05b64890d00000000"),
+            (0x9090ec, "8b0d20113401"),
+            (0x90921c, "a19cf43301"),
+            (0x909088, "3d69087688750c6a01e81af2ffff"),
+            (0x7425f9, "8b8e040100008b018d54241452ff5054a1e07f2f01"),
+            (0xd3c6bc, "f012d300"),
             (0x43281c, "8a81b60b000084c00f8403010000"),
             (0x909033, "0f84b3000000a1340534018b105353535350ff52448b0d94053401")):
         if pe.read(site, len(bytes.fromhex(raw))) != bytes.fromhex(raw):
@@ -677,6 +686,14 @@ def build_cadence_probe(pe, feature_dir, probe=False):
         (0x432822, "modern_intro_gate", ("eax",), None, True, False, True),
         (0x6bf4a, "cadence_wait_begin", ("edi", "esi"), None, False, False, True),
         (0x6bf6b, "cadence_wait_end", ("edi",), None, False, False, True),
+        (0x6eb500, "cadence_draw_begin", (), None, False, False, True),
+        (0x6eb67b, "cadence_draw_end", (), None, False, False, True),
+        (0x6eb984, "cadence_draw_end", (), None, False, False, True),
+        (0x6eb9a8, "cadence_draw_end", (), None, False, False, True),
+        (0x9090ec, "cadence_cleanup_begin", (), None, False, False, True),
+        (0x90921c, "cadence_cleanup_end", (), None, False, False, True),
+        (0x909088, "cadence_reset_requested", ("eax",), None, False, False, True),
+        (0x742609, "cadence_camera_pose", ("esi",), None, False, False, True),
     ), probe=probe)
 
 
@@ -916,9 +933,9 @@ def main():
     a = ap.parse_args()
 
     pe = PE(a.baseline)
-    # The diagnostic wait buffer adds a fixed BSS page. Preserve the
+    # The diagnostic buffers require extra fixed BSS pages. Preserve the
     # established section extent for every non-diagnostic build.
-    pe.add_cave(0x12000 if "059-cadence-probe" in a.only else 0x10000)
+    pe.add_cave(0x18000 if "059-cadence-probe" in a.only else 0x10000)
     bus = reserve_mod_bus(pe)
     print(f"cave .bfmemod @ RVA 0x{pe.cave_rva:08X} size 0x{pe.cave_size:X}")
     print(f"  mod bus @ RVA 0x{bus:08X} (VA 0x{pe.image_base + bus:08X}), "

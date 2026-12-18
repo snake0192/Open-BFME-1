@@ -82,9 +82,10 @@ def verify(executable):
             fmt = read_string(read_word(args+4))
             values = []
             offset = args+8
-            for field in re.findall(r"%I64u|%u", fmt):
+            for field in re.findall(r"%I64u|%u|%s", fmt):
                 width = 8 if field=="%I64u" else 4
-                values.append(int.from_bytes(machine.mem_read(offset,width), "little"))
+                value = int.from_bytes(machine.mem_read(offset,width), "little")
+                values.append(read_string(value) if field=="%s" else value)
                 offset += width
             lines.append(fmt.replace("%I64u","%u") % tuple(values))
         elif name == "flush":
@@ -97,8 +98,11 @@ def verify(executable):
     # dispatch. Both installed observer pairs and Present's CALL stay live.
     entry = 0x908fe0
     prefix = bytes.fromhex("5333db")  # push ebx; xor ebx,ebx
-    call = b"\xe8"+struct.pack("<i",0x909039-(entry+len(prefix)+5))
-    cpu.mem_write(base+entry, prefix+call+bytes.fromhex("5bb880400300c3"))
+    for target in (0x909039,0x9090ec,0x90921c):
+        prefix += b"\xe8"+struct.pack("<i",target-(entry+len(prefix)+5))
+    cpu.mem_write(base+entry, prefix+bytes.fromhex("5bb880400300c3"))
+    cpu.mem_write(base+0x9090f2, b"\xc3")
+    cpu.mem_write(base+0x909221, b"\xc3")
     cpu.mem_write(base+0x90904e, b"\xc3")
     device, vtable, present = memory+0x300, memory+0x400, callbacks+0x100
     write_word(0x1340534,device)
@@ -146,10 +150,20 @@ def verify(executable):
         if update == 2:
             run(0x8fd893, 0x8fd8a4)  # outside the update
         run(0x6bc2b, 0x6bc36)
+        if update == 4:
+            run(0x6eb500, 0x6eb507)
+            view, camera = memory+0x500, memory+0x700
+            write_word(view+0x104,camera)
+            write_word(camera,0x113c668)
+            write_word(camera+0x18,0x3f800000)
+            cpu.reg_write(UC_X86_REG_ESI, view)
+            run(0x742609,0x74260e)
         if update == 3:
             thread = 20
         run(0x8fd893, 0x8fd8a4)
         thread = 19
+        if update == 4:
+            run(0x6eb67b, 0x6eb680)
         run(0x6bc39, 0x6bd3c)
         if update == 4:
             write_word(0x012ed518, 100)
@@ -169,7 +183,7 @@ def verify(executable):
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.19-dev"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.20-dev"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
@@ -180,8 +194,14 @@ def verify(executable):
     assert report["present_span"]["samples"] == 126
     assert report["present_span"]["hresults"] == {"0x88760868": 126}
     assert report["present_span"]["durations_ms"]["p50"] == 0.01
-    assert report["present_span"]["end_scene_without_present_ms"]["p50"] == 0.02
+    assert report["present_span"]["end_scene_without_present_ms"]["p50"] == 0.04
     assert health["through_seq"] == 128
+    assert report["render_stages"]["display_draw_span"]["samples"] == 1
+    assert report["render_stages"]["cleanup_span"]["samples"] == 126
+    assert report["camera_pose"]["samples"] == 1
+    assert report["render_stage_health"]["draw_pre"] == 1
+    assert report["render_stage_health"]["draw_post"] == 1
+    assert report["render_stage_health"]["camera_emitted"] == 1
     assert report["limiter_wait_span"] == {
         "samples":1, "durations_ms":{"p50":0.01,"p95":0.01,"p99":0.01,"max":0.01},
     }

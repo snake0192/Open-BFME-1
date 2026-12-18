@@ -34,6 +34,20 @@ struct RenderEndSpan {
     Tick begin, end, presentBegin, presentEnd;
     unsigned stamp, flip, returnEax, valid, presentState, hresult;
 };
+struct StageSpan {
+    Tick begin, end;
+    unsigned stamp, status;
+};
+struct ViewSample {
+    Tick time;
+    unsigned identity, stamp, frustumValid, valid;
+    unsigned pose[12], viewport[4];
+};
+struct ExtraSample {
+    StageSpan draw, cleanup;
+    ViewSample camera;
+};
+static ExtraSample extra[128];
 static Sample samples[128];
 static RenderEndSpan renderEnds[128];
 static LimiterSpan waits[128], wait;
@@ -49,7 +63,10 @@ static unsigned updateThread, updatePending, updateFault, renderPending;
 enum CounterIndex {
     Pre, Post, Inactive, WrongThread, OutsideUpdate, Nested, Duplicate,
     BeginClock, UnmatchedPost, MissingPost, StampChanged, EndClock, Paired,
-    Stored, Emitted, PresentPre, PresentPost, PresentRejected, PresentEmitted, CounterCount
+    Stored, Emitted, PresentPre, PresentPost, PresentRejected, PresentEmitted,
+    DrawBegin, DrawEnd, DrawRejected, DrawEmitted,
+    CleanupBegin, CleanupEnd, CleanupRejected, CleanupEmitted,
+    CameraRejected, CameraEmitted, ResetRequests, CounterCount
 };
 static volatile unsigned health[CounterCount];
 
@@ -153,6 +170,85 @@ extern "C" __declspec(dllexport) void __cdecl cadence_wait_end(unsigned now) {
     waitState=2;
 }
 
+// Each scope records one completed normal-return path. A nested call
+// invalidates the slot so an inner epilogue cannot finish an outer scope.
+static bool owning_update() {
+    return state==1 && tid()==owner && updatePending && !updateFault;
+}
+
+static void stage_begin(StageSpan &span, CounterIndex rejected) {
+    if(span.status || !qpc(&span.begin) || span.begin<updateStarted) {
+        if(span.status!=2) span.status=3;
+        hit(rejected);return;
+    }
+    span.stamp=frame_stamp;
+    span.status=1;
+}
+
+static void stage_end(StageSpan &span, CounterIndex rejected) {
+    if(span.status!=1 || !qpc(&span.end) || span.end<span.begin) {
+        if(span.status!=2) span.status=3;
+        hit(rejected);return;
+    }
+    span.status=2;
+}
+
+extern "C" __declspec(dllexport) void __cdecl cadence_draw_begin() {
+    if(state!=1) return;
+    hit(DrawBegin);
+    if(owning_update()) stage_begin(extra[count].draw,DrawRejected);
+    else hit(DrawRejected);
+}
+extern "C" __declspec(dllexport) void __cdecl cadence_draw_end() {
+    if(state!=1) return;
+    hit(DrawEnd);
+    if(owning_update()) stage_end(extra[count].draw,DrawRejected);
+    else hit(DrawRejected);
+}
+extern "C" __declspec(dllexport) void __cdecl cadence_cleanup_begin() {
+    if(state!=1) return;
+    hit(CleanupBegin);
+    if(owning_update() && renderPending==1) stage_begin(extra[count].cleanup,CleanupRejected);
+    else hit(CleanupRejected);
+}
+extern "C" __declspec(dllexport) void __cdecl cadence_cleanup_end() {
+    if(state!=1) return;
+    hit(CleanupEnd);
+    if(owning_update() && renderPending==1) stage_end(extra[count].cleanup,CleanupRejected);
+    else hit(CleanupRejected);
+}
+extern "C" __declspec(dllexport) void __cdecl cadence_reset_requested(unsigned status) {
+    if(owning_update() && renderPending==1 && status==0x88760869u) hit(ResetRequests);
+}
+
+extern "C" __declspec(dllexport) void __cdecl cadence_camera_pose(const unsigned char *view) {
+    if(state!=1) return;
+    if(!owning_update()) {hit(CameraRejected);return;}
+    // The pinned Set_Transform virtual dispatch has just returned.
+    // Copy values synchronously. Identity is an opaque run-local address
+    // for comparison only, never retained as a live reference.
+    const unsigned char *camera=*(const unsigned char *const *)(view+0x104);
+    ViewSample &v=extra[count].camera;
+    Tick now;
+    if(!camera || *(const unsigned *)camera!=0x113c668 || !qpc(&now) || now<updateStarted) {
+        hit(CameraRejected);return;
+    }
+    v.time=now;
+    v.identity=(unsigned)camera;
+    v.stamp=frame_stamp;
+    v.frustumValid=camera[0x100];
+    for(unsigned i=0;i<12;++i) v.pose[i]=((const unsigned *)(camera+0x18))[i];
+    for(unsigned i=0;i<4;++i) v.viewport[i]=((const unsigned *)(camera+0xcc))[i];
+    v.valid=1;
+}
+
+static bool write_stage(const char *kind,const StageSpan &span,unsigned sequence) {
+    return print_file(out,
+        "{\"ev\":\"%s\",\"seq\":%u,\"thread\":%u,\"stamp\":%u,"
+        "\"begin\":\"%I64u\",\"end\":\"%I64u\"}\n",
+        kind,sequence,owner,span.stamp,span.begin,span.end)>=0;
+}
+
 static bool write_health() {
     return print_file(out,
         "{\"ev\":\"end_scene_health\",\"through_seq\":%u,"
@@ -174,6 +270,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_begin() {
     updateThread=tid();
     renderPending=0;
     renderEnds[count].valid=0;
+    extra[count].draw.status=extra[count].cleanup.status=extra[count].camera.valid=0;
     updatePending=1;
 }
 
@@ -191,7 +288,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
         owner=tid();
         out=open_file(path,"a");
         if(!out) {state=2;return;}
-        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.19-dev\","
+        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.20-dev\","
                          "\"end_scene_hooks\":true,\"qfreq\":\"%I64u\"}\n",frequency)<0 ||
            !write_health() || flush_file(out)!=0) {state=2;return;}
         state=1;
@@ -210,6 +307,17 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
     waits[count].limit=0;
     if(waitState==2 && waitSequence==seq && wait.end<=updateStarted) waits[count]=wait;
     waitState=0;
+    ExtraSample &e=extra[count];
+    if(e.draw.status==1 || (e.draw.status==2 && e.draw.end>updateEnded)) {
+        e.draw.status=0;hit(DrawRejected);
+    }
+    const RenderEndSpan &r=renderEnds[count];
+    if(e.cleanup.status==1 || (e.cleanup.status==2 &&
+       (!r.valid || e.cleanup.stamp!=r.stamp || e.cleanup.begin<r.begin ||
+        e.cleanup.end>r.end))) {
+        e.cleanup.status=0;hit(CleanupRejected);
+    }
+    if(e.camera.valid && e.camera.time>updateEnded) {e.camera.valid=0;hit(CameraRejected);}
     Sample &s=samples[count++];
     s.begin=updateStarted;s.end=updateEnded;s.time=now;s.seq=++seq;
     unsigned char *l=logic,*c=client;
@@ -247,7 +355,36 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
                 hit(PresentEmitted);
             }
         }
+        const ExtraSample &e=extra[i];
+        if(e.draw.status==2) {
+            if(!write_stage("display_draw_span",e.draw,v.seq)) {state=2;return;}
+            hit(DrawEmitted);
+        }
+        if(e.cleanup.status==2) {
+            if(!write_stage("cleanup_span",e.cleanup,v.seq)) {state=2;return;}
+            hit(CleanupEmitted);
+        }
+        const ViewSample &c=e.camera;
+        if(c.valid) {
+            if(print_file(out,
+                "{\"ev\":\"camera_pose\",\"seq\":%u,\"thread\":%u,\"stamp\":%u,\"q\":\"%I64u\","
+                "\"identity\":%u,\"frustum_valid\":%u,\"transform_bits\":[%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u],"
+                "\"viewport_bits\":[%u,%u,%u,%u]}\n",
+                v.seq,owner,c.stamp,c.time,c.identity,c.frustumValid,
+                c.pose[0],c.pose[1],c.pose[2],c.pose[3],c.pose[4],c.pose[5],
+                c.pose[6],c.pose[7],c.pose[8],c.pose[9],c.pose[10],c.pose[11],
+                c.viewport[0],c.viewport[1],c.viewport[2],c.viewport[3])<0) {state=2;return;}
+            hit(CameraEmitted);
+        }
     }
-    if(!write_health() || flush_file(out)!=0) {state=2;return;}
+    if(print_file(out,
+        "{\"ev\":\"render_stage_health\",\"through_seq\":%u,"
+        "\"draw_pre\":%u,\"draw_post\":%u,\"draw_rejected\":%u,\"draw_emitted\":%u,"
+        "\"cleanup_pre\":%u,\"cleanup_post\":%u,\"cleanup_rejected\":%u,\"cleanup_emitted\":%u,"
+        "\"camera_rejected\":%u,\"camera_emitted\":%u,\"reset_requests\":%u}\n",
+        seq,health[DrawBegin],health[DrawEnd],health[DrawRejected],health[DrawEmitted],
+        health[CleanupBegin],health[CleanupEnd],health[CleanupRejected],health[CleanupEmitted],
+        health[CameraRejected],health[CameraEmitted],health[ResetRequests])<0 ||
+       !write_health() || flush_file(out)!=0) {state=2;return;}
     count=0;
 }

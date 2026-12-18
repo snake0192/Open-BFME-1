@@ -1,4 +1,4 @@
-# BFME Modern 0.19-dev unter Windows
+# BFME Modern 0.20-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -30,7 +30,7 @@ Die Bereinigung fragt vor dem Entfernen der Rückfallsicherung nach.
 Ältere Testkopien außerhalb des verwalteten Ordners bleiben zur manuellen
 Prüfung erhalten, da deren Eigentümerschaft und Spielstandinhalt offen sind.
 
-0.19-dev erfasst im Diagnosemodus zusätzlich den vollständigen nativen
+0.20-dev erfasst im Diagnosemodus zusätzlich den vollständigen nativen
 `End_Scene`-Aufruf desselben Update-Threads. Der Aufruf kann Present,
 Fehlerbehandlung und Cleanup enthalten. Die Messung liefert weder
 GPU-Zeit noch eine Bestätigung, dass ein Frame angezeigt wurde.
@@ -62,7 +62,7 @@ Anzeigemetriken ohne Spalte oder gültige Werte erscheinen als unbekannt.
 Present ist im nativen Bericht ein Teil von End_Scene. Beide Zeiten
 dürfen nicht addiert werden.
 
-0.19-dev erfasst zusätzlich die native Limiter-Schleife nach einem
+0.20-dev erfasst zusätzlich die native Limiter-Schleife nach einem
 Engine-Update. `limiter_wait_span` misst verstrichene Zeit im
 `Sleep(0)`-/Uhr-Abfrage-Abschnitt. Die Zahl ist keine reingesparte
 CPU-Zeit. Durchläufe ohne Eintritt in die Warteschleife erzeugen
