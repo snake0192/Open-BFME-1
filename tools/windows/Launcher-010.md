@@ -1,4 +1,4 @@
-# BFME Modern 0.27-dev unter Windows
+# BFME Modern 0.28-dev unter Windows
 
 Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
 `Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
@@ -141,3 +141,11 @@ unerreichbar. Der Launcher startet den bisherigen Spielmodus. Für
 einen Paketcheck die isolierte Kopie einmal bis Moria starten, kurz
 spielen und normal beenden. Der 0.26-Capture-Test ist für diesen
 Entwicklungszweig nicht erforderlich.
+
+## 0.28-dev Paketcheck
+
+Die neue Draw-Isolation ist im Spiel inaktiv. Die isolierte Kopie im
+Originalmodus starten, kurz in Moria scrollen und einen Spielstand in
+der Testkopie speichern und laden. Ein 60-FPS-Spieltest ist mit diesem
+Paket nicht vorgesehen. Der ältere 0.26-Capture-Test ist für den nativen
+Loop nicht erforderlich.

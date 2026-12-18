@@ -325,8 +325,14 @@ jobs:
               dispatch_jump = image.get_data(0x6e910, 5)
               dispatch = 0x6e915 + struct.unpack("<i", dispatch_jump[1:])[0]
               assert image.get_data(dispatch+3,4) == image.get_data(scene_gate+3,4)
+              for site in (0x6f4109, 0x6f43e3):
+                  jump = image.get_data(site, 5)
+                  assert jump[0] == 0xe9
+                  gate = site + 5 + struct.unpack("<i", jump[1:])[0]
+                  assert image.get_data(gate+3,4) == image.get_data(scene_gate+3,4)
+              assert image.get_data(0x6f40a8, 8) == bytes.fromhex("8a44241784c07554")
               payload = cave.get_data()
-              assert b'"payload":"0.27-dev"' in payload and b'"ev":"end_scene_health"' in payload
+              assert b'"payload":"0.28-dev"' in payload and b'"ev":"end_scene_health"' in payload
           PYCODE
           python3 mods/experiments/fps-scheduler/verify_cadence_payload.py build/modern010/lotrbfme.exe
           cp mods/dist/apt/options.big build/modern010/apt/
@@ -338,7 +344,7 @@ jobs:
           from pathlib import Path
           root = Path("build/modern010")
           files = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
-          manifest = {"version": "0.27-dev", "source_commit": (root/"SOURCE-COMMIT.txt").read_text().strip(),
+          manifest = {"version": "0.28-dev", "source_commit": (root/"SOURCE-COMMIT.txt").read_text().strip(),
                       "sha256": {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}}
           (root/"manifest.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
           PYCODE
@@ -373,7 +379,7 @@ jobs:
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern027-staged
+          name: bfme-modern028-staged
           path: build/modern010/
           if-no-files-found: error
 
@@ -384,7 +390,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: bfme-modern027-staged
+          name: bfme-modern028-staged
           path: build/modern010
       - uses: actions/download-artifact@v4
         with:
@@ -417,7 +423,7 @@ jobs:
               for p in entries), encoding="utf-8")
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern027-native-loop
+          name: bfme-modern028-native-loop
           path: build/modern010/
           if-no-files-found: error
 

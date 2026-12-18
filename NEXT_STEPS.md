@@ -1,25 +1,22 @@
-# Next steps — BFME Modern 0.27-dev
+# Next steps — BFME Modern 0.28-dev
 
-Read AGENTS.md and PROGRESS.md, fetch alex/limiter-bridge and inspect CI.
-Keep the replay, CameraClass clone and wait-loop experiments as references.
-The pending 0.26 capture session is independent of the native loop.
+The 0.28 package has a dormant native Draw route with clock and
+frozen-loop isolation. The 0.26 Capture and standalone replay tests
+are outside this architecture.
 
-1. Qualify the normal display draw under the 063 frozen dispatch, including
-   the fast-forward clock writer, UI/effect state, terrain visibility and
-   render queues. The 060 and 062 marker covers selected calls only.
-2. Bound the first gameplay scope. Preserve the retail 6-to-1 retry path,
-   client advance byte, original network timing and phase/divisor writes.
-   Use native pacing plus absolute presentation deadlines with remainder
-   and drop only presentation opportunities. Prove the outer-loop services
-   safe at the higher iteration rate before adding a marker writer.
-3. For camera smoothing distinguish interactive input from the scripted
-   movement dispatcher. The first candidate should restore the gameplay
-   view, picking projection and any derived culling state and leave
-   waypoint/script time on its existing clock.
-4. Only after these conditions are met, run a single A/B with ordinary
-   Moria playback, camera movement, pause, map/menu transitions, save/load
-   and Alt+Tab. Check phases and animation against the 0.24 baseline.
+* A first active candidate must identify a campaign-safe boundary for
+  UI/APT, shroud/Taint, and scene/particle state. Pick a narrow
+  source-level split if it gives stronger ownership guarantees than
+  separate binary gates at the remaining shared callsites.
+* Qualify higher-rate outer-loop services before connecting a deadline
+  scheduler. Preserve the native limiter inputs, six phases, client
+  counter and phase-1 retry semantics. A marker writer must fall back
+  before entering unqualified or stale contexts.
+* For smooth camera motion, prove restoration of projection and
+  culling state and leave scripted waypoint progression on its normal
+  clock. The nine known ratio sites include animation consumers, so a
+  global ratio write requires additional qualification.
 
-Run CSV, scheduler/Unicorn, native i386 and ASan/UBSan checks. The current
-Windows package is a default-path smoke test of the installed dormant
-dispatch. There is no experimental switch to exercise in this build.
+For the current package, a short ordinary Moria launch, camera motion
+and save/load can check compatibility. The launcher exposes the original
+mode. There is no experimental 60-FPS test in this build.

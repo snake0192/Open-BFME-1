@@ -2,6 +2,21 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.28-dev native display isolation
+
+Reference b2f165558f261298b186af6d28c9909d601a503e passed
+[CI 50381462729](https://github.com/snake0192/Open-BFME-1/actions/runs/50381462729).
+Report 07 remains the native-loop architecture reference.
+
+The 063 route now isolates the ordinary clock/Sync and terrain-track
+update at 6f4109 and escapes the retail frozen repetition at 6f43e3
+for the exact shared marker. The pinned fast-forward guard already
+bypasses its separate writer when frozen. Native Unicorn checks cover
+the original and marked clock paths and stack behavior. The marker
+continues to have no in-game writer. The outer-loop, UI and scene
+effects remain concrete blockers. No new FPS selector, camera motion
+or ratio writes are enabled.
+
 ## 0.27-dev native-loop dispatch
 
 Research Report 07 redirected the branch to the native engine loop.

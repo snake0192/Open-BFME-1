@@ -1505,3 +1505,50 @@ transform and 76bf9e an animation update. The field demonstrably
 has Draw-side consumers. The scan does not enumerate indirect
 receivers or establish an alternate-time contract for all consumers.
 No general unit interpolation or frame-count cap was verified.
+
+## 0.28-dev display-side isolation
+
+The native frozen byte at [ESP+17h] is tested at 6f40a8. Its taken
+branch reaches 6f4104, so the fast-forward camera/clock writer at
+6f40e3 is already bypassed by the 063 frozen dispatch. The ordinary
+track fade update at 6f4122 and Sync at 6f413d remain reachable
+even with zero client delta. The 063 display isolation gate at
+6f4109 now bypasses both, including the clock write, for exact marker
+1 only. It supplies the stack slot consumed by the original cleanup
+at 6f414d. The relocated normal path retains the original internal
+branches and both call targets.
+
+At 6f43e3 the retail frozen path can return to 6f41c0 depending on
+tactical view, mode and pause. The new marked path exits that loop
+via 6f4425. This eliminates repeated iterations through that branch.
+The separate tiled screenshot iteration is outside this guarantee,
+so screenshots cannot be included in any later qualification merely
+by enabling the loop gate.
+
+The matched inner display flow still reaches shroud rendering, Taint
+update, overlay update, UI RenderLock sections and native scenes.
+The 060 gate does not suppress the particle submission at 714719.
+That submission is renderer work and cannot simply be skipped without
+understanding ownership of the queue and what the next stock frame
+will consume. UI draw also reaches APT/timed state beyond the gates.
+Barring menus and network play does not bypass all of these paths
+during a campaign. The extra path is therefore exercised with a
+synthetic marker only. No writer is installed in BFME.
+
+Prototype alternatives considered:
+* Shortening the outer limiter would also retime its services and
+  accounting. The 063 entry only guards GameEngine::update. Restoring
+  the client advance byte does not restore the outer pacing inputs.
+* Reusing the stock frozen Draw path retains native renderer lifecycle
+  but requires the above isolation and a real bounded write contract
+  for UI, scene and camera state. The new binary gates are a useful
+  partial implementation of that approach.
+* Entering the inner Draw directly bypasses the proven clock writers
+  but needs explicit owner, viewport and render-lock state and retains
+  shroud/Taint/UI mutations. It provides no safe shortcut.
+* A source-level split between advancing state and submitting existing
+  render data would let the same code own the presentation schedule,
+  UI and scene lifetimes. Prefer qualification of that narrow slice in
+  the reconstruction if the binary path still needs unrelated patched
+  callsites for each reachable subsystem. No reconstruction baseline
+  was changed in this development branch.

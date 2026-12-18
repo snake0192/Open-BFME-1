@@ -42,7 +42,7 @@ if (!$settings.Source) {
 }
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'BFME Modern 0.27-dev'
+$form.Text = 'BFME Modern 0.28-dev'
 $form.ClientSize = [Drawing.Size]::new(700,490)
 $form.AutoScaleMode = 'Dpi'
 $form.StartPosition = 'CenterScreen'
@@ -92,7 +92,7 @@ $title = Add-Label 'BFME Modern' 24 20 430
 $title.Font = [Drawing.Font]::new('Segoe UI',20)
 $title.Height = 45
 $title.ForeColor = $gold
-$null = Add-Label '0.27-dev' 590 31 90
+$null = Add-Label '0.28-dev' 590 31 90
 $null = Add-Label 'Ausgangsinstallation oder vorhandene Testfassung' 24 80 620
 $sourceBox = New-Object Windows.Forms.TextBox
 $sourceBox.Text = $settings.Source
@@ -218,7 +218,7 @@ $null = Add-Button 'Spielen' 24 278 150 {
                 $rawSha256 = (Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash
                 Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
             } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
-            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.27-dev'; DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc; RohdatenSha256=$rawSha256; StartvideosUebersprungen=$settings.SkipIntro }
+            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.28-dev'; DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc; RohdatenSha256=$rawSha256; StartvideosUebersprungen=$settings.SkipIntro }
             Remove-OldModernReports $reports
         }
         if ($process.ExitCode) { throw "Spiel beendet mit Exitcode $($process.ExitCode)." }

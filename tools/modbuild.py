@@ -635,17 +635,23 @@ def build_native_draw_dispatch(pe, feature_dir, probe=False):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     marker = render_update_marker(pe)
-    for site, original in ((mod.SITE, mod.PROLOGUE), (mod.FROZEN_DRAW, mod.TAIL)):
+    pins = [(mod.SITE, mod.PROLOGUE), (mod.FROZEN_DRAW, mod.TAIL),
+            (mod.FROZEN_TEST, mod.FROZEN_TEST_BYTES), *mod.DISPLAY_REGIONS.items()]
+    for site, original in pins:
         if pe.read(site, len(original)) != original:
             raise SystemExit(f"native draw dispatch: unexpected boundary at {site:#x}")
-    stub = pe.next_rva()
-    code = mod.dispatch(stub, marker)
-    if pe.alloc(code) != stub:
-        raise SystemExit("native draw dispatch: allocation moved")
-    pe.write(mod.SITE, mod.jump(mod.SITE, stub))
-    return dict(code_rva=stub, code_len=len(code), detours=[
-        dict(target=mod.SITE, code_rva=stub, code_len=len(code),
-             entry="native_draw_dispatch_dormant")])
+    detours = []
+    for site, original in [(mod.SITE, mod.PROLOGUE), *mod.DISPLAY_REGIONS.items()]:
+        stub = pe.next_rva()
+        code = (mod.dispatch(stub, marker) if site == mod.SITE else
+                mod.display_gate(site, stub, marker))
+        if pe.alloc(code) != stub:
+            raise SystemExit("native draw dispatch: allocation moved")
+        pe.write(site, mod.jump(site, stub)+b"\x90"*(len(original)-5))
+        detours.append(dict(target=site, code_rva=stub, code_len=len(code),
+                            entry="native_draw_dispatch_dormant"))
+    return dict(code_rva=detours[0]["code_rva"],
+                code_len=sum(d["code_len"] for d in detours), detours=detours)
 
 
 def build_display_update_gates(pe, feature_dir, probe=False):

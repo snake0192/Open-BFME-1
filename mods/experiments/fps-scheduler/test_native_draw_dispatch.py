@@ -66,3 +66,55 @@ class NativeDrawDispatch(unittest.TestCase):
                 self.assertEqual(u.reg_read(UC_X86_REG_EAX),0x13ad if draws else 0x1234)
                 self.assertEqual(seen,[0] if draws else [])
                 self.assertEqual(u.mem_read(client+0xc4,1),bytes([not replaces]))
+
+
+class NativeDisplayIsolation(unittest.TestCase):
+    def test_clock_and_tracks_keep_retail_path_and_stack(self):
+        from native_draw_dispatch import CLOCK, CLOCK_END, DISPLAY_REGIONS, display_gate
+
+        base, cave, marker, stack = 0x400000, 0x1400000, 0x1800000, 0x1810000
+        clock, length, config, tracks = 0x12f8064, 0x12bb1cc, 0x12ed5c8, 0x12f9d98
+        sync, terrain = base+0x8fd310, base+0x17fd
+        for mode in (None, 0, 2, 1):
+            with self.subTest(marker=mode):
+                u=Uc(UC_ARCH_X86, UC_MODE_32)
+                sites=(base+CLOCK,cave,marker,stack,clock,length,config,tracks,sync,terrain)
+                for page in {x & ~4095 for x in sites}:
+                    u.mem_map(page,4096)
+                original=DISPLAY_REGIONS[CLOCK]
+                u.mem_write(base+CLOCK, original if mode is None else jump(CLOCK,cave-base))
+                u.mem_write(cave,display_gate(CLOCK,cave-base,marker))
+                u.mem_write(marker,bytes([mode or 0]))
+                for address,value in ((clock,100),(length,33),(config,marker),(tracks,marker)):
+                    u.mem_write(address,struct.pack("<I",value))
+                for address in (sync,terrain):
+                    u.mem_write(address,b"\xc3")
+                u.reg_write(UC_X86_REG_ESP,stack+0x800)
+                u.reg_write(UC_X86_REG_ESI,1)
+                u.reg_write(UC_X86_REG_EFLAGS,0x647)
+                calls=[]
+                u.hook_add(UC_HOOK_CODE,lambda cpu,addr,*_: calls.append(addr)
+                           if addr in (sync,terrain) else None)
+                u.emu_start(base+CLOCK,base+CLOCK_END,count=100)
+                found=struct.unpack("<I",u.mem_read(clock,4))[0]
+                self.assertEqual(found,100 if mode==1 else 133)
+                self.assertEqual(calls,[] if mode==1 else [terrain,sync])
+                self.assertEqual(u.reg_read(UC_X86_REG_ESP),stack+0x7fc)
+
+    def test_marked_draw_cannot_repeat_frozen_loop(self):
+        from native_draw_dispatch import DISPLAY_REGIONS, REPEAT, REPEAT_END, display_gate
+
+        base, cave, marker=0x400000,0x1400000,0x1800000
+        for mode in (0,1,2):
+            u=Uc(UC_ARCH_X86, UC_MODE_32)
+            for page in ((base+REPEAT)&~4095,cave,marker):
+                u.mem_map(page,4096)
+            u.mem_write(base+REPEAT,jump(REPEAT,cave-base))
+            u.mem_write(cave,display_gate(REPEAT,cave-base,marker))
+            u.mem_write(marker,bytes([mode]))
+            u.reg_write(UC_X86_REG_ESP,marker+0x800)
+            u.reg_write(UC_X86_REG_EFLAGS,0x647)
+            stop=REPEAT_END if mode==1 else REPEAT+len(DISPLAY_REGIONS[REPEAT])
+            u.emu_start(base+REPEAT,base+stop,count=50)
+            self.assertEqual(u.reg_read(UC_X86_REG_EIP),base+stop)
+            self.assertEqual(u.reg_read(UC_X86_REG_ESP),marker+0x800)
