@@ -107,6 +107,22 @@ class PhaseBinary(unittest.TestCase):
                     self.assertEqual(read_word(source+0x100),1)
 
 
+    def test_mesh_camera_slot_and_native_reference_helpers(self):
+        # Three known direct writers, two render consumers and one
+        # flush consumer. These pins do not prove every indirect alias.
+        for rva, raw in (
+                (0x8fe6ae,"a1e8b034018b8d2cfeffff894804"),
+                (0x8fe76f,"8b15e8b03401894a04"),
+                (0x7b6e84,"8b15e8b03401894a04"),
+                (0x948e70,"a1e8b034018b6804"),
+                (0x948fa6,"a1e8b034018b6804"),
+                (0x9580b0,"8b0de8b03401e8151dffff"),
+                (0x908415,"8b0de8b0340157e80fc80300"),
+                (0x87530,"ff4104c3"),
+                (0x87540,"ff490475048b01ff20c3")):
+            expected=bytes.fromhex(raw)
+            self.assertEqual(self.image.get_data(rva,len(expected)),expected,hex(rva))
+
     def test_view_frame_time_join(self):
         for delta, destination in [(0, 0x7450d2), (17, 0x745081)]:
             u = binary_slice(self.image, 0x745074, 13)

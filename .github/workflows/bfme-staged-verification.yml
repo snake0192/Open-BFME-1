@@ -58,7 +58,7 @@ jobs:
           ./single-loop.exe
           g++ -std=c++03 -Wall -Wextra -Werror mods/experiments/fps-scheduler/test_phase_interpolation.cpp -o phase-interpolation.exe
           ./phase-interpolation.exe
-          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings snapshot_scale normal_frame_pipeline graphics_lease_registry presentation_camera; do
+          for test in sync_credit owned_pose_snapshot snapshot_publication normal_frame_timings snapshot_scale normal_frame_pipeline graphics_lease_registry presentation_camera native_presentation_backends; do
             g++ -std=c++03 -Wall -Wextra -Werror "mods/experiments/fps-scheduler/test_${test}.cpp" -o "$test.exe"
             "./$test.exe"
           done
@@ -317,7 +317,7 @@ jobs:
               assert image.get_data(0x8fd89a, 5) == bytes.fromhex("e841b70000")
               assert image.get_data(0x909045, 3) == bytes.fromhex("ff5244")
               payload = cave.get_data()
-              assert b'"payload":"0.21-dev"' in payload and b'"ev":"end_scene_health"' in payload
+              assert b'"payload":"0.22-dev"' in payload and b'"ev":"end_scene_health"' in payload
           PYCODE
           python3 mods/experiments/fps-scheduler/verify_cadence_payload.py build/modern010/lotrbfme.exe
           cp mods/dist/apt/options.big build/modern010/apt/
@@ -329,7 +329,7 @@ jobs:
           from pathlib import Path
           root = Path("build/modern010")
           files = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
-          manifest = {"version": "0.21-dev", "source_commit": (root/"SOURCE-COMMIT.txt").read_text().strip(),
+          manifest = {"version": "0.22-dev", "source_commit": (root/"SOURCE-COMMIT.txt").read_text().strip(),
                       "sha256": {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}}
           (root/"manifest.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
           PYCODE
@@ -364,7 +364,7 @@ jobs:
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern021-live-diagnostics
+          name: bfme-modern022-live-diagnostics
           path: build/modern010/
           if-no-files-found: error
 
@@ -375,7 +375,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: bfme-modern021-live-diagnostics
+          name: bfme-modern022-live-diagnostics
           path: build/modern010
       - uses: actions/download-artifact@v4
         with:
@@ -398,7 +398,7 @@ jobs:
       - name: Test 32-bit and sanitized snapshot behavior
         run: |
           cd mods/experiments/fps-scheduler
-          for test in snapshot_scale normal_frame_pipeline graphics_lease_registry presentation_camera; do
+          for test in snapshot_scale normal_frame_pipeline graphics_lease_registry presentation_camera native_presentation_backends; do
             g++ -m32 -std=c++03 -Wall -Wextra -Werror "test_${test}.cpp" -o "/tmp/bfme32-$test"
             "/tmp/bfme32-$test"
             g++ -O1 -g -std=c++03 -fsanitize=address,undefined -fno-sanitize-recover=all "test_${test}.cpp" -o "/tmp/bfme-san-$test"
