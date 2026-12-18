@@ -1091,3 +1091,107 @@ raw Clone nor WW3D::Render is approved for the limiter on the current
 evidence. The callback remains dormant. Live rendering, interpolation
 and resource leases remain disabled. The 0.20 Windows package has
 not yet been practically accepted.
+
+## 0.22-dev native components and reported Windows run
+
+Alex reported 0.21-dev exited with code 0 after 15,360 updates and
+464.051 s of eligible time. The update rate was 30.2466 Hz, logic
+5.02–5.04 Hz and animation time 997–999 ms/s. There were 15,358
+successful Present calls and no HRESULT errors. The run logged 2,493
+camera samples, zero observed identity changes and zero reset requests.
+The subjective stability assessment is still pending.
+
+| Reported wall time | p50 ms | p95 ms | p99 ms | max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Engine update | 3.0399 | 7.2911 | 9.8917 | — |
+| Display Draw envelope | 1.9944 | 3.0687 | 5.3405 | 96.7424 |
+| Cleanup | — | 0.0005 | — | — |
+| Present | — | 0.0697 | — | 22.852 |
+| Limiter wait, 15,310 samples | 29.9668 | 31.6498 | 32.5443 | — |
+
+Reported EXE SHA-256:
+0b5819115f9a79a9c5e0d4c5085d34e249ce2556986ef18ba6ba19371f08e065.
+Reported native trace SHA-256:
+F3264BA66A03490D59CE02FCC1B5AFE4F397F00FA61E9D15BB23389D86012E35.
+No original JSONL was available for independent validation. These timings
+provide the pending 0.19/0.20 measurement evidence. They are overlapping
+observations, not a complete frame-service result. Neither high wait
+percentiles nor low Present p95 bound a future draw. Draw and Present
+maxima are large enough to overrun a prospective extra-frame window.
+
+### Renderer camera slot and backend
+
+The pinned binary check covers three direct writes to the +4h camera
+slot of the renderer at VA 134b0e8. The scene overload writes at
+8fe6b9, the object overload at 8fe775, and a separate path at 7b6e8a.
+At 948e75 and 948fab the native renderer retrieves the pointer and
+dispatches through it. Static-sort rendering calls Flush from 9580b6;
+the normal scene, object and scene-flush routes call Flush and/or
+Clear_Pending_Delete_Lists. No normal-return restoration contract
+follows from those calls. Device reset uses this renderer at 908415,
+then reaches resource release at 908421. Initialization writes the
+renderer global at 90ae1b; shutdown clears it at 90b7ca. This pins
+direct routes, not every possible indirect reader across effects,
+map turnover and error paths.
+
+NativeCameraSlot implements the narrow shared-slot operation for a
+host with a verified owner, live camera identities, renderer lifetime
+and release fence. NativeCameraCalls ties its Clone, Add_Ref, Release_Ref
+and Set_Transform calls to 932b50, 87530, 87540 and 9312f0 with the x86
+thiscall ABI. The reference helpers increment/decrement +4h and dispatch
+vtable slot zero at zero. No flat CameraClass copy is used. A clone is
+cached only for a matching identity, projection revision and epoch.
+A validated quaternion/translation pose can be written to that clone
+before binding. The tactical source pointer is never replaced. Binding
+retains the original camera. Restore checks the original slot address,
+current epoch and expected clone before writing, then releases the
+previous reference. On loss or an unexpected writer it refuses a stale
+write and holds the references pending explicit retirement proof.
+
+Frustum-valid zero at the sampled camera boundary is expected.
+Set_Transform clears CameraClass +100h at 9312fd before the observer
+at 74260e; Update_Frustum uses the byte to decide whether to recalculate.
+It describes cache invalidation, not an invalid camera or a lost device.
+
+The slot mechanism is a component for the 0.21 presentation transaction.
+It does not establish renderer-wide restoration or provide a live host.
+On a real reset the host must determine the release/reacquire boundary
+and prove no borrow survives through scene and mesh flush. A renderer
+pointer transition and one stable 0.21 play session do not prove this.
+Stage B also needs a verified basis/projection conversion for measured
+camera poses and a render route independent of tactical picking.
+
+### Stage A: saved back-buffer image, no repeated scene traversal
+
+IdenticalFrameReplay is a separate offline-verified native API backend.
+It uses typed D3D9 COM calls to GetBackBuffer, CreateRenderTarget,
+surface GetDesc and Release, StretchRect and Present. It allocates a
+non-multisampled target outside the wait phase. The proposed producer
+captures an already rendered full back buffer after EndScene and before
+ordinary Present. During the original wait, the consumer can copy
+that exact image to the compatible back buffer and call Present.
+The candidate calls no update, script, camera, particle, lighting or
+WW3D sync operation. It does not re-render objects or claim interpolation.
+
+SingleLoop supplies the one-offer limit and deadline. The backend
+rechecks dimensions, format, scene state and epoch and reserves copy,
+Present and guard time. It checks again after acquisition and copy.
+Loss, errors and overrun latch fallback. A failed or late Present
+cannot undo submitted work. Default-pool references are kept until
+the owner-thread host proves a valid release boundary. They must be
+drained before D3D9 Reset when the driver requires it. A release
+failure blocks further attempts. There is no live installation
+or automatic renderer substitution.
+
+The fake COM vtable test executes the actual ABI calls and checks
+argument values, reference balance, single offer and fault fallback.
+The remaining native proof is a real-driver capture/restore experiment
+under a verified swap chain and cooperative state: full-image copy
+support, non-MSAA format, capture outside BeginScene/EndScene,
+post-Present/failed-copy back-buffer semantics and full overwrite
+by the next ordinary frame. Verify owner, release-before-reset
+and swap-chain recreation on both successful and failed recovery.
+Only then attach a guarded identical-image offer to the wait.
+This cannot demonstrate smooth motion. A genuine interpolated
+frame remains a separate Stage B requiring a scene-less or otherwise
+proved isolated draw path and complete state restoration.

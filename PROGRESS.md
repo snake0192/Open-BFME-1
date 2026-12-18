@@ -2,6 +2,31 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## 0.22-dev native presentation backends
+
+Reference 5d562294e87088c9f2e1498750fdb819a7434158. The 0.21 Windows
+measurements supply the pending 0.19/0.20 diagnosis evidence.
+RENDER_EVIDENCE.md records the user-reported metrics and raw-data hashes.
+No independent trace replay or subjective stability result is available.
+
+977fc00142 adds a persistent native camera-slot component with a
+pinned x86 Clone/ref/transform ABI and a separate D3D9 identical-image
+backend. The latter uses saved pixels instead of replaying the world
+scene. Both are offline candidates. Neither has a BFME runtime host
+or launcher switch. Existing diagnostics remain usable, with no
+simulation or clock changes. The first live blocker is proof of safe
+back-buffer copy, presentation and release/reset boundaries.
+
+Local CSV, 57 Python tests, 16 C++03 programs and five ASan/UBSan
+fixtures passed. Verification run
+[50321542484](https://github.com/snake0192/Open-BFME-1/actions/runs/50321542484). All seven jobs passed, including
+32-bit native, sanitizer, Wine packaging and Windows launcher checks.
+[0.22-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50321542484/artifacts/17239190282).
+GitHub artifact ZIP SHA-256:
+`a95f61f55664211abad6d3ff9510c3437b054c8357a9162fe720c2d25784211d`.
+The runner created an internal SHA256SUMS.txt. The workspace received HTTP
+403 when fetching the archived ZIP for independent checksum verification.
+
 ## 0.21-dev presentation camera transaction
 
 Reference c70f80979baaaf7fa45fd20d42178ceae89b7c03. The 0.20

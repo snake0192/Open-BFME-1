@@ -1,22 +1,23 @@
-# Next steps — BFME Modern 0.21-dev
+# Next steps — BFME Modern 0.22-dev
 
 Read AGENTS.md and PROGRESS.md, fetch current branch and inspect CI first. Work only on alex/limiter-bridge. Run check_csv.py before code work. If local verification is unavailable, state that and use CI without claiming local success.
 
 ## Next Windows checkpoint
 
-1. Use the [0.21 package](https://github.com/snake0192/Open-BFME-1/actions/runs/50315311994/artifacts/17235218392) for the pending 0.20 runtime acceptance. Update the isolated
-   copy, load Moria and capture camera, combat, a heavy scene, Alt+Tab,
-   save/load and a map transition in one run. Retain the launcher JSON,
-   matching JSONL and EXE hash. Optionally collect the local asset report
-   and PresentMon CSV/sidecar. This package has no live extra-frame switch.
-2. Trace the mesh-renderer camera slot (VA 134b0e8 object's +4h)
-   from 8fe6b9 through flush, error returns and reset. Verify owner thread,
-   which state survives, the restoration point and deferred retirement.
-   Pair that with the normal W3DView camera identity and mouse projection.
-3. Reuse the offline camera transaction only once a native identical-frame
-   backend can prove the save/bind/restore/retire contract. Keep live camera
-   replacement and additional frames disabled. Preserve the comparison
-   packages and record any missing real Windows data.
+1. No repeat of the 0.19–0.21 diagnosis is needed for routine acceptance.
+   The 0.21 measurements cover those scopes. If checking the 0.22 package,
+   start the isolated copy and confirm its version, EXE hash and normal
+   Moria startup. There is no new in-game presentation switch.
+2. Build the smallest BFME host for the identical-image route. Verify
+   the complete native capture point immediately before normal Present,
+   compatible non-MSAA surfaces, successful copy, and normal overwrite
+   after a denied or failed extra Present. Confirm releases before Reset
+   and no stale buffers across map/epoch transitions. Run one targeted
+   Windows A/B only after the backend has those gates.
+3. Before Stage B, prove the mesh renderer is quiescent at camera swap
+   and identify its restoration/release fence. Verify tactical projection
+   and sample identity through map change and recovery. Keep native
+   camera binding and additional frames disconnected meanwhile.
 
 ## Repeatable checks
 
