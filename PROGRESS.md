@@ -14,6 +14,18 @@ scene queue, timing and camera ownership contracts leave no
 qualified gameplay FPS mode. Record the comparison and stop
 decision in RENDER_EVIDENCE.md. No repeat Windows baseline needed.
 
+Local CSV, 62 Python tests, 16 C++03 programs and ASan/UBSan
+passed. The compiled VC7 payload passed the cadence and overlay ABI
+tests in Unicorn. All eight jobs passed in
+[CI 50404268419](https://github.com/snake0192/Open-BFME-1/actions/runs/50404268419),
+including i386, Windows launcher and packaged overlay tests, on
+c7c235dde2c2610eac439cf22a8edab3db829cf0.
+[0.29-dev Windows package](https://github.com/snake0192/Open-BFME-1/actions/runs/50404268419/artifacts/17275241756).
+GitHub ZIP SHA-256
+`82b3629b2bb6667479d44c6e0d4c88557d6194ccd6e933a8666eab7ea67c0829`.
+The workspace ZIP download returned HTTP 403. No real Windows game
+session was run for this revision.
+
 ## 0.28-dev native display isolation
 
 Reference b2f165558f261298b186af6d28c9909d601a503e passed
