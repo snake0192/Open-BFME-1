@@ -1,4 +1,5 @@
 """Execute the pinned native prologue and draw tail through the adapter."""
+import os
 import struct
 import unittest
 
@@ -68,24 +69,51 @@ class NativeDrawDispatch(unittest.TestCase):
                 self.assertEqual(u.mem_read(client+0xc4,1),bytes([not replaces]))
 
 
+def display_fixture(site):
+    """Use installed bytes when the package workflow supplies its PE."""
+    from native_draw_dispatch import DISPLAY_REGIONS, display_gate
+
+    base, cave, marker=0x400000,0x1400000,0x1800000
+    original=DISPLAY_REGIONS[site]
+    packaged=os.environ.get("BFME_NATIVE_GATE_IMAGE")
+    if not packaged:
+        return cave, marker, jump(site,cave-base), display_gate(site,cave-base,marker)
+
+    import pefile
+    with pefile.PE(packaged, fast_load=True) as image:
+        entry=image.get_data(site,len(original))
+        assert entry[0]==0xe9
+        stub=site+5+struct.unpack_from("<i",entry,1)[0]
+        head=image.get_data(stub,7)
+        assert head[:3]==bytes.fromhex("9c803d")
+        marker=struct.unpack_from("<I",head,3)[0]
+        assert image.get_data(marker-base,1)==bytes(1)
+        expected=display_gate(site,stub,marker)
+        gate=image.get_data(stub,len(expected))
+        assert gate==expected
+        return base+stub, marker, entry, gate
+
+
 class NativeDisplayIsolation(unittest.TestCase):
     def test_clock_and_tracks_keep_retail_path_and_stack(self):
-        from native_draw_dispatch import CLOCK, CLOCK_END, DISPLAY_REGIONS, display_gate
+        from native_draw_dispatch import CLOCK, CLOCK_END, DISPLAY_REGIONS
 
-        base, cave, marker, stack = 0x400000, 0x1400000, 0x1800000, 0x1810000
+        base, stack = 0x400000, 0x1810000
+        cave, marker, entry, gate=display_fixture(CLOCK)
+        data=0x1820000
         clock, length, config, tracks = 0x12f8064, 0x12bb1cc, 0x12ed5c8, 0x12f9d98
         sync, terrain = base+0x8fd310, base+0x17fd
         for mode in (None, 0, 2, 1):
             with self.subTest(marker=mode):
                 u=Uc(UC_ARCH_X86, UC_MODE_32)
-                sites=(base+CLOCK,cave,marker,stack,clock,length,config,tracks,sync,terrain)
+                sites=(base+CLOCK,cave,cave+len(gate)-1,marker,stack,data,clock,length,config,tracks,sync,terrain)
                 for page in {x & ~4095 for x in sites}:
                     u.mem_map(page,4096)
                 original=DISPLAY_REGIONS[CLOCK]
-                u.mem_write(base+CLOCK, original if mode is None else jump(CLOCK,cave-base))
-                u.mem_write(cave,display_gate(CLOCK,cave-base,marker))
+                u.mem_write(base+CLOCK, original if mode is None else entry)
+                u.mem_write(cave,gate)
                 u.mem_write(marker,bytes([mode or 0]))
-                for address,value in ((clock,100),(length,33),(config,marker),(tracks,marker)):
+                for address,value in ((clock,100),(length,33),(config,data),(tracks,data)):
                     u.mem_write(address,struct.pack("<I",value))
                 for address in (sync,terrain):
                     u.mem_write(address,b"\xc3")
@@ -102,19 +130,20 @@ class NativeDisplayIsolation(unittest.TestCase):
                 self.assertEqual(u.reg_read(UC_X86_REG_ESP),stack+0x7fc)
 
     def test_marked_draw_cannot_repeat_frozen_loop(self):
-        from native_draw_dispatch import DISPLAY_REGIONS, REPEAT, REPEAT_END, display_gate
+        from native_draw_dispatch import DISPLAY_REGIONS, REPEAT, REPEAT_END
 
-        base, cave, marker=0x400000,0x1400000,0x1800000
+        base, stack=0x400000,0x1810000
+        cave, marker, entry, gate=display_fixture(REPEAT)
         for mode in (0,1,2):
             u=Uc(UC_ARCH_X86, UC_MODE_32)
-            for page in ((base+REPEAT)&~4095,cave,marker):
+            for page in {x & ~4095 for x in (base+REPEAT,cave,cave+len(gate)-1,marker,stack)}:
                 u.mem_map(page,4096)
-            u.mem_write(base+REPEAT,jump(REPEAT,cave-base))
-            u.mem_write(cave,display_gate(REPEAT,cave-base,marker))
+            u.mem_write(base+REPEAT,entry)
+            u.mem_write(cave,gate)
             u.mem_write(marker,bytes([mode]))
-            u.reg_write(UC_X86_REG_ESP,marker+0x800)
+            u.reg_write(UC_X86_REG_ESP,stack+0x800)
             u.reg_write(UC_X86_REG_EFLAGS,0x647)
             stop=REPEAT_END if mode==1 else REPEAT+len(DISPLAY_REGIONS[REPEAT])
             u.emu_start(base+REPEAT,base+stop,count=50)
             self.assertEqual(u.reg_read(UC_X86_REG_EIP),base+stop)
-            self.assertEqual(u.reg_read(UC_X86_REG_ESP),marker+0x800)
+            self.assertEqual(u.reg_read(UC_X86_REG_ESP),stack+0x800)

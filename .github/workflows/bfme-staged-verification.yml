@@ -335,6 +335,8 @@ jobs:
               assert b'"payload":"0.28-dev"' in payload and b'"ev":"end_scene_health"' in payload
           PYCODE
           python3 mods/experiments/fps-scheduler/verify_cadence_payload.py build/modern010/lotrbfme.exe
+          BFME_NATIVE_GATE_IMAGE="$PWD/build/modern010/lotrbfme.exe" \
+            PYTHONPATH=mods/experiments/fps-scheduler python3 -m unittest -v test_native_draw_dispatch
           cp mods/dist/apt/options.big build/modern010/apt/
           cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern010.vbs,Launcher-010.md,Capture-ModernPresent.ps1,Start-ModernAssetDiagnosis.ps1} build/modern010/
           cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py,presentmon_summary.py,correlate_capture.py,asset_diagnose.py} build/modern010/
