@@ -67,3 +67,29 @@ Engine-Update. `limiter_wait_span` misst verstrichene Zeit im
 `Sleep(0)`-/Uhr-Abfrage-Abschnitt. Die Zahl ist keine reingesparte
 CPU-Zeit. Durchläufe ohne Eintritt in die Warteschleife erzeugen
 keinen solchen Messwert. Die FPS-Auswahl bleibt gesperrt.
+
+## 0.20-dev testen
+
+1. Aktualisiere die isolierte Installation. Starte die deutsche Kampagne
+   normal und lade den Moria-Spielstand. Aktiviere die Diagnose.
+2. Erfasse Kamera, Kampf, eine stärker belastete Szene, Alt+Tab sowie
+   Speichern und Laden. Ein Kartenwechsel ist für die Untersuchung der
+   Ressourcenlebensdauer hilfreich. Sichere Launcher-JSON und JSONL.
+3. Erfasse optional parallel eine PresentMon-CSV wie oben beschrieben.
+   Behalte deren Begleit-JSON. Die beiden Zeitquellen lassen sich lokal
+   vergleichen, während Dateien aus anderen Läufen abgewiesen werden:
+
+```powershell
+py -3 .\correlate_capture.py NATIV.jsonl LAUNCHER.json PRESENTMON.csv PRESENTMON.json > Vergleich.json
+.\Start-ModernAssetDiagnosis.ps1
+```
+
+Der Asset-Helfer durchsucht die verwaltete Kopie. Alternativ gib
+`-Installation 'D:\BFME'` an. Das Ergebnis ist ein lokaler JSON-Bericht
+mit Quellen, möglichen INI-/W3D-Treffern und offenen Zuordnungen.
+Der Helfer ändert und überträgt keine Spieldateien.
+
+Draw bezeichnet das innere Display-Rendering, einschließlich möglicher
+Kindmessungen. Cleanup reicht bis zum normalen Epilogeneintritt. Recovery
+wird als Anforderung gezählt. Alle überlappenden Zeiten getrennt lesen.
+Die Kamera-Stichprobe kopiert Matrix- und Viewportwerte für die Diagnose.

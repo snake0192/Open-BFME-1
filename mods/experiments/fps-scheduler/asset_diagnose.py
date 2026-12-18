@@ -51,6 +51,42 @@ def archive_entries(file):
     return entries
 
 
+def w3d_animation_headers(file, offset, length):
+    """Read only fixed-size animation headers, within the archive member."""
+    result = []
+    remaining_chunks = 4096
+
+    def scan(start, end, animation=False):
+        nonlocal remaining_chunks
+        while start+8 <= end and remaining_chunks:
+            remaining_chunks -= 1
+            file.seek(start)
+            header = file.read(8)
+            if len(header)!=8:
+                raise ValueError("abgeschnittener W3D-Chunk")
+            kind, size = struct.unpack("<II",header)
+            size &= 0x7fffffff
+            start += 8
+            if size>end-start:
+                raise ValueError("W3D-Chunk außerhalb des Asset-Eintrags")
+            if kind in (0x200,0x280) and not animation:
+                scan(start,start+size,True)
+            if kind in (0x201,0x281) and animation:
+                if size<44:
+                    raise ValueError("abgeschnittener W3D-Animationsheader")
+                data = file.read(44)
+                version, name, hierarchy, frames, rate = struct.unpack("<I16s16sII",data)
+                if kind==0x281:
+                    rate &= 0xffff
+                result.append({"name":name.partition(b"\0")[0].decode("latin1"),
+                               "hierarchy":hierarchy.partition(b"\0")[0].decode("latin1"),
+                               "frames":frames,"fps":rate or None,"version":version})
+            start += size
+
+    scan(offset,offset+length)
+    return result
+
+
 def definitions(text, source):
     current = None
     state = None
@@ -82,7 +118,7 @@ def diagnose(root):
     if not (root/"lotrbfme.exe").is_file():
         raise ValueError("lotrbfme.exe fehlt im angegebenen Verzeichnis")
     archives, records, warnings = [], [], []
-    clip_sources = {}
+    w3d_index = {}
     total = 0
     candidates = sorted(p for p in root.iterdir() if p.suffix.lower()==".big")
     for path in candidates[:128]:
@@ -92,10 +128,11 @@ def diagnose(root):
                 archives.append({"name": path.name, "entries": len(entries)})
                 for name, offset, length in entries:
                     folded = name.casefold()
-                    if folded.endswith(".w3d") and ("aragorn" in folded or "gandalf" in folded or
-                            any(x in folded for x in ("guarag", "gugand", "rugand", "ruarag"))):
-                        if len(clip_sources)<4096:
-                            clip_sources.setdefault(Path(name).stem.casefold(), []).append(f"{path.name}:{name}")
+                    if folded.endswith(".w3d") and len(w3d_index)<65536:
+                        clip = Path(name).stem.casefold()
+                        hits = w3d_index.setdefault(clip, [])
+                        if len(hits)<16:
+                            hits.append((path,name,offset,length))
                     relevant = (folded.startswith("data/ini/") or "moria" in folded)
                     if not (relevant and folded.endswith(".ini")):
                         continue
@@ -158,12 +195,30 @@ def diagnose(root):
             warnings.append("Definitionsgraph begrenzt")
             break
     selected = [record for name in sorted(found)[:1500] for record in by_name[name]]
+    clip_names = {Path(field["value"].split()[0]).stem.casefold()
+                  for record in selected for field in record["fields"]
+                  if field["name"].casefold()=="animationname" and field["value"].split()}
+    clip_names |= {field["value"].split()[0].rsplit(".",1)[-1].casefold()
+                   for record in selected for field in record["fields"]
+                   if field["name"].casefold()=="animationname" and field["value"].split()}
+    clip_names |= {name for name in w3d_index if any(token in name for token in
+                  ("aragorn","gandalf","guarag","gugand","rugand","ruarag"))}
+    clips = {}
+    for name in sorted(clip_names)[:512]:
+        clips[name] = []
+        for path,member,offset,length in w3d_index.get(name, []):
+            try:
+                with plain(path).open("rb") as file:
+                    headers = w3d_animation_headers(file,offset,length)
+                clips[name].append({"quelle":f"{path.name}:{member}","header":headers or None})
+            except (ValueError,OSError) as exc:
+                warnings.append(f"{path.name}:{member}: {exc}")
     return {"archive":archives, "definitionen":selected[:2000],
             "mehrdeutige_namen": sorted(n for n in found if len(by_name[n])>1),
-            "w3d_kandidaten":clip_sources, "warnungen":warnings[:200],
+            "w3d_kandidaten":clips, "warnungen":warnings[:200],
             "hinweise":[
                 "Quellenkandidaten. Die effektive Ladepriorität bei Konflikten ist unbekannt.",
-                "W3D-Framerate, Frameanzahl und reale Trefferzeiten sind unbekannt.",
+                "Leere W3D-Zuordnung oder Header null bedeutet unbekannt. Reale Trefferzeiten brauchen Laufzeitdaten.",
                 "Nur lokale Metadaten und Definitionen. Keine Extraktion und kein Upload.",
             ]}
 

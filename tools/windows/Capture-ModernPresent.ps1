@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$PresentMon,
     [Parameter(Mandatory=$true)][ValidateSet('An','Aus')][string]$Diagnose,
     [ValidateRange(1,3600)][int]$Seconds=120,
@@ -30,6 +30,7 @@ $metadata = @{
 & $exe --process_id $game.Id --qpc_time --timed $Seconds --terminate_after_timed --output_file $csv
 $metadata.Exitcode = $LASTEXITCODE
 $metadata.QpcAfterCapture = [Diagnostics.Stopwatch]::GetTimestamp()
+if ([IO.File]::Exists($csv)) { $metadata.CsvSha256 = (Get-FileHash -LiteralPath $csv -Algorithm SHA256).Hash }
 $json = [IO.Path]::ChangeExtension($csv,'.json')
 Write-ModernJson $json $metadata
 if ($metadata.Exitcode -ne 0 -or ![IO.File]::Exists($csv)) { throw "PresentMon-Aufzeichnung fehlgeschlagen. Metadaten: $json" }

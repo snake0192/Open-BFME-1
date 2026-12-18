@@ -142,7 +142,8 @@ if __name__=="__main__":
     content = args.jsonl.read_bytes()
     if (launcher["Rohdaten"] != args.jsonl.name or
             launcher["RohdatenSha256"].lower() != hashlib.sha256(content).hexdigest() or
-            sidecar["Csv"] != args.presentmon_csv.name):
+            sidecar["Csv"] != args.presentmon_csv.name or
+            sidecar["CsvSha256"].lower() != hashlib.sha256(args.presentmon_csv.read_bytes()).hexdigest()):
         parser.error("JSONL oder CSV gehört nicht zum Begleitbericht")
     with args.presentmon_csv.open(newline="",encoding="utf-8-sig") as file:
         print(json.dumps(correlate([json.loads(x) for x in content.decode("utf-8-sig").splitlines()],

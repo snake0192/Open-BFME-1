@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from asset_diagnose import archive_entries, diagnose
+from asset_diagnose import archive_entries, diagnose, w3d_animation_headers
 from cadence_analyze import analyze
 from correlate_capture import correlate
 
@@ -43,6 +43,19 @@ class DiagnosticTools(unittest.TestCase):
             for name in ("escape.big","absolute.big","broken.big"):
                 with (root/name).open("rb") as file, self.assertRaises(ValueError):
                     archive_entries(file)
+
+    def test_w3d_header_is_bounded_by_member(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/"anim.big"
+            header = struct.pack("<I16s16sIHH",0x10000,b"GUA_ATK",b"GUA_SKL",48,24,1)
+            child = struct.pack("<II",0x281,len(header))+header
+            data = struct.pack("<II",0x280,0x80000000|len(child))+child
+            big(path,"GUA_ATK.w3d",data)
+            with path.open("rb") as file:
+                _,offset,length = archive_entries(file)[0]
+                self.assertEqual(w3d_animation_headers(file,offset,length)[0]["fps"],24)
+                with self.assertRaisesRegex(ValueError,"außerhalb"):
+                    w3d_animation_headers(file,offset,length-1)
 
     def test_correlation_excludes_gaps_and_wrong_process(self):
         launcher = dict(DiagnoseEXE=dict(ExeSha256="a"*64),ProzessID=5,ProzessStartUtc="start")
