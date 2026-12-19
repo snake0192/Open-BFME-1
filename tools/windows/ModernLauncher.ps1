@@ -1,4 +1,4 @@
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+﻿Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
 
 $root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.31-Unified'

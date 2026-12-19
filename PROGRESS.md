@@ -42,6 +42,9 @@ passed all eight jobs. It is the pre-audit reference.
   QPC failure/stall clears the deadline and returns to the original loop.
   Neither changes timer resolution. No real CPU saving or exact live cadence
   has been established.
+- **P2 Windows launcher encoding:** The German scripts with non-ASCII text
+  use an explicit UTF-8 BOM so Windows PowerShell 5.1 can decode them
+  through the existing VBS entry point.
 - **P2 G-01 collection:** The existing local helper now records Gondor farm
   definition, construction condition and W3D archive candidates alongside
   G-02/G-03. It exports metadata without copying assets.

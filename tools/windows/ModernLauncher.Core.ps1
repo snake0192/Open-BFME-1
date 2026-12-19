@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ModernVersion = '0.31-Unified'
 $ModernManagedMarker = '0.31-Unified'

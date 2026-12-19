@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$PresentMon,
     [Parameter(Mandatory=$true)][ValidateSet('An','Aus')][string]$Diagnose,
     [ValidateRange(1,3600)][int]$Seconds=120,
