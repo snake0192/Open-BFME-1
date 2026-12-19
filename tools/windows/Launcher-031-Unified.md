@@ -18,6 +18,10 @@ APT-Archiv werden lokal aus den per SHA256 geprüften 1.03-Dateien rekonstruiert
 5. Schnellprofil wählen (*Original (Klassisch)*, *Modern Ausgewogen*, *Modern Hoch*,
    *Modern Ultra* oder *Große Schlachten*) und auf **Spielen (BFME Modern 0.31)** klicken.
 
+Nach einem Rückfall auf die 1.03-Ausgangsdateien muss vor dem nächsten
+Start das passende Unified-Paket erneut installiert werden. Bei einem
+Update aus einem anderen Paketordner dessen Launcher verwenden.
+
 ## Isolierung & Koexistenz
 
 - **Verwaltete Spielkopie:** `%LOCALAPPDATA%\Open-BFME-Modern\Launcher-0.31-Unified\Spiel\`

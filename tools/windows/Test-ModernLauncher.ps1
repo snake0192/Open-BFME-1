@@ -87,6 +87,10 @@ try {
     if ((Get-FileHash -LiteralPath (Join-Path $managed 'Spiel/lotrbfme.exe') -Algorithm SHA256).Hash -ne $originalExeHash) {
         throw 'Rollback did not restore original 1.03 EXE'
     }
+    $rejected = $false
+    try { $null = Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel') }
+    catch { $rejected = $_.Exception.Message -like '*Schutz des Spielprofils*' }
+    if (!$rejected) { throw 'Launch identity accepted the vanilla EXE after rollback' }
     Update-ModernPayload $Package $managed
     Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
 
@@ -177,7 +181,13 @@ try {
     if ($ultraEnv.Environment['BFME_MODERN_VSYNC'] -ne 'on') { throw 'Modern Ultra VSync != on' }
     if ($ultraEnv.Environment['BFME_MODERN_ZOOM_SCALE'] -ne '175') { throw 'Modern Ultra zoom != 175' }
     if ($ultraEnv.Environment['BFME_MODERN_CLIP_MULT'] -ne '200') { throw 'Modern Ultra clip != 200' }
-    if ($ultraEnv.Environment['BFME_MODERN_PACER'] -ne '1') { throw 'Modern Ultra pacer != 1 (CpuSchonend)' }
+    if ($null -ne $ultraEnv.Environment['BFME_MODERN_PACER']) { throw 'Graphics presets must keep native timing' }
+
+    $cpuSave = Merge-ModernSettings $ultra
+    $cpuSave.PacerMode = 'CpuSchonend'
+    if ((Get-ModernLaunchEnvironment $cpuSave).Environment['BFME_MODERN_PACER'] -ne '1') {
+        throw 'Explicit CPU-saving pacer selection did not reach the payload'
+    }
 
     $exp = Merge-ModernSettings $ultra
     $exp.PacerMode = 'ExperimentellQpc30'

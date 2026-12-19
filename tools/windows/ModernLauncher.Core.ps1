@@ -473,7 +473,7 @@ function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
     Assert-PlainPath $path
     $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
     if ($actual -ne $expected) {
-        throw 'Die Diagnose benötigt die EXE dieses Pakets. Bitte diesen Paketordner über Update installieren auswählen.'
+        throw 'Zum Schutz des Spielprofils wird die EXE dieses Pakets benötigt. Bitte diesen Paketordner über Update installieren auswählen oder den Launcher des installierten Pakets öffnen.'
     }
     @{ ExeSha256=$actual; ErwarteteExeSha256=$expected }
 }

@@ -12,7 +12,7 @@ MAX_INI = 4 * 1024 * 1024
 MAX_SCAN = 96 * 1024 * 1024
 DEFINITION = re.compile(r"^(Object|ChildObject|Weapon|FXList|ParticleSystem|LightDefinition)\s+(\S+)(?:\s+(\S+))?", re.I)
 FIELD = re.compile(r"^\s*(\w+)\s*=\s*(.+)")
-INTEREST = re.compile(r"animation|weapon|blend|shader|texture|material|light|fx|particle|delay|duration|damage|speed", re.I)
+INTEREST = re.compile(r"animation|weapon|blend|shader|texture|material|light|fx|particle|delay|duration|damage|speed|model|condition|draw|construction|build", re.I)
 
 
 def plain(path):
@@ -108,7 +108,7 @@ def definitions(text, source):
             yield current
             current = None
         elif current:
-            if re.match(r"(Default)?(AnimationState|WeaponSet|TransitionState)\b", line, re.I):
+            if re.match(r"(Default)?(AnimationState|WeaponSet|TransitionState|ModelConditionState)\b", line, re.I):
                 state = line
             field = FIELD.match(line)
             if field and INTEREST.search(field[1]) and len(current["fields"])<750:
@@ -186,7 +186,9 @@ def diagnose(root):
     by_name = {}
     for record in records:
         by_name.setdefault(record["name"].casefold(), []).append(record)
+    building_names = {name for name in by_name if re.fullmatch(r"gondor\w*farm\w*", name)}
     found = {name for name in by_name if "aragorn" in name or "gandalf" in name}
+    found |= building_names
     for _ in range(3):
         targets = set()
         for name in found:
@@ -207,6 +209,16 @@ def diagnose(root):
                    if field["name"].casefold()=="animationname" and field["value"].split()}
     clip_names |= {name for name in w3d_index if any(token in name for token in
                   ("aragorn","gandalf","guarag","gugand","rugand","ruarag"))}
+    building_models = {}
+    for name in sorted(building_names)[:32]:
+        refs = {field["value"].split()[0].casefold() for record in by_name[name]
+                for field in record["fields"] if field["name"].casefold() == "model"
+                and field["value"].split()}
+        building_models[name] = {
+            model: [f"{path.name}:{member}" for path, member, _, _ in
+                    w3d_index.get(Path(model).stem, [])]
+            for model in sorted(refs)[:64] if model != "none"
+        }
     clips = {}
     for name in sorted(clip_names)[:512]:
         clips[name] = []
@@ -219,9 +231,10 @@ def diagnose(root):
                 warnings.append(f"{path.name}:{member}: {exc}")
     return {"archive":archives, "definitionen":selected[:2000],
             "mehrdeutige_namen": sorted(n for n in found if len(by_name[n])>1),
-            "w3d_kandidaten":clips, "warnungen":warnings[:200],
+            "w3d_kandidaten":clips, "g01_gehoeft_modelle":building_models, "warnungen":warnings[:200],
             "hinweise":[
                 "Quellenkandidaten. Die effektive Ladepriorität bei Konflikten ist unbekannt.",
+                "G-01: Gehöft- und Baumodell-Kandidaten. Karte, Bauphase und Bildschirmposition separat festhalten.",
                 "Leere W3D-Zuordnung oder Header null bedeutet unbekannt. Reale Trefferzeiten brauchen Laufzeitdaten.",
                 "Nur lokale Metadaten und Definitionen. Keine Extraktion und kein Upload.",
             ]}
@@ -230,6 +243,6 @@ def diagnose(root):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installation", type=Path, nargs="?",
-                        default=Path(os.environ.get("LOCALAPPDATA","."))/"Open-BFME-Modern"/"Launcher-0.10"/"Spiel")
+                        default=Path(os.environ.get("LOCALAPPDATA","."))/"Open-BFME-Modern"/"Launcher-0.31-Unified"/"Spiel")
     args = parser.parse_args()
     print(json.dumps(diagnose(args.installation), indent=2))

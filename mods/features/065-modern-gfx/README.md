@@ -10,15 +10,14 @@ Opt-in native C++ graphics upgrades compiled with MSVC 7.1 into `.bfmemod`:
   from downgrading terrain back to 2x AF whenever `AnisotropicTextureFiltering`
   (`BL != 0`) is enabled.
 - **0.31 Post-Device-Reset AF Restore** (`RVA 0x0090863F`, `DX8Wrapper::Reset_Device`):
-  re-applies clamped `D3DSAMP_MAXANISOTROPY` across stages `0..7` after every
-  D3D9 `Reset()` (Alt+Tab / resolution switch).
-- **Water Trilinear + Anisotropic Filtering** (`RVA 0x007A3B28`,
-  `WaterRenderObjClass::drawSea`).
-- **High-Resolution Bloom & Smoke-Glow** (`RVAs 0x007D6BF0`, `0x007DBA15`):
+  re-applies clamped `D3DSAMP_MAXANISOTROPY` across stages `0..7` after the successful
+  reset tail reaches the hook.
+- Water keeps the original sampler path. Native smooth water edges are independent.
+- **Experimental High-Resolution Bloom & Smoke-Glow** (`RVAs 0x007D6BF0`, `0x007DBA15`):
   upgrades `256x256` bloom render targets to `512x512` or `1024x1024`
   (`BFME_MODERN_BLOOM_RES=512|1024`), clamped to GPU max texture size.
-- **4x Volumetric Shadow Dynamic Buffers** (`RVA 0x007B983D`,
+- **Experimental 4x Volumetric Shadow Dynamic Buffers** (`RVA 0x007B983D`,
   `W3DShadowHelperManager::ReAcquireResources`): expands `SHADOW_VERTEX_SIZE`
   (`4096 -> 16384`) and `SHADOW_INDEX_SIZE` (`8192 -> 32768`) within
   `D3DFMT_INDEX16` bounds (`BFME_MODERN_SHADOW_BUF=1`, 256 KB VRAM total;
-  verified zero fixed-size CPU arrays).
+  skips expansion when reusing an existing smaller vertex buffer).

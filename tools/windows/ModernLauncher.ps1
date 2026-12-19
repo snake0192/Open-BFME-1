@@ -272,7 +272,7 @@ try {
         $status.Text = 'Originaleinstellungen (Klassisch) geladen.'
     }
 
-    $null = Add-Button $tabPerf 'Spielordner öffnen' 20 254 170 { Assert-PlainPath $game; New-Item -ItemType Directory -Path $game -Force | Out-Null; Invoke-Item -LiteralPath $game }
+    $null = Add-Button $tabPerf 'Spielordner öffnen' 20 254 170 { Assert-ManagedGame $game; Invoke-Item -LiteralPath $game }
     $null = Add-Button $tabPerf 'Profilordner öffnen' 202 254 170 { Assert-PlainPath $profileDir; New-Item -ItemType Directory -Path $profileDir -Force | Out-Null; Invoke-Item -LiteralPath $profileDir }
     $null = Add-Button $tabPerf 'Diagnosen öffnen' 384 254 170 { Assert-PlainPath $reports; Invoke-Item -LiteralPath $reports }
     $null = Add-Button $tabPerf 'Bereinigen' 566 254 155 {
@@ -424,8 +424,9 @@ try {
         }
         Assert-ManagedGame $game
         Assert-ModernPayload $game (Read-ModernHashes $root)
-        if ($settings.SkipIntro -and !$settings.Diagnose) { $null = Get-ModernDiagnosticIdentity $PSScriptRoot $game }
-        $diagnosticIdentity = if ($settings.Diagnose) { Get-ModernDiagnosticIdentity $PSScriptRoot $game } else { $null }
+        # A first-install rollback can contain the vanilla EXE, which uses
+        # the original AppData profile. Check identity before every launch.
+        $diagnosticIdentity = Get-ModernDiagnosticIdentity $PSScriptRoot $game
 
         if ($profileDir.Length -gt 220) { throw 'Der AppData-Profilpfad ist zu lang.' }
         Assert-PlainPath $profileDir

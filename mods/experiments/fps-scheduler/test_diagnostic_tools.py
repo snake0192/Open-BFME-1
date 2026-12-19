@@ -44,6 +44,22 @@ class DiagnosticTools(unittest.TestCase):
                 with (root/name).open("rb") as file, self.assertRaises(ValueError):
                     archive_entries(file)
 
+    def test_farm_construction_models_are_reported_without_asset_data(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "lotrbfme.exe").touch()
+            big(root / "ini.big", "data/ini/farm.ini",
+                b"Object GondorFarm\n Draw = W3DModelDraw\n"
+                b" ModelConditionState = UNDER_CONSTRUCTION\n"
+                b"  Model = GBFarmBuild\n End\nEnd\n")
+            big(root / "models.big", "art/w3d/GBFarmBuild.w3d", b"private asset")
+            report = diagnose(root)
+            self.assertEqual(report["g01_gehoeft_modelle"],
+                             {"gondorfarm": {"gbfarmbuild": ["models.big:art/w3d/GBFarmBuild.w3d"]}})
+            model = next(f for f in report["definitionen"][0]["fields"] if f["name"] == "Model")
+            self.assertIn("UNDER_CONSTRUCTION", model["state"])
+            self.assertNotIn("private asset", json.dumps(report))
+
     def test_w3d_header_is_bounded_by_member(self):
         with TemporaryDirectory() as folder:
             path = Path(folder)/"anim.big"

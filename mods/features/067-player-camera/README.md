@@ -5,10 +5,12 @@ at `0x004410C0`) and `W3DView::setCameraTransform` at RVA `0x00742647`
 (non-conflicting with `040-horplus` at `0x00742609` and `059-cadence-probe` at
 `0x0074260E`).
 
-Active only in Single-Player Campaign (`mode == 0`) and Skirmish (`mode == 2`),
-protected by 12 binary-verified fail-closed safety gates so campaign cutscenes,
-scripted camera moves, letterbox sequences, pause/modal dialogs, text boxes,
-multiplayer matches, and replays are never disrupted.
+Interactive zoom, clip, scroll and key handling checks Single-Player Campaign
+and Skirmish modes, both input flags, letterbox, UI focus/modal state,
+GlobalData camera restrictions and W3DView script state. Keyboard input
+additionally requires a foreground, non-minimized game window. FOV runs in
+the separate tactical transform hook. Campaign transitions and picking need
+gameplay verification.
 
 Launcher-controlled options:
 - `BFME_MODERN_ZOOM_SCALE=100..175`: Extended tactical zoom ceiling (works for

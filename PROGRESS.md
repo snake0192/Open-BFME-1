@@ -20,6 +20,10 @@ passed all eight jobs. It is the pre-audit reference.
   uploads from the Unified staging workflow. The manual combined-gate
   workflow skips its raw control upload on Unified. Historical artifacts
   remain present and require separate repository-owner review.
+- **P0 profile isolation:** After first-install rollback, the launcher
+  could start the retail EXE with both diagnostics and intro skipping off.
+  Every launch now requires the matching Unified executable before profile
+  writes. Opening the game folder also no longer creates an unmanaged copy.
 - **P1 installation:** Validates an existing Basis before reuse and rejects
   a destination within the source. Update keeps the previous rollback until
   the new payload and metadata are committed. Injected metadata failure
@@ -38,6 +42,9 @@ passed all eight jobs. It is the pre-audit reference.
   QPC failure/stall clears the deadline and returns to the original loop.
   Neither changes timer resolution. No real CPU saving or exact live cadence
   has been established.
+- **P2 G-01 collection:** The existing local helper now records Gondor farm
+  definition, construction condition and W3D archive candidates alongside
+  G-02/G-03. It exports metadata without copying assets.
 - **Windows qualification pending:** Actual GUI, gameplay, reset and
   shader/viewport behavior need the bundled Windows play test. Additional
   native frames stay dormant. See the launcher guide and render evidence.

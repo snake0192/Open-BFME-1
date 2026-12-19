@@ -563,6 +563,20 @@ class TestModern031Unified(unittest.TestCase):
         self.assertEqual(sleep1_count, 26)
         self.assertEqual(emu1.tgt_ms, 10031)
 
+        # The same installed hook honors a different ESI deadline and
+        # replays the displaced store without changing the branch flags.
+        emu1.calls.clear()
+        emu1.tgt_ms = 10005
+        emu1.run_hook(0x0006BF42, 6, {
+            UC_X86_REG_EBX: eng, UC_X86_REG_ESI: 40,
+            UC_X86_REG_EDX: 0x1234, UC_X86_REG_EFLAGS: 0x246,
+        })
+        self.assertEqual(emu1.tgt_ms, 10038)
+        self.assertEqual(emu1._read_u32(0x012ED50C), 0x1234)
+        self.assertEqual(emu1.uc.reg_read(UC_X86_REG_EFLAGS), 0x246)
+        self.assertEqual(emu1.uc.reg_read(UC_X86_REG_ESI), 40)
+        self.assertEqual(emu1.uc.reg_read(UC_X86_REG_ESP), STACK_BASE + STACK_SIZE - 0x200)
+
         # Network active -> Mode 1 bypasses immediately (zero sleeps!)
         emu1.calls.clear()
         emu1._write_u32(0x012F7714, 0xDEADBEEF)
