@@ -64,13 +64,16 @@ try {
         $b.Text = $Text
         $b.Location = New-Object Drawing.Point($X, $Y)
         $b.Size = New-Object Drawing.Size($W, $H)
-        $b.Add_Click({
+        $isSelfTest = [bool]$SelfTest
+        $handler = {
             try { & $Action }
             catch {
-                if ($SelfTest) { throw }
+                if ($isSelfTest) { throw }
                 [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'BFME Modern 0.31')
             }
-        }.GetNewClosure())
+        }.GetNewClosure()
+        $b.Tag = $handler
+        $b.Add_Click($handler)
         $Parent.Controls.Add($b)
         $b
     }
@@ -495,12 +498,18 @@ try {
         try {
             foreach ($presetName in @('Original (Klassisch)', 'Modern Ausgewogen', 'Modern Hoch', 'Modern Ultra', 'Große Schlachten')) {
                 $profileBox.SelectedItem = $presetName
-                $applyProfileBtn.PerformClick()
+                & $applyProfileBtn.Tag
                 $readBack = Read-SettingsFromUI
                 if ($readBack.Profile -ne $presetName) { throw "SelfTest profile mismatch: $presetName" }
+                if ($presetName -eq 'Original (Klassisch)' -and ($readBack.DisplayMode -ne 'Vollbild' -or $readBack.FovPct -ne 0)) {
+                    throw 'SelfTest Original preset did not update UI controls'
+                }
+                if ($presetName -eq 'Modern Ultra' -and ($readBack.BloomResolution -ne 1024 -or $readBack.AnisotropicLevel -ne 16)) {
+                    throw 'SelfTest Modern Ultra preset did not update UI controls'
+                }
             }
             $sourceBox.Text = 'C:\Temp\BFME-Dummy'
-            $saveBtn.PerformClick()
+            & $saveBtn.Tag
             if (!(Test-Path -LiteralPath $settingsPath)) { throw 'SelfTest did not save Einstellungen.json' }
             $reloaded = Merge-ModernSettings (Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json)
             if ($reloaded.Source -ne 'C:\Temp\BFME-Dummy') { throw 'SelfTest saved source mismatch' }
