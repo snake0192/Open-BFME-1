@@ -301,7 +301,7 @@ $profileBox.Add_SelectedIndexChanged({
     if ($selected -eq 'Benutzerdefiniert') { return }
     $preset = Get-ModernProfilePreset $selected
     Apply-SettingsToUi $preset
-    $status.Text = "Profil „$selected“ übernommen."
+    $status.Text = "Profil '$selected' übernommen."
 })
 
 function Read-SettingsFromUi {
