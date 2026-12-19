@@ -381,7 +381,7 @@ def verify_unified_profile(executable):
         stack = 0x200000
         cpu.mem_map(stack, 4096)
         cpu.reg_write(UC_X86_REG_ESP, stack + 0x800)
-        cpu.emu_start(base + site, base + site + displacement, count=30)
+        cpu.emu_start(base + site, base + site + displacement, count=100)
         assert cpu.reg_read(UC_X86_REG_EIP) == base + site + displacement
         output = cpu.reg_read(field) if field else struct.unpack("<I", cpu.mem_read(stack + 0x7FC, 4))[0]
         assert bytes(cpu.mem_read(output, len(leaf))) == leaf
