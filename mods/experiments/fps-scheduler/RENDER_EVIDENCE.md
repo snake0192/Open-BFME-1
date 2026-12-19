@@ -1631,3 +1631,11 @@ can use the existing PresentMon and cadence baselines at the
 original rate. Windows launcher/install compatibility remains
 independently testable. No visual or gameplay fix was claimed
 for these items in this package.
+
+## 0.30-Codex
+
+No new render-loop producer is present. The existing original-cadence
+and dormant branch remain in use. Feature 065 only substitutes a
+constant short Codex profile leaf at the ANSI and Unicode retail
+concatenation sites 85d86 and 85e68. Unicorn verifies the installed
+detours and the pointers received by the original copy path.

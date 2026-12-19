@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Package,[Parameter(Mandatory=$true)][string]$Control)
+﻿param([Parameter(Mandatory=$true)][string]$Package,[Parameter(Mandatory=$true)][string]$Control)
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
 $root = Join-Path ([IO.Path]::GetTempPath()) ('bfme-launcher-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -8,7 +8,7 @@ try {
     $managed = Join-Path $root 'managed'
     New-Item -ItemType Directory -Path $managed | Out-Null
     $original = (Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash
-    Install-ModernCopy $source $managed
+    Install-ModernCopy $source $managed $Package
     $mismatch = $false
     try { Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel') }
     catch { $mismatch = $_.Exception.Message -like '*Update installieren*' }
@@ -36,11 +36,31 @@ try {
     if ((Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).Resolution -ne '1280x720') { throw 'Settings replacement failed' }
     $badPackage = Join-Path $root 'bad'
     Copy-Item -LiteralPath $Package -Destination $badPackage -Recurse
-    Add-Content -LiteralPath (Join-Path $badPackage 'apt/options.big') -Value 'bad'
+    Add-Content -LiteralPath (Join-Path $badPackage 'apt-options.big.delta') -Value 'bad'
     $rejected = $false
     try { Update-ModernPayload $badPackage $managed } catch { $rejected = $true }
     if (!$rejected) { throw 'Tampered update accepted' }
     Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
+    $oldProfile = Join-Path $root 'old-profile'
+    $codexProfile = Join-Path $root 'BFME-Codex'
+    New-Item -ItemType Directory -Path (Join-Path $oldProfile 'Save') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $oldProfile 'Options.ini'),"ScrollFactor = 100`r`nVolume = 42`r`n")
+    [IO.File]::WriteAllText((Join-Path $oldProfile 'Save/fixture.sav'),'original')
+    Import-CodexProfile $oldProfile $codexProfile
+    $options = Join-Path $codexProfile 'Options.ini'
+    $prefs = @{ Resolution='3440x1440'; Quality='Custom'; Scroll=25;
+                AnisotropicTextureFiltering=$true; '3DShadows'=$true; TerrainLighting=$false; SmoothWaterBorder=$true }
+    Set-CodexOptions $options $prefs
+    Set-CodexOptions $options $prefs
+    foreach ($line in @('Resolution = 3440 1440','StaticGameLOD = Custom','TextureReduction = 100',
+                        'ScrollFactor = 25','AnisotropicTextureFiltering = yes','3DShadows = yes',
+                        'TerrainLighting = no','SmoothWaterBorder = yes','Volume = 42')) {
+        if (@(Get-Content $options | Where-Object { $_ -ceq $line }).Count -ne 1) { throw "Options failure. $line" }
+    }
+    [IO.File]::WriteAllText((Join-Path $codexProfile 'Save/fixture.sav'),'codex')
+    Import-CodexProfile $oldProfile $codexProfile
+    if ([IO.File]::ReadAllText((Join-Path $oldProfile 'Save/fixture.sav')) -ne 'original' -or
+        [IO.File]::ReadAllText((Join-Path $codexProfile 'Save/fixture.sav')) -ne 'codex') { throw 'Profile isolation failed' }
     for ($i=0; $i -lt 7; $i++) {
         $name = 'Diagnose-'+[Guid]::NewGuid().ToString('N')
         Write-ModernJson (Join-Path $managed ($name+'.json')) @{ Number=$i }

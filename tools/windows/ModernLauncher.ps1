@@ -2,11 +2,11 @@
 Add-Type -AssemblyName System.Drawing
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
 
-$root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.10'
+$root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.30-Codex'
 $game = Join-Path $root 'Spiel'
 $reports = Join-Path $root 'Diagnosen'
 $settingsPath = Join-Path $root 'Einstellungen.json'
-$mutex = [Threading.Mutex]::new($false,'Local\Open-BFME-Modern-Launcher-010')
+$mutex = [Threading.Mutex]::new($false,'Local\Open-BFME-Modern-Launcher-030-Codex')
 try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
 if (!$locked) { [Windows.Forms.MessageBox]::Show('Der Launcher läuft bereits.') | Out-Null; return }
 
@@ -14,7 +14,8 @@ try {
 Assert-PlainPath $root
 Assert-PlainPath $reports
 New-Item -ItemType Directory -Path $reports -Force | Out-Null
-$settings = @{ Source=''; Resolution='1024x768'; Window=$false; Quality='High'; Diagnose=$false; SkipIntro=$true }
+$settings = @{ Source=''; Resolution='1024x768'; Window=$false; Quality='Custom'; Scroll=50; AnisotropicTextureFiltering=$true;
+              '3DShadows'=$true; TerrainLighting=$true; SmoothWaterBorder=$true; Diagnose=$false; SkipIntro=$true }
 Assert-PlainPath $settingsPath
 if (Test-Path -LiteralPath $settingsPath) {
     $saved = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
@@ -25,7 +26,6 @@ if (Test-Path -LiteralPath $settingsPath) {
 }
 if (!$settings.Source) {
     $candidates = @(
-        (Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\0.1-dev-Test'),
         (Join-Path ${env:ProgramFiles(x86)} 'EA GAMES\Die Schlacht um Mittelerde')
     )
     foreach ($key in @('HKLM:\SOFTWARE\WOW6432Node\EA GAMES\The Battle for Middle-earth',
@@ -42,8 +42,8 @@ if (!$settings.Source) {
 }
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'BFME Modern 0.29-dev'
-$form.ClientSize = [Drawing.Size]::new(700,490)
+$form.Text = 'BFME Modern 0.30-Codex'
+$form.ClientSize = [Drawing.Size]::new(700,580)
 $form.AutoScaleMode = 'Dpi'
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
@@ -92,7 +92,7 @@ $title = Add-Label 'BFME Modern' 24 20 430
 $title.Font = [Drawing.Font]::new('Segoe UI',20)
 $title.Height = 45
 $title.ForeColor = $gold
-$null = Add-Label '0.29-dev' 590 31 90
+$null = Add-Label '0.30-Codex' 555 31 125
 $null = Add-Label 'Ausgangsinstallation oder vorhandene Testfassung' 24 80 620
 $sourceBox = New-Object Windows.Forms.TextBox
 $sourceBox.Text = $settings.Source
@@ -105,24 +105,44 @@ $null = Add-Button 'Durchsuchen' 534 106 142 {
     finally { $dialog.Dispose() }
 }
 $null = Add-Label 'Auflösung' 24 157 150
-$resolution = Add-Choice @('1024x768','1280x720','1600x900','1920x1080','2560x1440','3840x2160') $settings.Resolution 24 185 150
+$resolution = Add-Choice @('1024x768','1280x720','1600x900','1920x1080','2560x1440','2560x1080','3440x1440','3840x2160') $settings.Resolution 24 185 150
 $null = Add-Label 'Anzeigemodus' 194 157 150
 $modeValue = if ($settings.Window) { 'Fenster' } else { 'Vollbild' }
 $mode = Add-Choice @('Vollbild','Fenster') $modeValue 194 185 145
 $null = Add-Label 'Grafikqualität' 359 157 145
-$quality = Add-Choice @('Low','Medium','High','UltraHigh') $settings.Quality 359 185 145
-$null = Add-Label 'Bildrate' 524 157 152
-$fps = Add-Choice @('30 FPS','60 FPS gesperrt') '30 FPS' 524 185 152
-$fps.Enabled = $false
+$quality = Add-Choice @('Low','Medium','High','UltraHigh','Custom') $settings.Quality 359 185 145
+$null = Add-Label 'Scrolltempo' 524 157 152
+$scroll = Add-Choice @('Ruhig','Normal','Schnell') (@{25='Ruhig';50='Normal';75='Schnell'}[[int]$settings.Scroll]) 524 185 152
+$graphics = [ordered]@{
+    AnisotropicTextureFiltering='Texturfilter'
+    '3DShadows'='3D-Schatten'
+    TerrainLighting='Terrainlicht'
+    SmoothWaterBorder='Weiche Ufer'
+}
+$checks = @{}
+$x = 24
+foreach ($key in $graphics.Keys) {
+    $check = New-Object Windows.Forms.CheckBox
+    $check.Text = $graphics[$key]
+    $check.Checked = $settings[$key]
+    $null = Add-Control $check $x 247 156 28
+    $checks[$key] = $check
+    $x += 164
+}
+$null = Add-Label 'Custom aktiviert die vier Grafikoptionen und volle Texturauflösung.' 24 220 650
+$quality.Add_SelectedIndexChanged({
+    foreach ($check in $checks.Values) { $check.Enabled = $quality.SelectedItem -eq 'Custom' }
+})
+foreach ($check in $checks.Values) { $check.Enabled = $quality.SelectedItem -eq 'Custom' }
 $diagnose = New-Object Windows.Forms.CheckBox
 $diagnose.Text = 'Diagnose beim Spielstart aufzeichnen'
 $diagnose.Checked = $settings.Diagnose
-$null = Add-Control $diagnose 24 227 355 30
+$null = Add-Control $diagnose 24 282 355 30
 $skipIntro = New-Object Windows.Forms.CheckBox
 $skipIntro.Text = 'Startvideos überspringen'
 $skipIntro.Checked = $settings.SkipIntro
-$null = Add-Control $skipIntro 388 227 288 30
-$status = Add-Label '' 24 418 652
+$null = Add-Control $skipIntro 388 282 288 30
+$status = Add-Label '' 24 487 652
 $status.Height = 60
 
 function Save-Settings {
@@ -130,6 +150,8 @@ function Save-Settings {
     $settings.Resolution = $resolution.SelectedItem
     $settings.Window = $mode.SelectedItem -eq 'Fenster'
     $settings.Quality = $quality.SelectedItem
+    $settings.Scroll = @{ Ruhig=25; Normal=50; Schnell=75 }[$scroll.SelectedItem]
+    foreach ($key in $checks.Keys) { $settings[$key]=$checks[$key].Checked }
     $settings.Diagnose = $diagnose.Checked
     $settings.SkipIntro = $skipIntro.Checked
     Write-ModernJson $settingsPath $settings
@@ -152,38 +174,27 @@ function Refresh-Storage {
     $status.Text = 'Verwaltet {0:N1} MB · freigebbar durch Löschen der Rückfallsicherung {1:N1} MB' -f (($bytes+$backupBytes)/1MB),($backupBytes/1MB)
 }
 
-$null = Add-Button 'Spielen' 24 278 150 {
+$null = Add-Button 'Spielen' 24 332 150 {
     Assert-GameStopped
     Save-Settings
-    if (!(Test-Path -LiteralPath $game)) { Install-ModernCopy $settings.Source $root (Get-ModernPayload $PSScriptRoot) }
+    if (!(Test-Path -LiteralPath $game)) { Install-ModernCopy $settings.Source $root $PSScriptRoot }
     if (!(Test-Path -LiteralPath (Join-Path $root 'Spielstand.json'))) { Update-ModernPayload $PSScriptRoot $root }
     Assert-ManagedGame $game
     Assert-ModernPayload $game (Read-ModernHashes $root)
     if ($settings.SkipIntro -and !$settings.Diagnose) { $null = Get-ModernDiagnosticIdentity $PSScriptRoot $game }
     $diagnosticIdentity = if ($settings.Diagnose) { Get-ModernDiagnosticIdentity $PSScriptRoot $game }
-    $profile = Join-Path $env:APPDATA 'Meine Die Schlacht um Mittelerde-Dateien'
-    $options = Join-Path $profile 'Options.ini'
-    Assert-PlainPath $options
+    $profile = Join-Path $env:APPDATA 'BFME-Codex'
+    if ($profile.Length -gt 220) { throw 'Der AppData-Pfad ist zu lang.' }
+    Assert-PlainPath $profile
     New-Item -ItemType Directory -Path $profile -Force | Out-Null
-    $original = $null
-    if (Test-Path -LiteralPath $options) { $original = [IO.File]::ReadAllBytes($options) }
-    $encoding = [Text.Encoding]::GetEncoding(28591)
-    $content = if ($null -ne $original) { $encoding.GetString($original) } else { '' }
-    foreach ($pair in @(@('Resolution',($settings.Resolution -replace 'x',' ')),@('StaticGameLOD',$settings.Quality),@('IdealStaticGameLOD',$settings.Quality))) {
-        $content = [regex]::Replace($content, '(?im)^\s*'+$pair[0]+'\s*=.*(?:\r?\n|$)', '')
-        $content += "`r`n$($pair[0]) = $($pair[1])`r`n"
-    }
+    $options = Join-Path $profile 'Options.ini'
+    Set-CodexOptions $options $settings
     $id = [Guid]::NewGuid().ToString('N')
     $log = Join-Path $reports "Lauf-$id.jsonl"
     $previous = $env:BFME_CADENCE_PATH
     $previousSkip = $env:BFME_MODERN_SKIP_INTRO
-    $recovery = Join-Path $root 'Options-vor-Spiel.ini'
-    Assert-PlainPath $recovery
-    if (Test-Path -LiteralPath $recovery) { throw 'Options-Sicherung aus dem letzten Start gefunden. Bitte vor dem Neustart wiederherstellen.' }
-    if ($null -ne $original) { [IO.File]::WriteAllBytes($recovery,$original) }
     $form.Hide()
     try {
-        [IO.File]::WriteAllBytes($options,$encoding.GetBytes($content))
         $env:BFME_CADENCE_PATH = if ($settings.Diagnose) { $log } else { $null }
         $env:BFME_MODERN_SKIP_INTRO = if ($settings.SkipIntro) { '1' } else { $null }
         $arguments = if ($settings.Window) { @{ ArgumentList='-win' } } else { @{} }
@@ -218,7 +229,7 @@ $null = Add-Button 'Spielen' 24 278 150 {
                 $rawSha256 = (Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash
                 Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
             } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
-            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.29-dev'; DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc; RohdatenSha256=$rawSha256; StartvideosUebersprungen=$settings.SkipIntro }
+            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.30-Codex'; DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc; RohdatenSha256=$rawSha256; StartvideosUebersprungen=$settings.SkipIntro }
             Remove-OldModernReports $reports
         }
         if ($process.ExitCode) { throw "Spiel beendet mit Exitcode $($process.ExitCode)." }
@@ -226,18 +237,13 @@ $null = Add-Button 'Spielen' 24 278 150 {
         $env:BFME_CADENCE_PATH = $previous
         $env:BFME_MODERN_SKIP_INTRO = $previousSkip
         $form.Show()
-        Assert-PlainPath $options
-        if ($null -ne $original) {
-            [IO.File]::WriteAllBytes($options,$original)
-            [IO.File]::Delete($recovery)
-        } elseif ([IO.File]::Exists($options)) { [IO.File]::Delete($options) }
         Assert-PlainPath $log
         if ([IO.File]::Exists($log)) { [IO.File]::Delete($log) }
     }
     Refresh-Storage
 }
-$null = Add-Button 'Speichern' 188 278 150 { Save-Settings; $status.Text='Einstellungen gespeichert.' }
-$null = Add-Button 'Update installieren' 352 278 155 {
+$null = Add-Button 'Speichern' 188 332 150 { Save-Settings; $status.Text='Einstellungen gespeichert.' }
+$null = Add-Button 'Update installieren' 352 332 155 {
     Assert-GameStopped
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
     try {
@@ -245,10 +251,10 @@ $null = Add-Button 'Update installieren' 352 278 155 {
         if ($dialog.ShowDialog($form) -eq 'OK') { Update-ModernPayload $dialog.SelectedPath $root; Refresh-Storage }
     } finally { $dialog.Dispose() }
 }
-$null = Add-Button 'Dateien prüfen' 521 278 155 { Assert-ModernPayload $game (Read-ModernHashes $root); $status.Text='EXE und Optionsdatei geprüft.' }
-$null = Add-Button 'Spielordner' 24 330 150 { Assert-PlainPath $game; Invoke-Item -LiteralPath $game }
-$null = Add-Button 'Diagnoseberichte' 188 330 150 { Assert-PlainPath $reports; Invoke-Item -LiteralPath $reports }
-$null = Add-Button 'Bereinigen' 352 330 155 {
+$null = Add-Button 'Dateien prüfen' 521 332 155 { Assert-ModernPayload $game (Read-ModernHashes $root); $status.Text='EXE und Optionsdatei geprüft.' }
+$null = Add-Button 'Spielordner' 24 385 150 { Assert-PlainPath $game; Invoke-Item -LiteralPath $game }
+$null = Add-Button 'Diagnoseberichte' 188 385 150 { Assert-PlainPath $reports; Invoke-Item -LiteralPath $reports }
+$null = Add-Button 'Bereinigen' 352 385 155 {
     if ([Windows.Forms.MessageBox]::Show('Rückfallsicherung und ältere Diagnoseberichte entfernen? Die letzten fünf Berichte bleiben erhalten.','Bereinigung','YesNo') -eq 'Yes') {
         Assert-GameStopped
         Assert-ManagedGame $game
@@ -258,20 +264,17 @@ $null = Add-Button 'Bereinigen' 352 330 155 {
         Refresh-Storage
     }
 }
-$null = Add-Button 'Optionen retten' 521 330 155 {
+$null = Add-Button 'Profil importieren' 521 385 155 {
     Assert-GameStopped
-    $recovery = Join-Path $root 'Options-vor-Spiel.ini'
-    $profile = Join-Path $env:APPDATA 'Meine Die Schlacht um Mittelerde-Dateien'
-    $options = Join-Path $profile 'Options.ini'
-    Assert-PlainPath $recovery
-    Assert-PlainPath $options
-    if (![IO.File]::Exists($recovery)) { $status.Text='Keine ausstehende Options-Sicherung.'; return }
-    if ([Windows.Forms.MessageBox]::Show('Gesicherte Options.ini wiederherstellen?','Wiederherstellung','YesNo') -eq 'Yes') {
-        Copy-Item -LiteralPath $recovery -Destination $options -Force
-        [IO.File]::Delete($recovery)
-        $status.Text='Optionen wiederhergestellt.'
-    }
+    $dialog = New-Object Windows.Forms.FolderBrowserDialog
+    $dialog.Description = 'Vorhandenes BFME-Profil mit Options.ini und Save auswählen'
+    try {
+        if ($dialog.ShowDialog($form) -ne 'OK') { return }
+        Import-CodexProfile $dialog.SelectedPath (Join-Path $env:APPDATA 'BFME-Codex')
+        $status.Text='Fehlende Einstellungen und Spielstände wurden kopiert.'
+    } finally { $dialog.Dispose() }
 }
+
 Refresh-Storage
 $null = $form.ShowDialog()
 } catch {

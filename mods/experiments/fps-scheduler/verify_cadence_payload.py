@@ -268,7 +268,7 @@ def verify(executable, capture_probe=False):
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.29-dev"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.30-Codex"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
@@ -364,6 +364,30 @@ def verify_overlay(executable):
     print("Compiled overlay: stock continuation and read-only marked draw ABI verified.")
 
 
+def verify_codex_profile(executable):
+    """Execute the actual ANSI/wide profile leaf detours."""
+    from unicorn.x86_const import UC_X86_REG_EDX
+
+    with pefile.PE(str(executable)) as pe:
+        base=pe.OPTIONAL_HEADER.ImageBase
+        mapped=pe.get_memory_mapped_image()
+        size=pe.OPTIONAL_HEADER.SizeOfImage
+    for site, displacement, field, leaf in (
+            (0x85d86,5,UC_X86_REG_EDX,b"BFME-Codex\0"),
+            (0x85e68,8,None,"BFME-Codex\0".encode("utf-16le"))):
+        cpu=Uc(UC_ARCH_X86,UC_MODE_32)
+        cpu.mem_map(base,(size+4095)&~4095)
+        cpu.mem_write(base,mapped)
+        stack=0x200000
+        cpu.mem_map(stack,4096)
+        cpu.reg_write(UC_X86_REG_ESP,stack+0x800)
+        cpu.emu_start(base+site,base+site+displacement,count=30)
+        assert cpu.reg_read(UC_X86_REG_EIP)==base+site+displacement
+        output=cpu.reg_read(field) if field else struct.unpack("<I",cpu.mem_read(stack+0x7fc,4))[0]
+        assert bytes(cpu.mem_read(output,len(leaf)))==leaf
+    print("Installed ANSI and Unicode profile hooks select the Codex leaf.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
@@ -371,3 +395,4 @@ if __name__ == "__main__":
     verify(executable)
     verify(executable, capture_probe=True)
     verify_overlay(executable)
+    verify_codex_profile(executable)

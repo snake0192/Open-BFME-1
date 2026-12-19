@@ -1,17 +1,12 @@
-# Next steps — BFME Modern 0.29-dev
+# Next steps — BFME Modern 0.30-Codex
 
-The hybrid now compiles and emulates a source-level overlay draw split.
-The rest of the full Draw still lacks safe state ownership across a
-second frame. Stop the existing 60-FPS patch sequence here. No new
-gameplay mode or Windows baseline test is required.
+Read the packaged Launcher-010.md for one Windows comparison round.
+Keep the exact Workshop base and the Codex profile separate from
+any other edition.
 
-A separate decision is needed before resuming the FPS goal. The
-smallest meaningful scope is a source-owned display/presentation
-slice with the original client cadence and explicit UI, scene and
-camera lifetimes. See the architecture comparison in RENDER_EVIDENCE.md.
-
-Independent work remains available in the isolated Windows launcher,
-original-rate frame pacing, and narrowly reproduced visual bugs.
-G-02 needs the specific Moria effect and overrides. G-03 needs the
-effective clip metadata and hit timing to protect the attack cadence.
-Retain existing replay, cadence, snapshot and synchronization evidence.
+The original cadence remains in use. The prior 0.29 evidence on
+APT, scene and camera ownership still blocks enabling a native
+extra-frame scheduler. The white completion stripe needs the original
+matched video/save and exact screen region. G-02 needs the Moria event,
+resolved FXList, particles, material and lights. G-03 needs effective
+clip names and rate plus a hit-cadence comparison. See GRAPHICS_EVIDENCE.md.

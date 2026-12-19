@@ -153,3 +153,16 @@ parent names; it does not compute a fully effective inheritance
 graph or merge INI overrides. Moria archive and loose-path matches
 remain candidates until the installed campaign definitions are
 available. No change to Gandalf, Aragorn or their weapon/clock paths.
+
+## 0.30-Codex native visual settings
+
+`GameLODManagerInit.cpp` uses `bfmeGo1148` when `StaticGameLOD` is Custom.
+The matched options accessors in `R4OptionPreferencesBoolGetters.cpp`
+read AnisotropicTextureFiltering, 3DShadows, TerrainLighting and
+SmoothWaterBorder. `BfmeConv1148.cpp` maps them to renderer fields and
+maps TextureReduction=100 to reduction level zero. Hardware support and
+the map/effect content determine visibility. The launcher writes these
+keys into the Codex-only profile. ScrollFactor 25/50/75 uses the retail
+OptionPreferences path, independent of logic cadence.
+The G-01 clips/save and effective G-02/G-03 assets were unavailable.
+No asset substitutions or blanket brightness/animation changes were made.

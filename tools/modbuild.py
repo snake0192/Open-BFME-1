@@ -669,6 +669,26 @@ def build_native_draw_dispatch(pe, feature_dir, probe=False):
                 code_len=sum(d["code_len"] for d in detours), detours=detours)
 
 
+def build_codex_profile(pe, feature_dir, probe=False):
+    """Use the same short profile leaf in retail ANSI and Unicode paths."""
+    sites = ((0x85d86, "8bd08a0840", b"BFME-Codex\0"),
+             (0x85e68, "508d942438010000", "BFME-Codex\0".encode("utf-16le")))
+    if pe.image_base != 0x400000:
+        raise SystemExit("Codex profile: unexpected image base")
+    for site, encoding, _ in sites:
+        original = bytes.fromhex(encoding)
+        if pe.read(site, len(original)) != original:
+            raise SystemExit(f"Codex profile: unexpected boundary at {site:#x}")
+    detours = []
+    for site, _, leaf in sites:
+        address = pe.image_base + pe.alloc(leaf)
+        stub = pe.detour(site, payload=b"\xb8" + struct.pack("<I", address))
+        detours.append(dict(target=site, code_rva=stub, code_len=pe.next_rva()-stub,
+                            entry="codex_profile_leaf"))
+    return dict(code_rva=detours[0]["code_rva"], code_len=sum(d["code_len"] for d in detours),
+                detours=detours)
+
+
 def build_overlay_presentation(pe, feature_dir, probe=False):
     """Reuse an existing overlay image record without advancing its lifetime."""
     marker = render_update_marker(pe)
@@ -884,6 +904,7 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "065-codex-profile": (build_codex_profile, "isolated Codex user data"),
     "064-overlay-presentation": (build_overlay_presentation,
                                  "dormant overlay draw separation; requires 060"),
     "063-native-draw-dispatch": (build_native_draw_dispatch,

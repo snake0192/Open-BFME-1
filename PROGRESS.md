@@ -2,6 +2,23 @@
 
 Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
 
+## BFME Modern 0.30-Codex
+
+Independent alex/modernization-codex branch based on
+b8a3896a0d1946c255c7adffeaddd1f4c882338e. The launcher now enables
+the retail Custom quality path with independently selectable
+anisotropic filtering, volume shadows, terrain lighting and smooth
+water edges. Custom requests full native texture detail. The edition
+also adds scroll presets, two ultrawide choices and an isolated
+ANSI/Unicode BFME-Codex profile with non-overwriting Save import.
+The EXE and APT modifications are applied from checked deltas against
+the user's matching 1.03 workshop files. The distributable excludes
+the original game EXE, APT archive and other assets.
+
+The clock and simulation follow the qualified original route.
+No native 60 FPS or cosmetic fixes for G-01/02/03 are claimed.
+The Windows gameplay comparison has not yet been performed.
+
 ## 0.29-dev source-level boundary and FPS stop decision
 
 Reference 113e0593fa0885ceca2bef64799eb9f736730c1f passed
