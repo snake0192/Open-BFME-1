@@ -361,7 +361,7 @@ extern "C" __declspec(dllexport) void __cdecl cadence_sample() {
         captureArmed=capture && capture[0]=='1' && !capture[1] ? 1u : 0u;
         out=open_file(path,"a");
         if(!out) {state=2;return;}
-        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.29-dev\","
+        if(print_file(out,"{\"ev\":\"open\",\"schema\":1,\"payload\":\"0.30-Gemini\","
                          "\"end_scene_hooks\":true,\"qfreq\":\"%I64u\"}\n",frequency)<0 ||
            !write_health() || flush_file(out)!=0) {state=2;return;}
         state=1;

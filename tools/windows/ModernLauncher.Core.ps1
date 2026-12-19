@@ -1,7 +1,10 @@
-﻿Set-StrictMode -Version Latest
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$ModernVersion = '0.30-Gemini'
+$ModernManagedMarker = '0.30-Gemini'
 $ModernFiles = @('lotrbfme.exe', 'apt/options.big')
 $ModernSourceHashes = @(
+    'c1a907c44b84df129c1f18dc7365ea25ba438f9b8f39a374b86ed852936ff0a9',
     'd5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf',
     '9af8b6219ec8037363918f712ac66f34d1f60f3de7897d0f23571fd6ac0e1faa',
     '63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803'
@@ -60,10 +63,233 @@ function Assert-ModernPayload([string]$Root, $Hashes) {
     }
 }
 
+function Get-ModernDefaultSettings {
+    @{
+        Source = ''
+        Profile = 'Modern Hoch'
+        Resolution = '1920x1080'
+        DisplayMode = 'Rahmenlos'
+        Quality = 'Custom'
+        AnisotropicLevel = 16
+        BloomResolution = 512
+        ShadowBufferExpanded = $true
+        ClipDistancePct = 150
+        Shadows3D = $true
+        Shadows2D = $true
+        SoftWater = $true
+        HeatEffects = $true
+        FullTextures = $true
+        DynamicLOD = $false
+        ParticleCap = 2000
+        FovPct = 100
+        ZoomScalePct = 150
+        ScrollSpeedPct = 125
+        FreeCamera = $true
+        PrecisionPacer = $true
+        VSync = 'An'
+        Diagnose = $false
+        SkipIntro = $true
+    }
+}
+
+function Get-ModernProfilePreset([string]$Name) {
+    switch ($Name) {
+        'Original (Klassisch)' {
+            @{
+                Profile = 'Original (Klassisch)'
+                DisplayMode = 'Vollbild'
+                Quality = 'High'
+                AnisotropicLevel = 0
+                BloomResolution = 256
+                ShadowBufferExpanded = $false
+                ClipDistancePct = 100
+                Shadows3D = $true
+                Shadows2D = $true
+                SoftWater = $true
+                HeatEffects = $true
+                FullTextures = $false
+                DynamicLOD = $true
+                ParticleCap = 1000
+                FovPct = 0
+                ZoomScalePct = 100
+                ScrollSpeedPct = 100
+                FreeCamera = $false
+                PrecisionPacer = $false
+                VSync = 'Standard'
+            }
+        }
+        'Modern Ausgewogen' {
+            @{
+                Profile = 'Modern Ausgewogen'
+                DisplayMode = 'Rahmenlos'
+                Quality = 'Custom'
+                AnisotropicLevel = 8
+                BloomResolution = 512
+                ShadowBufferExpanded = $true
+                ClipDistancePct = 125
+                Shadows3D = $true
+                Shadows2D = $true
+                SoftWater = $true
+                HeatEffects = $true
+                FullTextures = $true
+                DynamicLOD = $false
+                ParticleCap = 1500
+                FovPct = 100
+                ZoomScalePct = 125
+                ScrollSpeedPct = 115
+                FreeCamera = $true
+                PrecisionPacer = $true
+                VSync = 'An'
+            }
+        }
+        'Modern Ultra' {
+            @{
+                Profile = 'Modern Ultra'
+                DisplayMode = 'Rahmenlos'
+                Quality = 'Custom'
+                AnisotropicLevel = 16
+                BloomResolution = 1024
+                ShadowBufferExpanded = $true
+                ClipDistancePct = 200
+                Shadows3D = $true
+                Shadows2D = $true
+                SoftWater = $true
+                HeatEffects = $true
+                FullTextures = $true
+                DynamicLOD = $false
+                ParticleCap = 3000
+                FovPct = 105
+                ZoomScalePct = 175
+                ScrollSpeedPct = 135
+                FreeCamera = $true
+                PrecisionPacer = $true
+                VSync = 'An'
+            }
+        }
+        'Große Schlachten' {
+            @{
+                Profile = 'Große Schlachten'
+                DisplayMode = 'Rahmenlos'
+                Quality = 'Custom'
+                AnisotropicLevel = 8
+                BloomResolution = 512
+                ShadowBufferExpanded = $true
+                ClipDistancePct = 175
+                Shadows3D = $true
+                Shadows2D = $true
+                SoftWater = $true
+                HeatEffects = $false
+                FullTextures = $true
+                DynamicLOD = $true
+                ParticleCap = 1000
+                FovPct = 105
+                ZoomScalePct = 175
+                ScrollSpeedPct = 135
+                FreeCamera = $true
+                PrecisionPacer = $true
+                VSync = 'Aus'
+            }
+        }
+        default {
+            @{
+                Profile = 'Modern Hoch'
+                DisplayMode = 'Rahmenlos'
+                Quality = 'Custom'
+                AnisotropicLevel = 16
+                BloomResolution = 512
+                ShadowBufferExpanded = $true
+                ClipDistancePct = 150
+                Shadows3D = $true
+                Shadows2D = $true
+                SoftWater = $true
+                HeatEffects = $true
+                FullTextures = $true
+                DynamicLOD = $false
+                ParticleCap = 2000
+                FovPct = 100
+                ZoomScalePct = 150
+                ScrollSpeedPct = 125
+                FreeCamera = $true
+                PrecisionPacer = $true
+                VSync = 'An'
+            }
+        }
+    }
+}
+
 function Get-ModernSkipIntro($Settings) {
     $value = $Settings.PSObject.Properties['SkipIntro']
     if ($value -and $value.Value -is [bool]) { return $value.Value }
     return $true
+}
+
+function Merge-ModernSettings($Saved) {
+    $merged = Get-ModernDefaultSettings
+    if ($null -eq $Saved) { return $merged }
+    foreach ($key in @($merged.Keys)) {
+        if ($key -eq 'SkipIntro') { continue }
+        $prop = $Saved.PSObject.Properties[$key]
+        if ($prop -and $null -ne $prop.Value) {
+            $merged[$key] = $prop.Value
+        }
+    }
+    $merged.SkipIntro = Get-ModernSkipIntro $Saved
+    # Migrate legacy Window boolean if DisplayMode was not saved.
+    if (!$Saved.PSObject.Properties['DisplayMode'] -and $Saved.PSObject.Properties['Window']) {
+        $merged.DisplayMode = if ($Saved.Window) { 'Fenster' } else { 'Vollbild' }
+    }
+    $merged
+}
+
+function Get-ModernLaunchEnvironment($Settings) {
+    $envMap = @{}
+    $envMap['BFME_MODERN_SKIP_INTRO'] = if ($Settings.SkipIntro) { '1' } else { $null }
+    $envMap['BFME_MODERN_AF'] = if ([int]$Settings.AnisotropicLevel -ge 4) { [string][int]$Settings.AnisotropicLevel } else { $null }
+    $envMap['BFME_MODERN_BLOOM_RES'] = if ([int]$Settings.BloomResolution -in @(512, 1024)) { [string][int]$Settings.BloomResolution } else { $null }
+    $envMap['BFME_MODERN_SHADOW_BUF'] = if ($Settings.ShadowBufferExpanded) { '1' } else { $null }
+    $envMap['BFME_MODERN_BORDERLESS'] = if ($Settings.DisplayMode -eq 'Rahmenlos') { '1' } else { $null }
+    $envMap['BFME_MODERN_VSYNC'] = switch ($Settings.VSync) {
+        'An'  { 'on' }
+        'Aus' { 'off' }
+        default { $null }
+    }
+    $envMap['BFME_MODERN_FOV_PCT'] = if ([int]$Settings.FovPct -ne 100) { [string][int]$Settings.FovPct } else { $null }
+    $envMap['BFME_MODERN_ZOOM_SCALE'] = if ([int]$Settings.ZoomScalePct -gt 100) { [string][int]$Settings.ZoomScalePct } else { $null }
+    $envMap['BFME_MODERN_CLIP_MULT'] = if ([int]$Settings.ClipDistancePct -gt 100) { [string][int]$Settings.ClipDistancePct } else { $null }
+    $envMap['BFME_MODERN_SCROLL_MULT'] = if ([int]$Settings.ScrollSpeedPct -ne 100) { [string][int]$Settings.ScrollSpeedPct } else { $null }
+    $envMap['BFME_MODERN_FREECAM'] = if ($Settings.FreeCamera) { '1' } else { $null }
+    $envMap['BFME_MODERN_PACER'] = if ($Settings.PrecisionPacer) { '1' } else { $null }
+    $useWindowFlag = ($Settings.DisplayMode -eq 'Fenster' -or $Settings.DisplayMode -eq 'Rahmenlos')
+    @{ Environment = $envMap; UseWindowArg = $useWindowFlag }
+}
+
+function Format-ModernOptionsIni([string]$ExistingContent, $Settings) {
+    $content = if ($null -ne $ExistingContent) { $ExistingContent } else { '' }
+    $idealLod = if ($Settings.Quality -eq 'Custom') { 'UltraHigh' } else { $Settings.Quality }
+    $pairs = [System.Collections.ArrayList]::new()
+    [void]$pairs.Add(@('Resolution', ($Settings.Resolution -replace 'x', ' ')))
+    [void]$pairs.Add(@('StaticGameLOD', $Settings.Quality))
+    [void]$pairs.Add(@('IdealStaticGameLOD', $idealLod))
+    if ($Settings.Quality -eq 'Custom') {
+        $yn = { param($b) if ($b) { 'yes' } else { 'no' } }
+        [void]$pairs.Add(@('3DShadows', (& $yn $Settings.Shadows3D)))
+        [void]$pairs.Add(@('2DShadows', (& $yn $Settings.Shadows2D)))
+        [void]$pairs.Add(@('SmoothWaterBorder', (& $yn $Settings.SoftWater)))
+        [void]$pairs.Add(@('HeatEffects', (& $yn $Settings.HeatEffects)))
+        [void]$pairs.Add(@('AnisotropicTextureFiltering', (& $yn ([int]$Settings.AnisotropicLevel -ge 2))))
+        [void]$pairs.Add(@('TerrainLighting', 'yes'))
+        [void]$pairs.Add(@('ShowProps', 'yes'))
+        [void]$pairs.Add(@('ExtraAnimations', 'yes'))
+        [void]$pairs.Add(@('DynamicLOD', (& $yn $Settings.DynamicLOD)))
+        [void]$pairs.Add(@('TextureReduction', $(if ($Settings.FullTextures) { '0' } else { '1' })))
+        [void]$pairs.Add(@('MaxParticleCount', [string][int]$Settings.ParticleCap))
+    }
+    foreach ($pair in $pairs) {
+        $content = [regex]::Replace($content, '(?im)^\s*' + [regex]::Escape($pair[0]) + '\s*=.*(?:\r?\n|$)', '')
+        if ($content.Length -gt 0 -and !$content.EndsWith("`n")) { $content += "`r`n" }
+        $content += "$($pair[0]) = $($pair[1])`r`n"
+    }
+    $content
 }
 
 function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
@@ -88,18 +314,19 @@ function Install-ModernCopy([string]$Source, [string]$Root, $PackageHashes = @{}
     $null = @(Get-PlainTree $source)
     $known = $ModernSourceHashes + @($PackageHashes['lotrbfme.exe'])
     if ((Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash -notin $known) {
-        throw 'Die EXE der Ausgangsinstallation ist unbekannt. Bitte eine geprüfte Testfassung auswählen.'
+        throw 'Die EXE der Ausgangsinstallation ist unbekannt. Bitte eine geprüfte Original-1.03- oder Testfassung auswählen.'
     }
     $stage = Join-Path $Root ('Import-' + [Guid]::NewGuid().ToString('N'))
     Copy-Item -LiteralPath $source -Destination $stage -Recurse
-    [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), '0.10')
+    [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), $ModernManagedMarker)
     [IO.Directory]::Move($stage, $game)
 }
 
 function Assert-ManagedGame([string]$Game) {
     $marker = Join-Path $Game '.bfme-modern-managed'
     Assert-PlainPath $marker
-    if (![IO.File]::Exists($marker) -or [IO.File]::ReadAllText($marker) -ne '0.10') {
+    $validMarkers = @('0.10', $ModernManagedMarker)
+    if (![IO.File]::Exists($marker) -or ([IO.File]::ReadAllText($marker) -notin $validMarkers)) {
         throw 'Der Ordner wurde nicht vom Launcher eingerichtet.'
     }
 }

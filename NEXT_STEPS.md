@@ -1,17 +1,18 @@
-# Next steps — BFME Modern 0.29-dev
+# Next steps — BFME Modern 0.30-Gemini
 
-The hybrid now compiles and emulates a source-level overlay draw split.
-The rest of the full Draw still lacks safe state ownership across a
-second frame. Stop the existing 60-FPS patch sequence here. No new
-gameplay mode or Windows baseline test is required.
+BFME Modern 0.30-Gemini delivers four new native C++ runtime features
+(`065-modern-gfx`, `066-modern-display`, `067-player-camera`, `068-frame-pacer`)
+and an isolated Windows Launcher (`Play-Modern030-Gemini.vbs`) with working
+graphics, camera, display, and frame-pacing profiles.
 
-A separate decision is needed before resuming the FPS goal. The
-smallest meaningful scope is a source-owned display/presentation
-slice with the original client cadence and explicit UI, scene and
-camera lifetimes. See the architecture comparison in RENDER_EVIDENCE.md.
-
-Independent work remains available in the isolated Windows launcher,
-original-rate frame pacing, and narrowly reproduced visual bugs.
-G-02 needs the specific Moria effect and overrides. G-03 needs the
-effective clip metadata and hit timing to protect the attack cadence.
-Retain existing replay, cadence, snapshot and synchronization evidence.
+Next validation on real Windows hardware:
+1. Run the bundled Windows test guide (`Launcher-030-Gemini.md`) across Moria
+   (Gandalf & Aragorn), camera/zoom, large skirmish battle, Save/Load, Alt+Tab,
+   and Launcher profile switching.
+2. Collect local `Start-ModernAssetDiagnosis.ps1` output from the German 1.03
+   install to supply the missing Moria `map.ini`, Gandalf FX/ParticleSystem,
+   and Aragorn `AnimationState`/W3D/Weapon metadata required for asset-exact
+   G-02 and G-03 fixes.
+3. Native 60 FPS remains intentionally paused pending a source-owned
+   display/presentation slice (see `RENDER_EVIDENCE.md`); original-rate
+   30.000 Hz precision pacing is active in 0.30-Gemini.

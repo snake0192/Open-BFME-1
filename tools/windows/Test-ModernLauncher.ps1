@@ -9,6 +9,8 @@ try {
     New-Item -ItemType Directory -Path $managed | Out-Null
     $original = (Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash
     Install-ModernCopy $source $managed
+    $markerText = [IO.File]::ReadAllText((Join-Path $managed 'Spiel/.bfme-modern-managed'))
+    if ($markerText -ne '0.30-Gemini') { throw "Unexpected managed marker: $markerText" }
     $mismatch = $false
     try { Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel') }
     catch { $mismatch = $_.Exception.Message -like '*Update installieren*' }
@@ -30,6 +32,52 @@ try {
         $saved = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
         if ((Get-ModernSkipIntro $saved) -ne $choice) { throw 'Intro setting persistence failed' }
     }
+
+    # Test 0.30-Gemini profiles, settings merge, launch environment, and Options.ini formatting.
+    $defaults = Get-ModernDefaultSettings
+    if ($defaults.Profile -ne 'Modern Hoch' -or $defaults.AnisotropicLevel -ne 16 -or $defaults.DisplayMode -ne 'Rahmenlos') {
+        throw 'Default 0.30-Gemini settings mismatch'
+    }
+    $legacyMerged = Merge-ModernSettings ([pscustomobject]@{ Resolution='1600x900'; Window=$true; SkipIntro=$false })
+    if ($legacyMerged.Resolution -ne '1600x900' -or $legacyMerged.DisplayMode -ne 'Fenster' -or $legacyMerged.SkipIntro -ne $false) {
+        throw 'Legacy settings migration failed'
+    }
+    foreach ($pname in @('Original (Klassisch)', 'Modern Ausgewogen', 'Modern Hoch', 'Modern Ultra', 'Große Schlachten')) {
+        $p = Get-ModernProfilePreset $pname
+        if ($p.Profile -ne $pname) { throw "Preset mismatch for $pname" }
+    }
+    $highLaunch = Get-ModernLaunchEnvironment $defaults
+    if (!$highLaunch.UseWindowArg -or $highLaunch.Environment['BFME_MODERN_BORDERLESS'] -ne '1' -or
+        $highLaunch.Environment['BFME_MODERN_AF'] -ne '16' -or
+        $highLaunch.Environment['BFME_MODERN_BLOOM_RES'] -ne '512' -or
+        $highLaunch.Environment['BFME_MODERN_SHADOW_BUF'] -ne '1' -or
+        $highLaunch.Environment['BFME_MODERN_ZOOM_SCALE'] -ne '150' -or
+        $highLaunch.Environment['BFME_MODERN_CLIP_MULT'] -ne '150' -or
+        $highLaunch.Environment['BFME_MODERN_FREECAM'] -ne '1' -or
+        $highLaunch.Environment['BFME_MODERN_PACER'] -ne '1' -or
+        $highLaunch.Environment['BFME_MODERN_VSYNC'] -ne 'on') {
+        throw 'Modern Hoch launch environment verification failed'
+    }
+    $origPreset = Get-ModernProfilePreset 'Original (Klassisch)'
+    $origSettings = Get-ModernDefaultSettings
+    foreach ($k in $origPreset.Keys) { $origSettings[$k] = $origPreset[$k] }
+    $origSettings.SkipIntro = $false
+    $origLaunch = Get-ModernLaunchEnvironment $origSettings
+    if ($origLaunch.UseWindowArg -or $null -ne $origLaunch.Environment['BFME_MODERN_AF'] -or
+        $null -ne $origLaunch.Environment['BFME_MODERN_PACER'] -or
+        $null -ne $origLaunch.Environment['BFME_MODERN_BORDERLESS'] -or
+        $origLaunch.Environment['BFME_MODERN_FOV_PCT'] -ne '0') {
+        throw 'Original (Klassisch) launch environment verification failed'
+    }
+    $existingIni = "AudioLOD = High`r`nCampaignDifficulty = 1`r`nResolution = 1024 768`r`nStaticGameLOD = Medium`r`n"
+    $formattedIni = Format-ModernOptionsIni $existingIni $defaults
+    if ($formattedIni -notmatch 'AudioLOD = High' -or $formattedIni -notmatch 'CampaignDifficulty = 1' -or
+        $formattedIni -notmatch 'Resolution = 1920 1080' -or $formattedIni -notmatch 'StaticGameLOD = Custom' -or
+        $formattedIni -notmatch '3DShadows = yes' -or $formattedIni -notmatch 'SmoothWaterBorder = yes' -or
+        $formattedIni -notmatch 'TextureReduction = 0' -or $formattedIni -notmatch 'MaxParticleCount = 2000') {
+        throw "Options.ini formatting failed: $formattedIni"
+    }
+
     $config = Join-Path $managed 'settings.json'
     Write-ModernJson $config @{ Resolution='1920x1080' }
     Write-ModernJson $config @{ Resolution='1280x720' }
@@ -61,7 +109,7 @@ try {
         if (!$rejected -or !(Test-Path -LiteralPath (Join-Path $source 'lotrbfme.exe'))) { throw 'Junction was followed' }
         [IO.Directory]::Delete($junction)
     }
-    Write-Output 'Launcher fixture passed'
+    Write-Output 'Launcher 0.30-Gemini fixture passed'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
 }

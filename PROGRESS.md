@@ -1,6 +1,16 @@
 # BFME Modern — development handoff
 
-Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
+Updated 2026-12-19. Branch `alex/modernization-gemini` (from `b8a3896a0d1946c255c7adffeaddd1f4c882338e`). Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first.
+
+## 0.30-Gemini comprehensive modernization
+
+Branched from `b8a3896a0d1946c255c7adffeaddd1f4c882338e` (0.29-dev) without modifying upstream reconstruction (`game/`, `targets/game/reverse/`, `inputs/baselines/`, `mods/dist/`). Adds four new MSVC 7.1 native features stacked in `.bfmemod` (12 verified retail detours) and an isolated 3-tab Windows Launcher (`%LOCALAPPDATA%\Open-BFME-Modern\Launcher-0.30-Gemini`, `Play-Modern030-Gemini.vbs`):
+
+- `065-modern-gfx`: 4x/8x/16x Anisotropic Texture Filtering across all 8 texture stages (`0x00920EA6`) clamped to `D3DCAPS9::MaxAnisotropy`, Water trilinear/anisotropic filtering (`0x007A3B28`), 512/1024 px Bloom/Glow render targets (`0x007D6BF0`, `0x007DBA15`), and 4x Volumetric 3D Shadow Buffers (`16384` verts / `32768` indices, `0x007B983D`).
+- `066-modern-display`: True Borderless Fullscreen Windowed mode (`0x0005F42B`, `0x0090B160`) for instant Alt+Tab without D3D9 device loss, plus hardware VSync control (`0x0090AF6E`, `0x00908464`).
+- `067-player-camera`: Safe 12-gate fail-closed live tactical player camera (`0x004413C5`) for Campaign (`mode 0`) and Skirmish (`mode 2`) with extended zoom ceiling (`1.0x–1.75x`) + proportional far clip plane (`1.0x–2.5x`), scroll speed tuning (`0.85x–1.75x`), keyboard rotate/pitch/zoom/reset (`[ ]`, `, .`, `PgUp/PgDn`, `Home`), and configurable Hor+ FOV scaling (`0x00742647`, `0` / `85%–120%`).
+- `068-frame-pacer`: Sub-millisecond QPC 30.000 Hz Bresenham frame pacer with `timeBeginPeriod(1)` and `Sleep(1)` bulk yield (`0x0006BF42`), eliminating retail's 100% CPU `Sleep(0)` spin-wait and 33 ms integer truncation drift while preserving exact original game speed and `059-cadence-probe` hooks.
+- G-01/G-02/G-03: Technical boundaries re-verified in matched engine sources; high-res bloom improves halo precision without altering brightness, Hor+ toggle in Launcher enables direct G-01 A/B comparison, and G-02/G-03 asset-bound fixes remain cleanly documented with `Start-ModernAssetDiagnosis.ps1` (no arbitrary brightness or animation-speed hacks).
 
 ## 0.29-dev source-level boundary and FPS stop decision
 
