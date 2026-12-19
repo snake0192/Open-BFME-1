@@ -6,6 +6,24 @@ Updated 2026-12-19. Branch `alex/modernization-unified` (integrating `alex/moder
 
 Integrates the audited native engine upgrades from `0.30-Gemini` (`065-modern-gfx`, `066-modern-display`, `067-player-camera`, redesigned `068-frame-pacer`) with the legally clean **BFMD1 delta distribution**, **ANSI/Unicode isolated profile** (`069-unified-profile` -> `%APPDATA%\BFME-Modern-031`), **non-overwriting save/options import**, **native Custom LOD + ScrollFactor + Ultrawide** options, and **Windows delta/rollback verification** from `0.30-Codex`.
 
+### Native start correction
+
+The reported failing RVA `0x85D88` is the ANSI leaf scan inside
+`GlobalData::parseGameDataDefinition` (RVA `0x85C20`). In Workshop and the
+legacy Modern build it is `mov cl,[eax]`. The preceding Unified build
+put it inside the rel32 operand of the hook at `0x85D86`. Its first scan
+iteration returned to `0x85D8B`, where the original JNE targeted `0x85D88`
+for the second character. The installed-PE tests stopped at the first return
+and therefore missed this taken branch.
+
+069 now moves the complete nine-byte ANSI scan. Its internal relative jump
+continues within the trampoline and the original code resumes at `0x85D8F`.
+The UTF-16 substitution remains independent. The regression executes both
+ANSI leaf-selection branches and the retail append to the stack buffer.
+CI also reconstructs both target files through every published BFMD1 base
+and checks byte equality. Runtime exit failures write a diagnostic report
+even with cadence logging disabled. Real Windows gameplay is still pending.
+
 ### Installation compatibility correction
 
 The German retail launcher reported by Alex is 204,800 bytes (SHA256

@@ -463,7 +463,7 @@ try {
             $processStartUtc = [DateTime]::UtcNow.ToString('o')
             $process = Start-Process -FilePath (Join-Path $game 'lotrbfme.exe') -WorkingDirectory $game @arguments -PassThru
             $process.WaitForExit()
-            if ($current.Diagnose) {
+            if ($current.Diagnose -or $process.ExitCode) {
                 $analysis = $null; $analysisError = $null; $analysisStderr = $null; $retainedLog = $null; $rawSha256 = $null
                 if (Test-Path -LiteralPath $log) {
                     $python = Find-ModernPython
@@ -474,13 +474,17 @@ try {
                     $retainedLog = "Diagnose-$id.jsonl"
                     $rawSha256 = (Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash
                     Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
-                } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
+                } elseif ($current.Diagnose) { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
                 Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{
                     Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError
                     StandardError=$analysisStderr; Rohdaten=$retainedLog; Version=$ModernVersion
                     DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc
                     RohdatenSha256=$rawSha256; StartvideosUebersprungen=$current.SkipIntro
                     Anzeigemodus=$current.DisplayMode; PacerModus=$current.PacerMode
+                    Arbeitsverzeichnis=$game; Profilpfad=$profileDir; Quelle=$current.Source
+                    Startparameter=$(if ($launch.UseWindowArg) { '-win' } else { '' })
+                    LauncherEinstellungen=$current; NativeUmgebung=$launch.Environment
+                    AptSha256=(Get-FileHash -LiteralPath (Join-Path $game 'apt/options.big')).Hash
                 }
                 Remove-OldModernReports $reports
             }

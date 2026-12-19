@@ -15,6 +15,8 @@ Verifies the real MSVC 7.1 compiled .bfmemod payloads injected into lotrbfme.exe
 """
 
 import os
+import json
+from hashlib import sha256
 import struct
 import sys
 import tempfile
@@ -270,7 +272,7 @@ class TestModern031Unified(unittest.TestCase):
                 # 068-frame-pacer (1 site)
                 (0x0006BF42, 6),
                 # 069-unified-profile (2 sites)
-                (0x00085D86, 5), (0x00085E68, 8),
+                (0x00085D86, 9), (0x00085E68, 8),
                 # 040-horplus (4 sites)
                 (0x0073DC3E, 6), (0x0073DDF8, 5), (0x00742609, 5), (0x00931304, 5),
                 # 059-cadence-probe key neighbors
@@ -629,10 +631,25 @@ class TestModern031Unified(unittest.TestCase):
 
     def test_069_unified_profile_ansi_and_unicode_hooks(self):
         emu = PEEmulator(IMAGE_PATH)
-        # ANSI site 0x00085D86 -> EDX points to "BFME-Modern-031\0"
-        emu.run_hook(0x00085D86, 5)
-        edx = emu.uc.reg_read(UC_X86_REG_EDX)
-        self.assertEqual(bytes(emu.uc.mem_read(edx, 16)), b"BFME-Modern-031\x00")
+        # Follow name selection and the complete backward scan, then run
+        # the retail concatenation into its stack buffer. On the old detour
+        # iteration two landed inside the JMP's relative displacement.
+        for native_leaf in (0, HEAP_BASE + 0x200):
+            with self.subTest(native_leaf=native_leaf):
+                esp = STACK_BASE + STACK_SIZE - 0x200
+                prefix = b"C:\\Test\\"
+                destination = esp + 0x34
+                emu.uc.mem_write(destination, prefix + b"\0" * 25)
+                emu.run_hook(0x00085D78, 0x85DAE - 0x85D78, {
+                    UC_X86_REG_EAX: native_leaf,
+                    UC_X86_REG_EBX: 0x1234,
+                    UC_X86_REG_EFLAGS: 0x202,
+                })
+                expected = prefix + b"BFME-Modern-031\0"
+                self.assertEqual(bytes(emu.uc.mem_read(destination, len(expected))), expected)
+                self.assertEqual(emu.uc.reg_read(UC_X86_REG_EAX), 16)
+                self.assertEqual(emu.uc.reg_read(UC_X86_REG_EBX), 0x1234)
+                self.assertEqual(emu.uc.reg_read(UC_X86_REG_ESP), esp)
 
         # Unicode site 0x00085E68 -> [ESP] points to L"BFME-Modern-031\0"
         emu.run_hook(0x00085E68, 8)
@@ -640,6 +657,29 @@ class TestModern031Unified(unittest.TestCase):
         wide_ptr = emu._read_u32(esp)
         expected_wide = "BFME-Modern-031\0".encode("utf-16le")
         self.assertEqual(bytes(emu.uc.mem_read(wide_ptr, len(expected_wide))), expected_wide)
+
+    def test_all_packaged_legacy_deltas_reconstruct_identical_files(self):
+        migration = os.environ.get("BFME_MIGRATION_PACKAGE")
+        if not migration:
+            self.skipTest("migration package not staged")
+        package = Path(migration)
+        manifest = json.loads((package / "Payload.json").read_text())
+        directories = (RETAIL_DIR, REPO / "mods/dist",
+                       REPO / "build/fps-control", REPO / "build/combined-gates")
+        for name, entry in manifest.items():
+            target = (IMAGE_PATH.parent / name).read_bytes()
+            tested = set()
+            for base in directories:
+                source = (base / name).read_bytes()
+                digest = sha256(source).hexdigest()
+                candidate = next(item for item in (entry, *entry["alternatives"])
+                                 if item["source"] == digest)
+                patch = (package / candidate["patch"]).read_bytes()
+                self.assertEqual(sha256(patch).hexdigest(), candidate["sha256"])
+                self.assertEqual(create_unified_delta.apply_delta(source, patch), target)
+                self.assertEqual(sha256(target).hexdigest(), candidate["target"])
+                tested.add(digest)
+            self.assertEqual(tested, {entry["source"], *(v["source"] for v in entry["alternatives"])})
 
     def test_bfmd1_delta_roundtrip_and_tamper_rejection(self):
         built_dir = IMAGE_PATH.parent

@@ -359,6 +359,9 @@ jobs:
             build/modern031-built \
             build/modern031-unified \
             mods/dist build/fps-control build/combined-gates
+          BFME_MODERN031_IMAGE="$PWD/build/modern031-built/lotrbfme.exe" \
+          BFME_MIGRATION_PACKAGE="$PWD/build/modern031-unified" \
+            python3 -m unittest -v mods.experiments.fps-scheduler.test_modern031_unified.TestModern031Unified.test_all_packaged_legacy_deltas_reconstruct_identical_files
           cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern031-Unified.vbs,Launcher-031-Unified.md,Capture-ModernPresent.ps1,Start-ModernAssetDiagnosis.ps1,Installationsdiagnose.ps1} build/modern031-unified/
           cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py,presentmon_summary.py,correlate_capture.py,asset_diagnose.py} build/modern031-unified/
           git rev-parse HEAD > build/modern031-unified/SOURCE-COMMIT.txt
@@ -405,9 +408,13 @@ jobs:
           ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern031-unified -Control inputs/baselines/bfme1/workshop-vanilla-1.03/files -MigrationControl mods/dist
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
+      - name: Identify the verified Unified executable
+        id: unified-identity
+        run: |
+          echo "exe_sha256=$(sha256sum build/modern031-built/lotrbfme.exe | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern031-unified
+          name: bfme-modern031-unified-${{ steps.unified-identity.outputs.exe_sha256 }}
           path: build/modern031-unified/
           if-no-files-found: error
 
@@ -418,7 +425,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: bfme-modern031-unified
+          pattern: bfme-modern031-unified-*
+          merge-multiple: true
           path: build/modern031-unified
       - name: Verify PowerShell AST, SHA256SUMS, local delta reconstruction, rollback, profile isolation, and junction handling on Windows
         shell: powershell

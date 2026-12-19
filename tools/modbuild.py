@@ -893,19 +893,33 @@ def build_frame_pacer(pe, feature_dir, probe=False):
 
 def build_unified_profile(pe, feature_dir, probe=False):
     """Redirect retail ANSI and Unicode AppData leaf concatenations to BFME-Modern-031."""
-    sites = (
-        (0x00085D86, "8bd08a0840", b"BFME-Modern-031\0"),
-        (0x00085E68, "508d942438010000", "BFME-Modern-031\0".encode("utf-16le")),
-    )
+    ansi_site = 0x85D86
+    wide_site = 0x85E68
+    ansi_loop = bytes.fromhex("8bd08a084084c975f9")
     if pe.image_base != 0x400000:
         raise SystemExit("069-unified-profile: unexpected image base")
-    _assert_retail_bytes(pe, "069-unified-profile", tuple((s, h) for s, h, _ in sites))
-    detours = []
-    for site, _, leaf in sites:
-        address = pe.image_base + pe.alloc(leaf)
-        stub = pe.detour(site, payload=b"\xb8" + struct.pack("<I", address))
-        detours.append(dict(target=site, code_rva=stub, code_len=pe.next_rva() - stub,
-                            entry="unified_profile_leaf"))
+    _assert_retail_bytes(pe, "069-unified-profile", (
+        (ansi_site, ansi_loop.hex()),
+        (wide_site, "508d942438010000"),
+    ))
+
+    # The JNE at 0x85D8D targets 0x85D88, inside the old five-byte detour.
+    # Move the entire scan as one block so its internal relative branch stays
+    # valid. The two preceding leaf-selection paths still enter at 0x85D86.
+    ansi_leaf = pe.image_base + pe.alloc(b"BFME-Modern-031\0")
+    ansi_stub = pe.next_rva()
+    body = b"\xb8" + struct.pack("<I", ansi_leaf) + ansi_loop
+    continuation = ansi_site + len(ansi_loop)
+    pe.alloc(body + b"\xe9" + struct.pack("<i", continuation - (ansi_stub + len(body) + 5)))
+    pe.write(ansi_site, b"\xe9" + struct.pack("<i", ansi_stub - (ansi_site + 5))
+             + b"\x90" * (len(ansi_loop) - 5))
+    detours = [dict(target=ansi_site, code_rva=ansi_stub,
+                    code_len=pe.next_rva() - ansi_stub, entry="unified_profile_leaf")]
+
+    wide_leaf = pe.image_base + pe.alloc("BFME-Modern-031\0".encode("utf-16le"))
+    wide_stub = pe.detour(wide_site, payload=b"\xb8" + struct.pack("<I", wide_leaf))
+    detours.append(dict(target=wide_site, code_rva=wide_stub,
+                        code_len=pe.next_rva() - wide_stub, entry="unified_profile_leaf"))
     return dict(code_rva=detours[0]["code_rva"],
                 code_len=sum(d["code_len"] for d in detours),
                 detours=detours)

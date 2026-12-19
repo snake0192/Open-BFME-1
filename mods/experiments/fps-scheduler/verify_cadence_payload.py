@@ -373,7 +373,7 @@ def verify_unified_profile(executable):
         mapped = pe.get_memory_mapped_image()
         size = pe.OPTIONAL_HEADER.SizeOfImage
     for site, displacement, field, leaf in (
-            (0x85D86, 5, UC_X86_REG_EDX, b"BFME-Modern-031\0"),
+            (0x85D86, 9, UC_X86_REG_EDX, b"BFME-Modern-031\0"),
             (0x85E68, 8, None, "BFME-Modern-031\0".encode("utf-16le"))):
         cpu = Uc(UC_ARCH_X86, UC_MODE_32)
         cpu.mem_map(base, (size + 4095) & ~4095)

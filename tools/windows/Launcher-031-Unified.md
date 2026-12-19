@@ -36,6 +36,13 @@ Spielquelle. Falls alle alten Kopien abgelehnt werden, im Paketordner
 Der Bericht im Temp-Ordner enthält Pfade, Dateigrößen, Prüfsummen und
 Basis-Treffer. Er kann ohne Spieldateien weitergegeben werden.
 
+Bei einer vorhandenen Unified-Installation im neuen Launcher **Update
+installieren (Delta)** wählen und den neu entpackten Paketordner auswählen.
+Das Spiel danach aus dem neuen Launcher starten. Für den Starttest bis ins
+Hauptmenü gehen, einen importierten Spielstand laden und regulär beenden.
+Bei erneutem Absturz den neuesten `Diagnose-*.json`-Bericht teilen.
+Fehlgeschlagene Starts schreiben ihn auch ohne Cadence-Aufzeichnung.
+
 ## Isolierung & Koexistenz
 
 - **Verwaltete Spielkopie:** `%LOCALAPPDATA%\Open-BFME-Modern\Launcher-0.31-Unified\Spiel\`
