@@ -19,6 +19,18 @@ The clock and simulation follow the qualified original route.
 No native 60 FPS or cosmetic fixes for G-01/02/03 are claimed.
 The Windows gameplay comparison has not yet been performed.
 
+CSV, 62 Python tests, compiled Unicorn cadence/overlay/profile
+tests and the local PowerShell launcher fixture passed. All eight jobs
+passed in [CI 50458602704](https://github.com/snake0192/Open-BFME-1/actions/runs/50458602704)
+on package commit 4680781dd3e6ca4c38827b359e82417ac70bbfbe. Windows
+CI downloaded the artifact and verified local reconstruction, updates,
+options and profile isolation. The workspace's separate download
+returned HTTP 403.
+
+[Battle for Middle-earth 0.30-Codex package](https://github.com/snake0192/Open-BFME-1/actions/runs/50458602704/artifacts/17298017432).
+GitHub ZIP SHA-256
+`530df9c0f2e75f228304b6cf9e946cae9a75036f859d9b313452cb13b9e2ee07`.
+
 ## 0.29-dev source-level boundary and FPS stop decision
 
 Reference 113e0593fa0885ceca2bef64799eb9f736730c1f passed
