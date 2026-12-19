@@ -82,6 +82,22 @@ try {
         throw 'Metadata failure replaced the earlier rollback backup'
     }
 
+    # A failed rollback metadata write leaves the current installation and
+    # the original fallback available for retry.
+    $rejected = $false
+    try {
+        function Write-ModernJson([string]$Path, $Value) { throw 'Injected rollback metadata failure' }
+        try { Restore-ModernRollback $managed }
+        catch { $rejected = $_.Exception.Message -eq 'Injected rollback metadata failure' }
+    } finally {
+        ${function:Write-ModernJson} = $writeJson
+    }
+    if (!$rejected) { throw 'Rollback metadata failure was not propagated' }
+    Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
+    if ((Get-FileHash -LiteralPath (Join-Path $managed 'Rueckfall/lotrbfme.exe')).Hash -ne $previousBackup) {
+        throw 'Failed rollback did not preserve the earlier backup'
+    }
+
     # 8. Rollback restore & re-update cycle
     Restore-ModernRollback $managed
     if ((Get-FileHash -LiteralPath (Join-Path $managed 'Spiel/lotrbfme.exe') -Algorithm SHA256).Hash -ne $originalExeHash) {

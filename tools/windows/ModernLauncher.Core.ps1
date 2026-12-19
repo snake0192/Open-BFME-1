@@ -475,6 +475,7 @@ function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
     if ($actual -ne $expected) {
         throw 'Zum Schutz des Spielprofils wird die EXE dieses Pakets benötigt. Bitte diesen Paketordner über Update installieren auswählen oder den Launcher des installierten Pakets öffnen.'
     }
+    Assert-ModernPayload $Game (Get-ModernPayload $Package)
     @{ ExeSha256=$actual; ErwarteteExeSha256=$expected }
 }
 
@@ -569,23 +570,47 @@ function Restore-ModernPayload([string]$Root, [string]$Backup) {
     }
 }
 
+function Save-ModernPayload([string]$Game, [string]$Destination) {
+    New-Item -ItemType Directory -Path (Join-Path $Destination 'apt') -Force | Out-Null
+    foreach ($file in $ModernFiles) {
+        $path = Join-Path $Game $file
+        Assert-PlainPath $path
+        Copy-Item -LiteralPath $path -Destination (Join-Path $Destination $file)
+    }
+}
+
 function Restore-ModernRollback([string]$Root) {
     $game = Join-Path $Root 'Spiel'
     $backup = Join-Path $Root 'Rueckfall'
     $metadata = Join-Path $Root 'Spielstand.json'
     Assert-ManagedGame $game
-    Assert-PlainPath $backup
+    Assert-ModernBackup $backup
     if (![IO.Directory]::Exists($backup)) { throw 'Keine Rückfallsicherung vorhanden.' }
-    foreach ($file in $ModernFiles) {
-        if (![IO.File]::Exists((Join-Path $backup $file))) { throw "Rückfallsicherung unvollständig. $file" }
-    }
-    Restore-ModernPayload $Root $backup
     $restoredHashes = @{}
     foreach ($file in $ModernFiles) {
-        $restoredHashes[$file] = (Get-FileHash -LiteralPath (Join-Path $game $file) -Algorithm SHA256).Hash.ToLowerInvariant()
+        $path = Join-Path $backup $file
+        if (![IO.File]::Exists($path)) { throw "Rückfallsicherung unvollständig. $file" }
+        $restoredHashes[$file] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
     }
-    Write-ModernJson $metadata $restoredHashes
-    Remove-ModernBackup $Root
+    $pending = Join-Path $Root ('Wiederherstellungs-Sicherung-' + [Guid]::NewGuid().ToString('N'))
+    $payloadStarted = $false
+    try {
+        Save-ModernPayload $game $pending
+        $payloadStarted = $true
+        Restore-ModernPayload $Root $backup
+        Assert-ModernPayload $game $restoredHashes
+        Write-ModernJson $metadata $restoredHashes
+    } catch {
+        if ($payloadStarted) { Restore-ModernPayload $Root $pending }
+        Remove-ModernBackupDirectory $pending
+        throw
+    }
+    try {
+        Remove-ModernBackupDirectory $pending
+        Remove-ModernBackup $Root
+    } catch {
+        Write-Warning 'Wiederherstellung abgeschlossen. Eine Sicherung konnte nicht entfernt werden.'
+    }
 }
 
 function Update-ModernPayload([string]$Package, [string]$Root) {
@@ -609,13 +634,10 @@ function Update-ModernPayload([string]$Package, [string]$Root) {
         Assert-ModernBackup $backup
         $pending = Join-Path $Root ('Update-Sicherung-' + [Guid]::NewGuid().ToString('N'))
         $previous = Join-Path $Root ('Voriger-Rueckfall-' + [Guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path (Join-Path $pending 'apt') -Force | Out-Null
         $payloadStarted = $false
         $backupPromoted = $false
         try {
-            foreach ($file in $ModernFiles) {
-                Copy-Item -LiteralPath (Join-Path $game $file) -Destination (Join-Path $pending $file)
-            }
+            Save-ModernPayload $game $pending
             if ([IO.Directory]::Exists($backup)) { [IO.Directory]::Move($backup, $previous) }
             $payloadStarted = $true
             Restore-ModernPayload $Root $staging
