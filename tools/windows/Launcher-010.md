@@ -1,107 +1,37 @@
-# BFME Modern 0.24-dev unter Windows
+# BFME Modern – Codex-Integration
 
-Entpacke das GitHub-Testpaket in einen eigenen Ordner und öffne
-`Play-Modern010.vbs`. Der Launcher verwendet Windows PowerShell und WinForms.
+Die native Basis ist das nachgewiesen unter Windows gespielte 0.24-dev.
+Die vier auswählbaren Binärvarianten liegen als BFMD1-Deltas im selben
+Paket. Das Profil und die Save-Verzeichnisse folgen weiterhin dem
+deutschen Codex-Launcher. Die Options.ini wird gesichert und nach dem
+Spiel zurückgeschrieben. Die neue Spielkopie liegt unter
+%LOCALAPPDATA%\Open-BFME-Modern\Launcher-Codex-Integration.
 
-Wähle beim ersten Start eine geprüfte Testfassung. Der Launcher übernimmt
-sie einmal in seinen verwalteten Spielordner unter
-`%LOCALAPPDATA%\Open-BFME-Modern\Launcher-0.10`. Spätere Starts verwenden
-diese Kopie. Für ein Update wähle den Ordner eines entpackten GitHub-Pakets
-aus einer vertrauenswürdigen Quelle. Die SHA-256-Datei prüft den Inhalt
-dieses Pakets. Die Herkunft ergibt sich aus dem Download.
+## Installation und ein gebündelter Windows-Test
 
-Die Auflösung und Qualität werden vor dem Start in Options.ini eingetragen.
-Der Launcher sichert die Datei und stellt sie nach Spielende wieder her.
-Nach einem Launcher-Abbruch kann „Optionen retten“ die Sicherung
-zurückspielen. BFME verwendet die Spielstände des aktiven Windows-Kontos.
-Für isolierte Tests verwende ein separates Windows-Konto mit kopierten
-Spielständen. 60 FPS bleibt gesperrt.
+1. Paket entpacken und Play-Modern010.vbs öffnen. Als Quelle die
+   vollständige Kopie 0.9-Graphics-C-ecd49029 oder eine der beiden anderen
+   bekannten 0.9-Kopien auswählen. Das Paket erwartet apt/options.big
+   aus dieser Kopie. Bestehende Ordner bleiben unverändert.
+2. Mit ausgeschalteten Erweiterungen einmal starten. Hauptmenü,
+   deutschen Spielstand, Kamerascroll, Alt+Tab und normales Beenden prüfen.
+3. Erweiterungen einschalten. Für das vollständige Profil unter Grafik
+   Custom wählen, AF auf 8 oder 16 setzen und Rahmenlos oder VSync wählen.
+   Start und dieselbe Szene wiederholen. Auf Filterung, Darstellung und
+   Auswahl am Bildrand achten. Die Zeitsteuerung bleibt Original.
+4. Bei einem Fehler den Startbericht aus Diagnoseberichte aufbewahren.
+   AF auf 0 stellen, um nur Anzeige zu starten, oder VSync auf Standard
+   und Vollbild beziehungsweise Fenster wählen, um nur Grafik zu
+   starten. Erweiterungen ausschalten installiert wieder die native
+   Standardvariante. Für diesen Wechsel ist keine zweite Spielkopie nötig.
 
-Der Diagnosemodus verwendet Python 3 über py.exe oder python.exe. Er speichert die
-beobachteten Update-, Client- und Logikraten sowie p50, p95, p99 und Maximum
-der Update-Dauer. Für eine Basisrate sind mindestens zehn Sekunden in
-einem geeigneten zusammenhängenden Abschnitt nötig. Der Launcher behält bis
-zu fünf Berichte mit ihren Rohprotokollen. Teile für die Baseline das JSON
-und die zugehörige JSONL-Datei zusammen mit Auflösung, Anzeigemodus und
-Testszenario. Für getrennt aufgenommene Frame-Messdaten unterstützt
-`cadence_analyze.py LOG --paired-frames FRAMES.json` die gemeinsame Auswertung.
-Der Bericht weist Update-Zeit, abgeleitete Raten und fehlende Messwerte aus.
-Die Bereinigung fragt vor dem Entfernen der Rückfallsicherung nach.
-Ältere Testkopien außerhalb des verwalteten Ordners bleiben zur manuellen
-Prüfung erhalten, da deren Eigentümerschaft und Spielstandinhalt offen sind.
+Das Grafikprofil wählt native Einzelwerte für Textur, Partikel, 3D- und
+2D-Schatten, Terrain-Beleuchtung, glatte Wasserkanten, Hitzeffekte und
+dynamisches LOD. Hor+ ist Bestandteil von 0.24-dev. Scrolltempo wird
+über die originale ScrollFactor-Option gesetzt. Die optionalen
+Anzeigepatches ändern die Fenstergeometrie außerhalb von Device Reset
+und schreiben am Pre-Reset-Punkt nur das Präsentationsintervall.
 
-0.20-dev erfasst im Diagnosemodus zusätzlich den vollständigen nativen
-`End_Scene`-Aufruf desselben Update-Threads. Der Aufruf kann Present,
-Fehlerbehandlung und Cleanup enthalten. Die Messung liefert weder
-GPU-Zeit noch eine Bestätigung, dass ein Frame angezeigt wurde.
-
-Für einen Diagnoselauf muss die verwaltete EXE zum geöffneten Paket
-passen. Falls der Launcher ein Update meldet, wähle unter „Update
-installieren“ den entpackten Ordner dieses Pakets. Der Bericht hält
-den EXE-Hash, die Payload-Version und die Zähler pro Verarbeitungsstufe
-fest. Das Rohprotokoll und der Bericht gehören zusammen.
-
-„Startvideos überspringen“ ist standardmäßig aktiv und lässt sich
-für einen Vergleich ausschalten. Nach einem Update beide Starts
-prüfen und anschließend eine Kampagnen-Zwischensequenz abspielen.
-Die Option setzt beim Start eine Prozessvariable. Der native Pfad
-der Startfilme wertet sie aus.
-
-Für eine externe Messung zuerst das Spiel starten, dann eine eigene,
-bereits heruntergeladene PresentMon-EXE angeben:
-
-```powershell
-.\Capture-ModernPresent.ps1 -PresentMon C:\Tools\PresentMon.exe -Diagnose An -Seconds 120
-```
-
-Für den zweiten Lauf dieselbe Szene und dieselben Einstellungen wählen
-und `-Diagnose Aus` angeben. Bei mehreren Spielprozessen `-GamePid`
-angeben. CSV und JSON bleiben unter „Diagnosen“ erhalten. Der Bericht
-enthält PID, EXE-Hash, QPC-Frequenz und Zeitfenster. CPU-, GPU- und
-Anzeigemetriken ohne Spalte oder gültige Werte erscheinen als unbekannt.
-Present ist im nativen Bericht ein Teil von End_Scene. Beide Zeiten
-dürfen nicht addiert werden.
-
-0.20-dev erfasst zusätzlich die native Limiter-Schleife nach einem
-Engine-Update. `limiter_wait_span` misst verstrichene Zeit im
-`Sleep(0)`-/Uhr-Abfrage-Abschnitt. Die Zahl ist keine reingesparte
-CPU-Zeit. Durchläufe ohne Eintritt in die Warteschleife erzeugen
-keinen solchen Messwert. Die FPS-Auswahl bleibt gesperrt.
-
-## 0.24-dev testen
-
-1. Aktualisiere die isolierte Installation. Starte die deutsche Kampagne
-   normal und lade den Moria-Spielstand. Aktiviere die Diagnose.
-2. Erfasse Kamera, Kampf, eine stärker belastete Szene, Alt+Tab sowie
-   Speichern und Laden. Ein Kartenwechsel ist für die Untersuchung der
-   Ressourcenlebensdauer hilfreich. Sichere Launcher-JSON und JSONL.
-3. Erfasse optional parallel eine PresentMon-CSV wie oben beschrieben.
-   Behalte deren Begleit-JSON. Die beiden Zeitquellen lassen sich lokal
-   vergleichen, während Dateien aus anderen Läufen abgewiesen werden:
-
-```powershell
-py -3 .\correlate_capture.py NATIV.jsonl LAUNCHER.json PRESENTMON.csv PRESENTMON.json > Vergleich.json
-.\Start-ModernAssetDiagnosis.ps1
-```
-
-Der Asset-Helfer durchsucht die verwaltete Kopie. Alternativ gib
-`-Installation 'D:\BFME'` an. Das Ergebnis ist ein lokaler JSON-Bericht
-mit Quellen, möglichen INI-/W3D-Treffern und offenen Zuordnungen.
-Der Helfer ändert und überträgt keine Spieldateien.
-
-Draw bezeichnet das innere Display-Rendering, einschließlich möglicher
-Kindmessungen. Cleanup reicht bis zum normalen Epilogeneintritt. Recovery
-wird als Anforderung gezählt. Alle überlappenden Zeiten getrennt lesen.
-Die Kamera-Stichprobe kopiert Matrix- und Viewportwerte für die Diagnose.
-
-Der Präsentationskamera-Kandidat wird in CI mit einer simulierten
-Renderer-Anbindung getestet. Im Windows-Paket bleibt das zusätzliche
-Rendering deaktiviert. Für die gebündelte Laufzeitprüfung genügen
-Moria mit Kamera und Kampf, eine belastete Passage, Alt+Tab,
-Speichern/Laden und ein Kartenwechsel. Der Asset-Bericht kann im
-selben Durchgang erstellt werden.
-
-0.24-dev enthält weiterhin den ursprünglichen Renderpfad. Die separat
-getesteten Kamera- und Bildwiederholungs-Kandidaten sind nicht mit der
-Spielschleife verbunden und erscheinen nicht als FPS-Modus im Launcher.
-Der erfolgreiche 0.21-Diagnoselauf muss dafür nicht wiederholt werden.
+Das Paket setzt keine neue native Profilumleitung und keinen Zeitgeber
+ein. Erweiterte Kamera-Eingriffe, Bloom, größere Schattenpuffer und
+Wasser-Sampler-Hooks sind für die Erstabnahme zurückgestellt.

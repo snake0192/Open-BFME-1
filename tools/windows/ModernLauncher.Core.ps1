@@ -1,12 +1,8 @@
 ﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ModernFiles = @('lotrbfme.exe', 'apt/options.big')
-$ModernSourceHashes = @(
-    'd5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf',
-    '9af8b6219ec8037363918f712ac66f34d1f60f3de7897d0f23571fd6ac0e1faa',
-    '63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803'
-)
-
+$ModernManagedMarker = 'Codex-Integration'
+$ModernVersion = 'Codex-Integration'
 function Assert-PlainPath([string]$Path) {
     for ($cursor = [IO.Path]::GetFullPath($Path); $cursor; $cursor = [IO.Path]::GetDirectoryName($cursor)) {
         $item = Get-Item -LiteralPath $cursor -Force -ErrorAction SilentlyContinue
@@ -38,25 +34,123 @@ function Write-ModernJson([string]$Path, $Value) {
     }
 }
 
-function Get-ModernPayload([string]$Package) {
-    Assert-PlainPath (Join-Path $Package 'SHA256SUMS.txt')
-    $lines = Get-Content -LiteralPath (Join-Path $Package 'SHA256SUMS.txt')
-    $hashes = @{}
+function Get-UnifiedPayload([string]$Package) {
+    $metadata = Join-Path $Package 'Payload.json'
+    Assert-PlainPath $metadata
+    if (![IO.File]::Exists($metadata)) { throw 'Payload.json fehlt im Paketordner.' }
+    $manifest = Get-Content -LiteralPath $metadata -Raw | ConvertFrom-Json
+    $entries = @{}
     foreach ($file in $ModernFiles) {
-        $pattern = '^([a-fA-F0-9]{64})  ' + [regex]::Escape($file) + '$'
-        $entries = @($lines | Where-Object { $_ -match $pattern })
-        if ($entries.Count -ne 1) { throw "Prüfsumme fehlt oder ist mehrfach vorhanden. $file" }
-        $hashes[$file] = [regex]::Match($entries[0], $pattern).Groups[1].Value
+        $prop = $manifest.PSObject.Properties[$file]
+        if (!$prop -or $null -eq $prop.Value) { throw "Paketmetadaten unvollständig. $file" }
+        $entry = $prop.Value
+        $stem = $file.Replace('/', '-')
+        $alternatives = @(Get-ModernSettingValue $entry 'alternatives' | Where-Object { $null -ne $_ })
+        if ($alternatives.Count -gt 12) { throw "Zu viele Delta-Basen. $file" }
+        $seen = @{}
+        foreach ($candidate in @($entry) + $alternatives) {
+            if (@($candidate.source, $candidate.target, $candidate.sha256 | Where-Object { $_ -notmatch '^[0-9a-f]{64}$' }).Count -or
+                $candidate.target -ne $entry.target -or $seen.ContainsKey($candidate.source)) {
+                throw "Ungültiges Paketformat. $file"
+            }
+            $expectedName = if ([object]::ReferenceEquals($candidate, $entry)) { "$stem.delta" }
+                else { "$stem.$($candidate.source).delta" }
+            if ($candidate.patch -cne $expectedName) { throw "Ungültiger Patchname. $file" }
+            $seen[$candidate.source] = $true
+            $patch = Join-Path $Package $candidate.patch
+            Assert-PlainPath $patch
+            if (![IO.File]::Exists($patch)) { throw "Patchdatei fehlt. $($candidate.patch)" }
+            if ((Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash -ne $candidate.sha256) {
+                throw "Beschädigter Patch. $($candidate.patch)"
+            }
+        }
+        $entries[$file] = $entry
     }
-    Assert-ModernPayload $Package $hashes
+    $entries
+}
+
+function Select-UnifiedBase([string]$Path, $Entry, [string]$Label) {
+    Assert-PlainPath $Path
+    $alternatives = @(Get-ModernSettingValue $Entry 'alternatives' | Where-Object { $null -ne $_ })
+    $candidates = @($Entry) + $alternatives
+    $detected = 'Datei fehlt'
+    if ([IO.File]::Exists($Path)) {
+        $size = (Get-Item -LiteralPath $Path).Length
+        $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        foreach ($candidate in $candidates) {
+            if ($candidate.source -eq $hash) { return $candidate }
+        }
+        $detected = "$size Bytes, SHA256 $hash"
+        if ($hash -eq 'ae1bdd0ea74255c05f42402d2c9a415b65831cab9bfbc2277a28a77bc0088ab5') {
+            $detected += ' (deutsche Original-Startdatei)'
+        }
+    }
+    $expected = ($candidates | ForEach-Object { $_.source }) -join "`r`n"
+    throw ("Inkompatible Basis für $Label. $detected`r`nPfad: $Path`r`n" +
+           "Erwartet: Workshop-1.03 oder eine unterstützte Modern-Datei. SHA256:`r`n$expected`r`n" +
+           'Bitte den vollständigen alten Modern-Spielordner wählen, z. B. 0.9-Graphics-C-ecd49029. ' +
+           'Das Archiv liegt unter apt\options.big.')
+}
+
+function Get-ModernPayload([string]$Package) {
+    $entries = Get-UnifiedPayload $Package
+    $hashes = @{}
+    foreach ($file in $ModernFiles) { $hashes[$file] = $entries[$file].target }
     $hashes
+}
+
+function Expand-UnifiedPatch([string]$Source, [string]$Patch, [string]$Output, $Entry) {
+    foreach ($path in @($Source, $Patch, $Output)) { Assert-PlainPath $path }
+    if (![IO.File]::Exists($Source)) { throw "Basisdatei fehlt. $Source" }
+    if ((Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash -ne $Entry.source) {
+        throw "Unbekannte 1.03-Basis. $Source"
+    }
+    $bytes = [IO.File]::ReadAllBytes($Source)
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Patch))
+    try {
+        $header = $reader.ReadBytes(5)
+        if ($header.Length -ne 5 -or [Text.Encoding]::ASCII.GetString($header) -cne 'BFMD1') {
+            throw 'Ungültiger Patchkopf.'
+        }
+        $size = $reader.ReadUInt32()
+        if (!$size -or $size -gt 32MB) { throw 'Ungültige Patchgröße.' }
+        $stream = [IO.MemoryStream]::new([int]$size)
+        try {
+            while ($reader.BaseStream.Position -lt $reader.BaseStream.Length) {
+                $op = $reader.ReadByte()
+                $offset = if ($op -eq 67) { $reader.ReadUInt32() } else { 0 }
+                $count = $reader.ReadUInt32()
+                if (!$count -or $count -gt ($size - $stream.Length)) { throw 'Ungültiger Patchbereich.' }
+                switch ($op) {
+                    67 {
+                        if ([long]$offset + $count -gt $bytes.Length) { throw 'Kopierbereich außerhalb der Basis.' }
+                        $stream.Write($bytes, [int]$offset, [int]$count)
+                    }
+                    76 {
+                        $literal = $reader.ReadBytes([int]$count)
+                        if ($literal.Length -ne $count) { throw 'Unvollständiger Patch.' }
+                        $stream.Write($literal, 0, $literal.Length)
+                    }
+                    default { throw 'Unbekannter Patchbefehl.' }
+                }
+            }
+            if ($stream.Length -ne $size) { throw 'Unvollständiges Patchziel.' }
+            [IO.File]::WriteAllBytes($Output, $stream.ToArray())
+            if ((Get-FileHash -LiteralPath $Output -Algorithm SHA256).Hash -ne $Entry.target) {
+                throw 'Zielprüfsumme stimmt nicht.'
+            }
+        } finally { $stream.Dispose() }
+    } finally { $reader.Dispose() }
 }
 
 function Assert-ModernPayload([string]$Root, $Hashes) {
     foreach ($file in $ModernFiles) {
         $path = Join-Path $Root $file
         Assert-PlainPath $path
-        if ((Get-FileHash -LiteralPath $path).Hash -ne $Hashes[$file]) { throw "Prüfsumme stimmt nicht. $file" }
+        if (![IO.File]::Exists($path)) { throw "Spieldatei fehlt. $file" }
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $Hashes[$file]) {
+            throw "Prüfsumme stimmt nicht. $file"
+        }
     }
 }
 
@@ -72,81 +166,204 @@ function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
     Assert-PlainPath $path
     $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
     if ($actual -ne $expected) {
-        throw 'Die Diagnose benötigt die EXE dieses Pakets. Bitte diesen Paketordner über „Update installieren“ auswählen.'
+        throw 'Zum Schutz des Spielprofils wird die EXE dieses Pakets benötigt. Bitte diesen Paketordner über Update installieren auswählen oder den Launcher des installierten Pakets öffnen.'
     }
+    Assert-ModernPayload $Game (Get-ModernPayload $Package)
     @{ ExeSha256=$actual; ErwarteteExeSha256=$expected }
 }
 
-function Install-ModernCopy([string]$Source, [string]$Root, $PackageHashes = @{}) {
+function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package, [string]$AptSource) {
     $game = Join-Path $Root 'Spiel'
     Assert-PlainPath $game
     if (Test-Path -LiteralPath $game) { throw 'Ein Spielordner ist bereits vorhanden.' }
     $source = (Resolve-Path -LiteralPath $Source).ProviderPath
-    if ($Root.StartsWith($source.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $Root -eq $source) {
-        throw 'Testordner muss außerhalb der Quelle liegen.'
+    $Root = [IO.Path]::GetFullPath($Root)
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $sourcePrefix = $source.TrimEnd($separator) + $separator
+    if ($Root.Equals($source.TrimEnd($separator), [StringComparison]::OrdinalIgnoreCase) -or
+        $Root.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Installationsordner muss außerhalb der Quelle liegen.'
     }
     $null = @(Get-PlainTree $source)
-    $known = $ModernSourceHashes + @($PackageHashes['lotrbfme.exe'])
-    if ((Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash -notin $known) {
-        throw 'Die EXE der Ausgangsinstallation ist unbekannt. Bitte eine geprüfte Testfassung auswählen.'
+    $entries = Get-UnifiedPayload $Package
+    $sourceExe = Join-Path $source 'lotrbfme.exe'
+    $sourceApt = Join-Path $source 'apt/options.big'
+    $selectedExe = Select-UnifiedBase $sourceExe $entries['lotrbfme.exe'] 'lotrbfme.exe'
+    if ($AptSource -and ![IO.File]::Exists($sourceApt)) { $sourceApt = $AptSource }
+    $selectedApt = Select-UnifiedBase $sourceApt $entries['apt/options.big'] 'apt/options.big'
+    if ($selectedExe.source -ne $entries['lotrbfme.exe'].source -and
+        ![IO.File]::Exists((Join-Path $source 'game.dat'))) {
+        throw 'Bitte den vollständigen Modern-Spielordner mit game.dat wählen. Ein Rückfall- oder Paketordner genügt nicht.'
     }
+    $basis = Join-Path $Root 'Basis'
+    $basisStage = Join-Path $Root ('Basis-Stage-' + [Guid]::NewGuid().ToString('N'))
     $stage = Join-Path $Root ('Import-' + [Guid]::NewGuid().ToString('N'))
-    Copy-Item -LiteralPath $source -Destination $stage -Recurse
-    [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), '0.10')
-    [IO.Directory]::Move($stage, $game)
+    try {
+        Assert-PlainPath $basis
+        New-Item -ItemType Directory -Path (Join-Path $basisStage 'apt') -Force | Out-Null
+        Copy-Item -LiteralPath $sourceExe -Destination (Join-Path $basisStage 'lotrbfme.exe')
+        Copy-Item -LiteralPath $sourceApt -Destination (Join-Path $basisStage 'apt/options.big')
+        $sourceHashes = @{ 'lotrbfme.exe' = $selectedExe.source; 'apt/options.big' = $selectedApt.source }
+        Assert-ModernPayload $basisStage $sourceHashes
+        Copy-Item -LiteralPath $source -Destination $stage -Recurse
+        if (![IO.File]::Exists((Join-Path $stage 'apt/options.big'))) {
+            New-Item -ItemType Directory -Path (Join-Path $stage 'apt') -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $basisStage 'apt/options.big') -Destination (Join-Path $stage 'apt/options.big')
+        }
+        Assert-ModernPayload $stage $sourceHashes
+        [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), $ModernManagedMarker)
+        if ([IO.Directory]::Exists($basis)) {
+            foreach ($file in $ModernFiles) {
+                $basisFile = Join-Path $basis $file
+                Assert-PlainPath $basisFile
+                $null = Select-UnifiedBase $basisFile $entries[$file] $file
+            }
+            Remove-Item -LiteralPath $basisStage -Recurse -Force
+        } else {
+            [IO.Directory]::Move($basisStage, $basis)
+        }
+        [IO.Directory]::Move($stage, $game)
+    } catch {
+        if ([IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+        if ([IO.Directory]::Exists($basisStage)) { Remove-Item -LiteralPath $basisStage -Recurse -Force -ErrorAction SilentlyContinue }
+        throw
+    }
 }
 
 function Assert-ManagedGame([string]$Game) {
     $marker = Join-Path $Game '.bfme-modern-managed'
     Assert-PlainPath $marker
-    if (![IO.File]::Exists($marker) -or [IO.File]::ReadAllText($marker) -ne '0.10') {
-        throw 'Der Ordner wurde nicht vom Launcher eingerichtet.'
+    if (![IO.File]::Exists($marker) -or ([IO.File]::ReadAllText($marker) -cne $ModernManagedMarker)) {
+        throw 'Der Ordner wurde nicht von dieser Codex-Integration eingerichtet.'
     }
 }
 
-function Remove-ModernBackup([string]$Root) {
-    $backup = Join-Path $Root 'Rueckfall'
+function Assert-ModernBackup([string]$backup) {
     Assert-PlainPath $backup
     if (![IO.Directory]::Exists($backup)) { return }
     $entries = @(Get-PlainTree $backup)
-    if (@($entries | Where-Object { $_.FullName.Substring($backup.Length+1).Replace('\','/') -notin @('apt','apt/options.big','lotrbfme.exe') }).Count) {
+    if (@($entries | Where-Object { $_.FullName.Substring($backup.Length + 1).Replace('\', '/') -notin @('apt', 'apt/options.big', 'lotrbfme.exe') }).Count) {
         throw 'Der Rückfallordner enthält fremde Dateien.'
     }
+}
+
+function Remove-ModernBackupDirectory([string]$backup) {
+    Assert-ModernBackup $backup
+    if (![IO.Directory]::Exists($backup)) { return }
     foreach ($file in $ModernFiles) { $path = Join-Path $backup $file; if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) } }
     if ([IO.Directory]::Exists((Join-Path $backup 'apt'))) { [IO.Directory]::Delete((Join-Path $backup 'apt')) }
     [IO.Directory]::Delete($backup)
 }
 
+function Remove-ModernBackup([string]$Root) {
+    Remove-ModernBackupDirectory (Join-Path $Root 'Rueckfall')
+}
+
 function Restore-ModernPayload([string]$Root, [string]$Backup) {
     $game = Join-Path $Root 'Spiel'
     foreach ($file in $ModernFiles) {
-        Assert-PlainPath (Join-Path $backup $file)
+        Assert-PlainPath (Join-Path $Backup $file)
         Assert-PlainPath (Join-Path $game $file)
-        Copy-Item -LiteralPath (Join-Path $backup $file) -Destination (Join-Path $game $file) -Force
+        Copy-Item -LiteralPath (Join-Path $Backup $file) -Destination (Join-Path $game $file) -Force
+    }
+}
+
+function Save-ModernPayload([string]$Game, [string]$Destination) {
+    New-Item -ItemType Directory -Path (Join-Path $Destination 'apt') -Force | Out-Null
+    foreach ($file in $ModernFiles) {
+        $path = Join-Path $Game $file
+        Assert-PlainPath $path
+        Copy-Item -LiteralPath $path -Destination (Join-Path $Destination $file)
+    }
+}
+
+function Restore-ModernRollback([string]$Root) {
+    $game = Join-Path $Root 'Spiel'
+    $backup = Join-Path $Root 'Rueckfall'
+    $metadata = Join-Path $Root 'Spielstand.json'
+    Assert-ManagedGame $game
+    Assert-ModernBackup $backup
+    if (![IO.Directory]::Exists($backup)) { throw 'Keine Rückfallsicherung vorhanden.' }
+    $restoredHashes = @{}
+    foreach ($file in $ModernFiles) {
+        $path = Join-Path $backup $file
+        if (![IO.File]::Exists($path)) { throw "Rückfallsicherung unvollständig. $file" }
+        $restoredHashes[$file] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $pending = Join-Path $Root ('Wiederherstellungs-Sicherung-' + [Guid]::NewGuid().ToString('N'))
+    $payloadStarted = $false
+    try {
+        Save-ModernPayload $game $pending
+        $payloadStarted = $true
+        Restore-ModernPayload $Root $backup
+        Assert-ModernPayload $game $restoredHashes
+        Write-ModernJson $metadata $restoredHashes
+    } catch {
+        if ($payloadStarted) { Restore-ModernPayload $Root $pending }
+        Remove-ModernBackupDirectory $pending
+        throw
+    }
+    try {
+        Remove-ModernBackupDirectory $pending
+        Remove-ModernBackup $Root
+    } catch {
+        Write-Warning 'Wiederherstellung abgeschlossen. Eine Sicherung konnte nicht entfernt werden.'
     }
 }
 
 function Update-ModernPayload([string]$Package, [string]$Root) {
-    $hashes = Get-ModernPayload $Package
+    $entries = Get-UnifiedPayload $Package
+    $hashes = @{}
     $game = Join-Path $Root 'Spiel'
+    $basis = Join-Path $Root 'Basis'
     $backup = Join-Path $Root 'Rueckfall'
     $metadata = Join-Path $Root 'Spielstand.json'
     Assert-ManagedGame $game
     $null = @(Get-PlainTree $game)
     if (Test-Path -LiteralPath $metadata) { Assert-ModernPayload $game (Read-ModernHashes $Root) }
-    $pending = Join-Path $Root ('Update-Sicherung-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path (Join-Path $pending 'apt') -Force | Out-Null
-    foreach ($file in $ModernFiles) { Copy-Item -LiteralPath (Join-Path $game $file) -Destination (Join-Path $pending $file) }
+    $staging = Join-Path $Root ('Patch-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path (Join-Path $staging 'apt') -Force | Out-Null
     try {
-        foreach ($file in $ModernFiles) { Copy-Item -LiteralPath (Join-Path $Package $file) -Destination (Join-Path $game $file) -Force }
-        Assert-ModernPayload $game $hashes
-        Remove-ModernBackup $Root
-        Write-ModernJson $metadata $hashes
-    } catch {
-        Restore-ModernPayload $Root $pending
-        throw
+        foreach ($file in $ModernFiles) {
+            $entry = Select-UnifiedBase (Join-Path $basis $file) $entries[$file] $file
+            Expand-UnifiedPatch (Join-Path $basis $file) (Join-Path $Package $entry.patch) (Join-Path $staging $file) $entry
+            $hashes[$file] = $entry.target
+        }
+        Assert-ModernBackup $backup
+        $pending = Join-Path $Root ('Update-Sicherung-' + [Guid]::NewGuid().ToString('N'))
+        $previous = Join-Path $Root ('Voriger-Rueckfall-' + [Guid]::NewGuid().ToString('N'))
+        $payloadStarted = $false
+        $backupPromoted = $false
+        try {
+            Save-ModernPayload $game $pending
+            if ([IO.Directory]::Exists($backup)) { [IO.Directory]::Move($backup, $previous) }
+            $payloadStarted = $true
+            Restore-ModernPayload $Root $staging
+            Assert-ModernPayload $game $hashes
+            [IO.Directory]::Move($pending, $backup)
+            $backupPromoted = $true
+            Write-ModernJson $metadata $hashes
+        } catch {
+            if ($payloadStarted) {
+                $recovery = if ($backupPromoted) { $backup } else { $pending }
+                Restore-ModernPayload $Root $recovery
+                Remove-ModernBackupDirectory $recovery
+            } else {
+                Remove-ModernBackupDirectory $pending
+            }
+            if ([IO.Directory]::Exists($previous)) { [IO.Directory]::Move($previous, $backup) }
+            throw
+        }
+        try { Remove-ModernBackupDirectory $previous }
+        catch { Write-Warning "Alte Rückfallsicherung konnte nicht entfernt werden. $previous" }
+    } finally {
+        foreach ($file in $ModernFiles) {
+            $p = Join-Path $staging $file
+            if ([IO.File]::Exists($p)) { [IO.File]::Delete($p) }
+        }
+        if ([IO.Directory]::Exists((Join-Path $staging 'apt'))) { [IO.Directory]::Delete((Join-Path $staging 'apt')) }
+        if ([IO.Directory]::Exists($staging)) { [IO.Directory]::Delete($staging) }
     }
-    [IO.Directory]::Move($pending, $backup)
 }
 
 function Read-ModernHashes([string]$Root) {
@@ -204,4 +421,83 @@ function Find-ModernPython {
         } catch { continue }
     }
     throw 'Keine funktionsfähige Python-3-Installation gefunden.'
+}
+
+function Get-ModernSettingValue($Container, [string]$Key) {
+    if ($null -eq $Container) { return $null }
+    if ($Container -is [System.Collections.IDictionary]) {
+        if ($Container.Contains($Key)) { return $Container[$Key] }
+        return $null
+    }
+    $prop = $Container.PSObject.Properties[$Key]
+    if ($prop) { return $prop.Value }
+    return $null
+}
+
+
+function Format-ModernOptionsIni([string]$ExistingContent, $Settings) {
+    if ($Settings.Resolution -notmatch '^([1-9][0-9]{2,3})x([1-9][0-9]{2,3})$') { throw 'Ungültige Auflösung.' }
+    if ($Settings.Quality -notin @('Low', 'Medium', 'High', 'UltraHigh', 'Custom')) { throw 'Ungültiges Grafikprofil.' }
+    $content = if ($null -ne $ExistingContent) { $ExistingContent } else { '' }
+    $idealLod = if ($Settings.Quality -eq 'Custom') { 'Custom' } else { $Settings.Quality }
+    $values = [ordered]@{
+        Resolution         = ($Settings.Resolution -replace 'x', ' ')
+        StaticGameLOD      = $Settings.Quality
+        IdealStaticGameLOD = $idealLod
+    }
+    if ($Settings.Advanced -and [int]$Settings.ScrollFactor -in @(25, 50, 75)) {
+        $values['ScrollFactor'] = [string][int]$Settings.ScrollFactor
+    }
+    if ($Settings.Advanced -and $Settings.Quality -eq 'Custom') {
+        $yn = { param($b) if ($b) { 'yes' } else { 'no' } }
+        $texPct = [int]$Settings.TextureQuality
+        if ($texPct -lt 0) { $texPct = 0 }
+        if ($texPct -gt 100) { $texPct = 100 }
+        $partPct = [int]$Settings.ParticleCapPct
+        if ($partPct -lt 0) { $partPct = 0 }
+        if ($partPct -gt 100) { $partPct = 100 }
+        # Verified in BfmeConv1148.cpp: TextureReduction=100 -> reduction level 0 (full native textures);
+        # MaxParticleCount=0..100 slider -> val*29 + 100 particles (31->999, 50->1550, 66->2014, 100->3000).
+        $values['TextureReduction']            = [string]$texPct
+        $values['MaxParticleCount']            = [string]$partPct
+        $values['AnisotropicTextureFiltering'] = (& $yn ([int]$Settings.AnisotropicLevel -ge 2))
+        $values['3DShadows']                   = (& $yn $Settings.Shadows3D)
+        $values['2DShadows']                   = (& $yn $Settings.Shadows2D)
+        $values['TerrainLighting']             = (& $yn $Settings.TerrainLighting)
+        $values['SmoothWaterBorder']           = (& $yn $Settings.SoftWater)
+        $values['HeatEffects']                 = (& $yn $Settings.HeatEffects)
+        $values['DynamicLOD']                  = (& $yn $Settings.DynamicLOD)
+        $values['ExtraAnimations']             = 'yes'
+        $values['ShowProps']                   = 'yes'
+        $values['UsePixelShader']              = 'yes'
+    }
+    foreach ($name in $values.Keys) {
+        $content = [regex]::Replace($content, '(?im)^[ \t]*' + [regex]::Escape($name) + '[ \t]*=[^\r\n]*(?:\r?\n|$)', '')
+        $content = $content.TrimEnd("`r", "`n")
+        if ($content.Length -gt 0) { $content += "`r`n" }
+        $content += "$name = $($values[$name])`r`n"
+    }
+    $content
+}
+
+
+
+function Get-IntegrationVariant($Settings) {
+    if (!$Settings.Advanced) { return 'Standard' }
+    $graphics = [int]$Settings.AnisotropicLevel -in @(4, 8, 16)
+    $display = $Settings.DisplayMode -eq 'Rahmenlos' -or $Settings.VSync -in @('An', 'Aus')
+    if ($graphics -and $display) { return 'Kombiniert' }
+    if ($graphics) { return 'Grafik' }
+    if ($display) { return 'Anzeige' }
+    return 'Standard'
+}
+
+function Get-IntegrationEnvironment($Settings) {
+    return @{
+        BFME_MODERN_AF = $(if ($Settings.Advanced -and [int]$Settings.AnisotropicLevel -in @(4, 8, 16)) { [string]$Settings.AnisotropicLevel })
+        BFME_MODERN_BORDERLESS = $(if ($Settings.Advanced -and $Settings.DisplayMode -eq 'Rahmenlos') { '1' })
+        BFME_MODERN_VSYNC = $(if ($Settings.Advanced) {
+            switch ($Settings.VSync) { 'An' { 'on' } 'Aus' { 'off' } }
+        })
+    }
 }

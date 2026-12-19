@@ -1,8 +1,9 @@
-﻿Add-Type -AssemblyName System.Windows.Forms
+﻿param([switch]$SelfTest)
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
 
-$root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.10'
+$root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-Codex-Integration'
 $game = Join-Path $root 'Spiel'
 $reports = Join-Path $root 'Diagnosen'
 $settingsPath = Join-Path $root 'Einstellungen.json'
@@ -14,7 +15,12 @@ try {
 Assert-PlainPath $root
 Assert-PlainPath $reports
 New-Item -ItemType Directory -Path $reports -Force | Out-Null
-$settings = @{ Source=''; Resolution='1024x768'; Window=$false; Quality='High'; Diagnose=$false; SkipIntro=$true }
+$settings = @{
+    Source=''; Resolution='1024x768'; Window=$false; Quality='High'; Diagnose=$false; SkipIntro=$true
+    Advanced=$false; DisplayMode='Vollbild'; VSync='Standard'; AnisotropicLevel=0
+    TextureQuality=100; ParticleCapPct=66; ScrollFactor=50
+    Shadows3D=$true; Shadows2D=$true; TerrainLighting=$true; SoftWater=$true; HeatEffects=$true; DynamicLOD=$true
+}
 Assert-PlainPath $settingsPath
 if (Test-Path -LiteralPath $settingsPath) {
     $saved = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
@@ -25,7 +31,9 @@ if (Test-Path -LiteralPath $settingsPath) {
 }
 if (!$settings.Source) {
     $candidates = @(
-        (Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\0.1-dev-Test'),
+        (Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\0.9-Graphics-C-ecd49029'),
+        (Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\0.9-dev-Test'),
+        (Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\0.9-Graphics-A'),
         (Join-Path ${env:ProgramFiles(x86)} 'EA GAMES\Die Schlacht um Mittelerde')
     )
     foreach ($key in @('HKLM:\SOFTWARE\WOW6432Node\EA GAMES\The Battle for Middle-earth',
@@ -42,8 +50,8 @@ if (!$settings.Source) {
 }
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'BFME Modern 0.24-dev'
-$form.ClientSize = [Drawing.Size]::new(700,490)
+$form.Text = 'BFME Modern – Codex-Integration'
+$form.ClientSize = [Drawing.Size]::new(700,690)
 $form.AutoScaleMode = 'Dpi'
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
@@ -92,7 +100,7 @@ $title = Add-Label 'BFME Modern' 24 20 430
 $title.Font = [Drawing.Font]::new('Segoe UI',20)
 $title.Height = 45
 $title.ForeColor = $gold
-$null = Add-Label '0.24-dev' 590 31 90
+$null = Add-Label 'Basis 0.24' 590 31 99
 $null = Add-Label 'Ausgangsinstallation oder vorhandene Testfassung' 24 80 620
 $sourceBox = New-Object Windows.Forms.TextBox
 $sourceBox.Text = $settings.Source
@@ -105,14 +113,13 @@ $null = Add-Button 'Durchsuchen' 534 106 142 {
     finally { $dialog.Dispose() }
 }
 $null = Add-Label 'Auflösung' 24 157 150
-$resolution = Add-Choice @('1024x768','1280x720','1600x900','1920x1080','2560x1440','3840x2160') $settings.Resolution 24 185 150
+$resolution = Add-Choice @('1024x768','1280x720','1600x900','1920x1080','2560x1080','2560x1440','3440x1440','3840x1600','3840x2160') $settings.Resolution 24 185 150
 $null = Add-Label 'Anzeigemodus' 194 157 150
-$modeValue = if ($settings.Window) { 'Fenster' } else { 'Vollbild' }
-$mode = Add-Choice @('Vollbild','Fenster') $modeValue 194 185 145
+$mode = Add-Choice @('Vollbild','Fenster','Rahmenlos') $settings.DisplayMode 194 185 145
 $null = Add-Label 'Grafikqualität' 359 157 145
-$quality = Add-Choice @('Low','Medium','High','UltraHigh') $settings.Quality 359 185 145
+$quality = Add-Choice @('Low','Medium','High','UltraHigh','Custom') $settings.Quality 359 185 145
 $null = Add-Label 'Bildrate' 524 157 152
-$fps = Add-Choice @('30 FPS','60 FPS gesperrt') '30 FPS' 524 185 152
+$fps = Add-Choice @('Original') 'Original' 524 185 152
 $fps.Enabled = $false
 $diagnose = New-Object Windows.Forms.CheckBox
 $diagnose.Text = 'Diagnose beim Spielstart aufzeichnen'
@@ -122,13 +129,47 @@ $skipIntro = New-Object Windows.Forms.CheckBox
 $skipIntro.Text = 'Startvideos überspringen'
 $skipIntro.Checked = $settings.SkipIntro
 $null = Add-Control $skipIntro 388 227 288 30
-$status = Add-Label '' 24 418 652
+function Add-Flag($caption,$checked,$x,$y,$width) {
+    $flag = New-Object Windows.Forms.CheckBox
+    $flag.Text = $caption
+    $flag.Checked = $checked
+    Add-Control $flag $x $y $width 27
+}
+$advanced = Add-Flag 'Erweiterungen beim Start verwenden' $settings.Advanced 24 390 360
+$null = Add-Label 'AF' 24 427 105
+$null = Add-Label 'VSync' 140 427 110
+$null = Add-Label 'Textur (Custom)' 256 427 132
+$null = Add-Label 'Partikel (Custom)' 394 427 135
+$null = Add-Label 'Scrolltempo' 540 427 140
+$afChoice = Add-Choice @('0','4','8','16') ([string]$settings.AnisotropicLevel) 24 453 102
+$vsyncChoice = Add-Choice @('Standard','An','Aus') $settings.VSync 140 453 102
+$textureChoice = Add-Choice @('100','50','0') ([string]$settings.TextureQuality) 256 453 120
+$particleChoice = Add-Choice @('31','50','66','100') ([string]$settings.ParticleCapPct) 394 453 122
+$scrollChoice = Add-Choice @('25','50','75') ([string]$settings.ScrollFactor) 540 453 136
+$flags = @{
+    Shadows3D=(Add-Flag '3D-Schatten' $settings.Shadows3D 24 495 195)
+    Shadows2D=(Add-Flag '2D-Schatten' $settings.Shadows2D 250 495 195)
+    TerrainLighting=(Add-Flag 'Terrain-Beleuchtung' $settings.TerrainLighting 475 495 205)
+    SoftWater=(Add-Flag 'Glatte Wasserkanten' $settings.SoftWater 24 528 215)
+    HeatEffects=(Add-Flag 'Hitzeeffekte' $settings.HeatEffects 250 528 195)
+    DynamicLOD=(Add-Flag 'Dynamisches LOD' $settings.DynamicLOD 475 528 205)
+}
+$null = Add-Label 'Ohne Erweiterungen startet die qualifizierte 0.24-Basis.' 24 567 655
+$status = Add-Label '' 24 627 652
 $status.Height = 60
 
 function Save-Settings {
     $settings.Source = $sourceBox.Text.Trim()
     $settings.Resolution = $resolution.SelectedItem
-    $settings.Window = $mode.SelectedItem -eq 'Fenster'
+    $settings.DisplayMode = $mode.SelectedItem
+    $settings.Window = $settings.DisplayMode -eq 'Fenster'
+    $settings.Advanced = $advanced.Checked
+    $settings.AnisotropicLevel = [int]$afChoice.SelectedItem
+    $settings.VSync = $vsyncChoice.SelectedItem
+    $settings.TextureQuality = [int]$textureChoice.SelectedItem
+    $settings.ParticleCapPct = [int]$particleChoice.SelectedItem
+    $settings.ScrollFactor = [int]$scrollChoice.SelectedItem
+    foreach ($key in $flags.Keys) { $settings[$key] = $flags[$key].Checked }
     $settings.Quality = $quality.SelectedItem
     $settings.Diagnose = $diagnose.Checked
     $settings.SkipIntro = $skipIntro.Checked
@@ -142,12 +183,12 @@ function Assert-GameStopped {
 function Refresh-Storage {
     $bytes = 0
     if (Test-Path -LiteralPath $game) {
-        $bytes = (Get-PlainTree $game | Where-Object { !$_.PSIsContainer } | Measure-Object Length -Sum).Sum
+        foreach ($item in Get-PlainTree $game) { if (!$item.PSIsContainer) { $bytes += $item.Length } }
     }
     $backupBytes = 0
     $backup = Join-Path $root 'Rueckfall'
     if (Test-Path -LiteralPath $backup) {
-        $backupBytes = (Get-PlainTree $backup | Where-Object { !$_.PSIsContainer } | Measure-Object Length -Sum).Sum
+        foreach ($item in Get-PlainTree $backup) { if (!$item.PSIsContainer) { $backupBytes += $item.Length } }
     }
     $status.Text = 'Verwaltet {0:N1} MB · freigebbar durch Löschen der Rückfallsicherung {1:N1} MB' -f (($bytes+$backupBytes)/1MB),($backupBytes/1MB)
 }
@@ -155,12 +196,17 @@ function Refresh-Storage {
 $null = Add-Button 'Spielen' 24 278 150 {
     Assert-GameStopped
     Save-Settings
-    if (!(Test-Path -LiteralPath $game)) { Install-ModernCopy $settings.Source $root (Get-ModernPayload $PSScriptRoot) }
-    if (!(Test-Path -LiteralPath (Join-Path $root 'Spielstand.json'))) { Update-ModernPayload $PSScriptRoot $root }
+    $variant = Get-IntegrationVariant $settings
+    $payload = Join-Path $PSScriptRoot $variant
+    $wanted = Get-ModernPayload $payload
+    if (!(Test-Path -LiteralPath $game)) { Install-ModernCopy $settings.Source $root $payload }
+    $metadata = Join-Path $root 'Spielstand.json'
+    if (!(Test-Path -LiteralPath $metadata) -or (Read-ModernHashes $root)['lotrbfme.exe'] -ne $wanted['lotrbfme.exe'] -or
+        (Read-ModernHashes $root)['apt/options.big'] -ne $wanted['apt/options.big']) {
+        Update-ModernPayload $payload $root
+    }
     Assert-ManagedGame $game
-    Assert-ModernPayload $game (Read-ModernHashes $root)
-    if ($settings.SkipIntro -and !$settings.Diagnose) { $null = Get-ModernDiagnosticIdentity $PSScriptRoot $game }
-    $diagnosticIdentity = if ($settings.Diagnose) { Get-ModernDiagnosticIdentity $PSScriptRoot $game }
+    $diagnosticIdentity = Get-ModernDiagnosticIdentity $payload $game
     $profile = Join-Path $env:APPDATA 'Meine Die Schlacht um Mittelerde-Dateien'
     $options = Join-Path $profile 'Options.ini'
     Assert-PlainPath $options
@@ -169,9 +215,13 @@ $null = Add-Button 'Spielen' 24 278 150 {
     if (Test-Path -LiteralPath $options) { $original = [IO.File]::ReadAllBytes($options) }
     $encoding = [Text.Encoding]::GetEncoding(28591)
     $content = if ($null -ne $original) { $encoding.GetString($original) } else { '' }
-    foreach ($pair in @(@('Resolution',($settings.Resolution -replace 'x',' ')),@('StaticGameLOD',$settings.Quality),@('IdealStaticGameLOD',$settings.Quality))) {
-        $content = [regex]::Replace($content, '(?im)^\s*'+$pair[0]+'\s*=.*(?:\r?\n|$)', '')
-        $content += "`r`n$($pair[0]) = $($pair[1])`r`n"
+    $launchSettings = $settings.Clone()
+    if (!$launchSettings.Advanced -and $launchSettings.Quality -eq 'Custom') { $launchSettings.Quality = 'High' }
+    $content = Format-ModernOptionsIni $content $launchSettings
+    $nativeEnvironment = Get-IntegrationEnvironment $launchSettings
+    $previousNativeEnvironment = @{}
+    foreach ($key in $nativeEnvironment.Keys) {
+        $previousNativeEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
     }
     $id = [Guid]::NewGuid().ToString('N')
     $log = Join-Path $reports "Lauf-$id.jsonl"
@@ -181,12 +231,16 @@ $null = Add-Button 'Spielen' 24 278 150 {
     Assert-PlainPath $recovery
     if (Test-Path -LiteralPath $recovery) { throw 'Options-Sicherung aus dem letzten Start gefunden. Bitte vor dem Neustart wiederherstellen.' }
     if ($null -ne $original) { [IO.File]::WriteAllBytes($recovery,$original) }
+    $processStartUtc = $null
     $form.Hide()
     try {
         [IO.File]::WriteAllBytes($options,$encoding.GetBytes($content))
         $env:BFME_CADENCE_PATH = if ($settings.Diagnose) { $log } else { $null }
         $env:BFME_MODERN_SKIP_INTRO = if ($settings.SkipIntro) { '1' } else { $null }
-        $arguments = if ($settings.Window) { @{ ArgumentList='-win' } } else { @{} }
+        foreach ($key in $nativeEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($key, $nativeEnvironment[$key], 'Process')
+        }
+        $arguments = if ($settings.Window -or ($settings.Advanced -and $settings.DisplayMode -eq 'Rahmenlos')) { @{ ArgumentList='-win' } } else { @{} }
         $executable = Join-Path $game 'lotrbfme.exe'
         if ($settings.Diagnose) {
             $process = Start-Process -FilePath $executable -WorkingDirectory $game -PassThru @arguments
@@ -197,7 +251,7 @@ $null = Add-Button 'Spielen' 24 278 150 {
         } else {
             $process = Start-Process -FilePath $executable -WorkingDirectory $game -Wait -PassThru @arguments
         }
-        if ($settings.Diagnose) {
+        if ($settings.Diagnose -or $process.ExitCode) {
             $rawSha256 = $null
             $analysis = $null
             $analysisError = $null
@@ -218,11 +272,14 @@ $null = Add-Button 'Spielen' 24 278 150 {
                 $rawSha256 = (Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash
                 Move-Item -LiteralPath $log -Destination (Join-Path $reports $retainedLog)
             } else { $analysisError = 'Keine Messdaten aus dem Spiel erhalten.' }
-            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version='0.24-dev'; DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc; RohdatenSha256=$rawSha256; StartvideosUebersprungen=$settings.SkipIntro }
+            Write-ModernJson (Join-Path $reports "Diagnose-$id.json") @{ Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError; StandardError=$analysisStderr; Rohdaten=$retainedLog; Version=$ModernVersion; Variante=$variant; Einstellungen=$launchSettings; DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc; RohdatenSha256=$rawSha256; StartvideosUebersprungen=$settings.SkipIntro }
             Remove-OldModernReports $reports
         }
         if ($process.ExitCode) { throw "Spiel beendet mit Exitcode $($process.ExitCode)." }
     } finally {
+        foreach ($key in $previousNativeEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($key, $previousNativeEnvironment[$key], 'Process')
+        }
         $env:BFME_CADENCE_PATH = $previous
         $env:BFME_MODERN_SKIP_INTRO = $previousSkip
         $form.Show()
@@ -242,7 +299,7 @@ $null = Add-Button 'Update installieren' 352 278 155 {
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
     try {
         $dialog.Description = 'Entpacktes und vertrauenswürdiges GitHub-Testpaket auswählen'
-        if ($dialog.ShowDialog($form) -eq 'OK') { Update-ModernPayload $dialog.SelectedPath $root; Refresh-Storage }
+        if ($dialog.ShowDialog($form) -eq 'OK') { Save-Settings; Update-ModernPayload (Join-Path $dialog.SelectedPath (Get-IntegrationVariant $settings)) $root; Refresh-Storage }
     } finally { $dialog.Dispose() }
 }
 $null = Add-Button 'Dateien prüfen' 521 278 155 { Assert-ModernPayload $game (Read-ModernHashes $root); $status.Text='EXE und Optionsdatei geprüft.' }
@@ -272,9 +329,32 @@ $null = Add-Button 'Optionen retten' 521 330 155 {
         $status.Text='Optionen wiederhergestellt.'
     }
 }
+$null = Add-Button 'Spielstände öffnen' 24 590 180 {
+    $profile = Join-Path $env:APPDATA 'Meine Die Schlacht um Mittelerde-Dateien'
+    Assert-PlainPath $profile
+    Invoke-Item -LiteralPath $profile
+}
+$null = Add-Button 'Rückfall' 220 590 150 {
+    Assert-GameStopped
+    if ([Windows.Forms.MessageBox]::Show('Gesicherte Dateien wiederherstellen?','Rückfall','YesNo') -eq 'Yes') {
+        Restore-ModernRollback $root
+        Refresh-Storage
+    }
+}
 Refresh-Storage
-$null = $form.ShowDialog()
+if ($SelfTest) {
+    $advanced.Checked = $true
+    $afChoice.SelectedItem = '8'
+    $mode.SelectedItem = 'Rahmenlos'
+    Save-Settings
+    if ((Get-IntegrationVariant $settings) -ne 'Kombiniert') { throw 'Launcher controls did not select the combined payload' }
+    $advanced.Checked = $false
+    Save-Settings
+    if ((Get-IntegrationVariant $settings) -ne 'Standard') { throw 'Launcher controls did not return to Standard' }
+    Write-Output 'Codex integration WinForms passed.'
+} else { $null = $form.ShowDialog() }
 } catch {
+    if ($SelfTest) { throw }
     [Windows.Forms.MessageBox]::Show($_.Exception.Message,'BFME Modern') | Out-Null
 } finally {
     $mutex.ReleaseMutex()

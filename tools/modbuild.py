@@ -764,6 +764,44 @@ def build_horplus(pe, feature_dir, probe=False):
     ), probe=probe)
 
 
+def _assert_retail_bytes(pe, label, checks):
+    for rva, expected_hex in checks:
+        expected = bytes.fromhex(expected_hex)
+        actual = pe.read(rva, len(expected))
+        if actual != expected:
+            raise SystemExit(
+                f"{label} baseline mismatch at 0x{rva:08X}: "
+                f"expected {expected_hex}, got {actual.hex()}")
+
+
+def build_modern_gfx(pe, feature_dir, probe=False):
+    _assert_retail_bytes(pe, "065-modern-gfx", (
+        (0x00920EA6, "8b0d94053401"),  # TextureFilterClass::_Init_Filters post-SetSamplerState
+        (0x006D47BB, "8b0d94053401"),  # setTerrainTextureFilters pre-return (ESI=stage, BL=filter_mode)
+        (0x0090863F, "8b4c24103bcb"),  # DX8Wrapper::Reset_Device post-Set_Default_Global_Render_States
+    ))
+    return build_feature(pe, feature_dir / "src/modern_gfx.cpp", "modern_gfx_init_filter_stage", (
+        (0x00920EA6, "modern_gfx_init_filter_stage", ("edi",), None, False, False, True),
+        (0x006D47BB, "modern_gfx_terrain_filter", ("esi", "ebx"), None, False, False, True),
+        (0x0090863F, "modern_gfx_post_reset", (), None, False, False, True),
+    ), probe=probe)
+
+
+def build_modern_display(pe, feature_dir, probe=False):
+    _assert_retail_bytes(pe, "066-modern-display", (
+        (0x0005F42B, "893538d22e01"),  # InitializeAppWindows hwnd store
+        (0x0090B160, "8b15b46d2d01"),  # DX8Wrapper::Set_Render_Device post-SetWindowPos
+        (0x0090AF6E, "8b0d24053401"),  # DX8Wrapper::Create_Device pre-CreateDevice
+        (0x00908464, "68c4003401"),    # DX8Wrapper::Reset_Device pre-Reset
+    ))
+    return build_feature(pe, feature_dir / "src/modern_display.cpp", "modern_display_apply_borderless", (
+        (0x0005F42B, "modern_display_init_window", ("esi",), None, False, False, True),
+        (0x0090B160, "modern_display_apply_borderless", (), None, False, False, True),
+        (0x0090AF6E, "modern_display_apply_present_params", (), None, False, False, True),
+        (0x00908464, "modern_display_reset_present_params", (), None, False, False, True),
+    ), probe=probe)
+
+
 FEATURES = {"020-gameresult": build_gameresult,
             # Promoted once its spike came back green: twelve rig matches, no
             # retail match overlapping any fixed one, and the logic rate
@@ -821,6 +859,8 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "065-modern-gfx": (build_modern_gfx, "opt-in anisotropic sampler filtering"),
+    "066-modern-display": (build_modern_display, "opt-in borderless display and VSync"),
     "062-display-update-gates": (build_display_update_gates,
                                  "dormant camera and particle gates; requires 060"),
     "061-limiter-bridge": (build_limiter_bridge,

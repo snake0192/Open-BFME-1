@@ -1,6 +1,25 @@
-# BFME Modern — development handoff
+# Codex integration
 
-Updated 2026-12-17. Work only on snake0192/Open-BFME-1, alex/limiter-bridge. Read AGENTS.md first; this is the explicitly assigned experimental hybrid-mod lane, not upstream reconstruction. Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first; Android and BFME2 deferred.
+This branch starts at exact Windows-tested 0.24-dev package commit
+`cdcefb19046397774e1dc9cb2ea0684ce7b15ee3`. Alex reported 9,728
+updates, 9,727 successful EndScene/Present pairs and exit code 0.
+The later 0.25 Windows result was for the standalone D3D9 fixture.
+Later packages lacked real BFME validation for selecting a stable base.
+
+The 0.24 launcher UI, normal process launch, original timing, temporary
+profile options and diagnostics are retained. The managed installation
+uses a new directory. BFMD1 transport and transactional rollback are
+ported from Unified, with the three reported 0.9 source hashes and
+original/modern APT choices. CI publishes deltas, no full game files.
+
+The Standard build keeps the original 0.24 module list. Optional
+variants add independently tested 065 sampler filtering, 066 display
+support or both. Neither adds a profile-start hook, pacer or experimental
+renderer routes. 065 restores GPU-limited AF on the successful reset
+tail. 066 excludes window reconfiguration from Reset. Native custom
+LOD and scroll options are delivered by the Codex launcher. Riskier
+camera mutations, bloom resizing and shadow-buffer expansion are held
+back for the first gameplay qualification.
 
 ## 0.24-dev native evidence and renderer qualification
 
