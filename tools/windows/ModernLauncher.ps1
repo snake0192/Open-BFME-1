@@ -79,7 +79,7 @@ try {
     }
 
     # --- Top Bar: Retail Source & Profile Presets ---
-    $null = Add-Label $form 'Original-1.03-Spielordner (bleibt unverändert):' 16 14 340
+    $null = Add-Label $form 'Quellordner (Workshop 1.03 / ältere Modern-Kopie):' 16 14 340
     $sourceBox = New-Object Windows.Forms.TextBox
     $sourceBox.Location = New-Object Drawing.Point(16, 36)
     $sourceBox.Size = New-Object Drawing.Size(610, 24)
@@ -87,7 +87,7 @@ try {
     $form.Controls.Add($sourceBox)
     $null = Add-Button $form 'Ordner wählen' 636 33 148 {
         $dialog = New-Object Windows.Forms.FolderBrowserDialog
-        $dialog.Description = 'Vorhandenen BFME 1.03 Spielordner mit lotrbfme.exe auswählen'
+        $dialog.Description = 'Vollständigen älteren BFME-Modern-Spielordner oder Workshop 1.03 auswählen'
         try {
             if ($dialog.ShowDialog($form) -eq 'OK') { $sourceBox.Text = $dialog.SelectedPath }
         } finally { $dialog.Dispose() }
@@ -294,7 +294,7 @@ try {
 
     $legalHint = Add-Label $tabPerf (
         "Delta-Distribution: Dieses Paket enthält keine Original-Spieldateien. Beim ersten Start werden lotrbfme.exe und`r`n" +
-        "apt/options.big lokal aus deiner geprüften Original-1.03-Installation per SHA-256-verifiziertem Delta rekonstruiert."
+        "apt/options.big lokal aus einer geprüften Workshop- oder Modern-Basis per SHA-256-verifiziertem Delta rekonstruiert."
     ) 20 302 710 42
     $legalHint.ForeColor = [Drawing.Color]::DimGray
 
@@ -414,8 +414,20 @@ try {
         Assert-GameStopped
         $current = Save-Settings
         if (!(Test-Path -LiteralPath $game)) {
-            if (!$current.Source) { throw 'Bitte zuerst den Original-1.03-Spielordner auswählen.' }
-            Install-ModernCopy $current.Source $root $PSScriptRoot
+            if (!$current.Source) { throw 'Bitte zuerst einen unterstützten Modern-Spielordner oder Workshop 1.03 auswählen.' }
+            $aptSource = ''
+            if (![IO.File]::Exists((Join-Path $current.Source 'apt/options.big'))) {
+                $sources = Get-UnifiedPayload $PSScriptRoot
+                $null = Select-UnifiedBase (Join-Path $current.Source 'lotrbfme.exe') $sources['lotrbfme.exe'] 'lotrbfme.exe'
+                $dialog = New-Object Windows.Forms.OpenFileDialog
+                $dialog.Title = 'Fehlendes apt\options.big aus einer eigenen älteren Modern-Kopie wählen'
+                $dialog.Filter = 'BFME-Optionsarchiv (*.big)|*.big'
+                try {
+                    if ($dialog.ShowDialog($form) -ne 'OK') { return }
+                    $aptSource = $dialog.FileName
+                } finally { $dialog.Dispose() }
+            }
+            Install-ModernCopy $current.Source $root $PSScriptRoot $aptSource
         }
         if (!(Test-Path -LiteralPath (Join-Path $root 'Spielstand.json'))) {
             Update-ModernPayload $PSScriptRoot $root

@@ -60,19 +60,52 @@ function Get-UnifiedPayload([string]$Package) {
         $prop = $manifest.PSObject.Properties[$file]
         if (!$prop -or $null -eq $prop.Value) { throw "Paketmetadaten unvollständig. $file" }
         $entry = $prop.Value
-        if ($entry.patch -cne ($file.Replace('/', '-') + '.delta') -or
-            @($entry.source, $entry.target, $entry.sha256 | Where-Object { $_ -notmatch '^[0-9a-f]{64}$' }).Count) {
-            throw "Ungültiges Paketformat. $file"
-        }
-        $patch = Join-Path $Package $entry.patch
-        Assert-PlainPath $patch
-        if (![IO.File]::Exists($patch)) { throw "Patchdatei fehlt. $($entry.patch)" }
-        if ((Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash -ne $entry.sha256) {
-            throw "Beschädigter Patch. $file"
+        $stem = $file.Replace('/', '-')
+        $alternatives = @(Get-ModernSettingValue $entry 'alternatives' | Where-Object { $null -ne $_ })
+        if ($alternatives.Count -gt 12) { throw "Zu viele Delta-Basen. $file" }
+        $seen = @{}
+        foreach ($candidate in @($entry) + $alternatives) {
+            if (@($candidate.source, $candidate.target, $candidate.sha256 | Where-Object { $_ -notmatch '^[0-9a-f]{64}$' }).Count -or
+                $candidate.target -ne $entry.target -or $seen.ContainsKey($candidate.source)) {
+                throw "Ungültiges Paketformat. $file"
+            }
+            $expectedName = if ([object]::ReferenceEquals($candidate, $entry)) { "$stem.delta" }
+                else { "$stem.$($candidate.source).delta" }
+            if ($candidate.patch -cne $expectedName) { throw "Ungültiger Patchname. $file" }
+            $seen[$candidate.source] = $true
+            $patch = Join-Path $Package $candidate.patch
+            Assert-PlainPath $patch
+            if (![IO.File]::Exists($patch)) { throw "Patchdatei fehlt. $($candidate.patch)" }
+            if ((Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash -ne $candidate.sha256) {
+                throw "Beschädigter Patch. $($candidate.patch)"
+            }
         }
         $entries[$file] = $entry
     }
     $entries
+}
+
+function Select-UnifiedBase([string]$Path, $Entry, [string]$Label) {
+    Assert-PlainPath $Path
+    $alternatives = @(Get-ModernSettingValue $Entry 'alternatives' | Where-Object { $null -ne $_ })
+    $candidates = @($Entry) + $alternatives
+    $detected = 'Datei fehlt'
+    if ([IO.File]::Exists($Path)) {
+        $size = (Get-Item -LiteralPath $Path).Length
+        $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        foreach ($candidate in $candidates) {
+            if ($candidate.source -eq $hash) { return $candidate }
+        }
+        $detected = "$size Bytes, SHA256 $hash"
+        if ($hash -eq 'ae1bdd0ea74255c05f42402d2c9a415b65831cab9bfbc2277a28a77bc0088ab5') {
+            $detected += ' (deutsche Original-Startdatei)'
+        }
+    }
+    $expected = ($candidates | ForEach-Object { $_.source }) -join "`r`n"
+    throw ("Inkompatible Basis für $Label. $detected`r`nPfad: $Path`r`n" +
+           "Erwartet: Workshop-1.03 oder eine unterstützte Modern-Datei. SHA256:`r`n$expected`r`n" +
+           'Bitte den vollständigen alten Modern-Spielordner wählen, z. B. 0.9-Graphics-C-ecd49029. ' +
+           'Das Archiv liegt unter apt\options.big. Falls die Prüfung weiterhin fehlschlägt, Installationsdiagnose.ps1 starten.')
 }
 
 function Get-ModernPayload([string]$Package) {
@@ -488,7 +521,7 @@ function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
     @{ ExeSha256=$actual; ErwarteteExeSha256=$expected }
 }
 
-function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package) {
+function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package, [string]$AptSource) {
     $game = Join-Path $Root 'Spiel'
     Assert-PlainPath $game
     if (Test-Path -LiteralPath $game) { throw 'Ein Spielordner ist bereits vorhanden.' }
@@ -502,12 +535,14 @@ function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package) {
     }
     $null = @(Get-PlainTree $source)
     $entries = Get-UnifiedPayload $Package
-    foreach ($file in $ModernFiles) {
-        $srcFile = Join-Path $source $file
-        if (![IO.File]::Exists($srcFile)) { throw "Erforderliche 1.03-Ausgangsdatei fehlt. $file" }
-        if ((Get-FileHash -LiteralPath $srcFile -Algorithm SHA256).Hash -ne $entries[$file].source) {
-            throw "Geprüfte unveränderte BFME-1.03-Ausgangsdatei erforderlich. $file"
-        }
+    $sourceExe = Join-Path $source 'lotrbfme.exe'
+    $sourceApt = Join-Path $source 'apt/options.big'
+    $selectedExe = Select-UnifiedBase $sourceExe $entries['lotrbfme.exe'] 'lotrbfme.exe'
+    if ($AptSource -and ![IO.File]::Exists($sourceApt)) { $sourceApt = $AptSource }
+    $selectedApt = Select-UnifiedBase $sourceApt $entries['apt/options.big'] 'apt/options.big'
+    if ($selectedExe.source -ne $entries['lotrbfme.exe'].source -and
+        ![IO.File]::Exists((Join-Path $source 'game.dat'))) {
+        throw 'Bitte den vollständigen Modern-Spielordner mit game.dat wählen. Ein Rückfall- oder Paketordner genügt nicht.'
     }
     $basis = Join-Path $Root 'Basis'
     $basisStage = Join-Path $Root ('Basis-Stage-' + [Guid]::NewGuid().ToString('N'))
@@ -515,19 +550,22 @@ function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package) {
     try {
         Assert-PlainPath $basis
         New-Item -ItemType Directory -Path (Join-Path $basisStage 'apt') -Force | Out-Null
-        foreach ($file in $ModernFiles) {
-            Copy-Item -LiteralPath (Join-Path $source $file) -Destination (Join-Path $basisStage $file) -Force
-        }
+        Copy-Item -LiteralPath $sourceExe -Destination (Join-Path $basisStage 'lotrbfme.exe')
+        Copy-Item -LiteralPath $sourceApt -Destination (Join-Path $basisStage 'apt/options.big')
+        $sourceHashes = @{ 'lotrbfme.exe' = $selectedExe.source; 'apt/options.big' = $selectedApt.source }
+        Assert-ModernPayload $basisStage $sourceHashes
         Copy-Item -LiteralPath $source -Destination $stage -Recurse
+        if (![IO.File]::Exists((Join-Path $stage 'apt/options.big'))) {
+            New-Item -ItemType Directory -Path (Join-Path $stage 'apt') -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $basisStage 'apt/options.big') -Destination (Join-Path $stage 'apt/options.big')
+        }
+        Assert-ModernPayload $stage $sourceHashes
         [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), $ModernManagedMarker)
         if ([IO.Directory]::Exists($basis)) {
             foreach ($file in $ModernFiles) {
                 $basisFile = Join-Path $basis $file
                 Assert-PlainPath $basisFile
-                if (![IO.File]::Exists($basisFile) -or
-                    (Get-FileHash -LiteralPath $basisFile -Algorithm SHA256).Hash -ne $entries[$file].source) {
-                    throw "Vorhandene Ausgangssicherung ist ungültig. $basisFile"
-                }
+                $null = Select-UnifiedBase $basisFile $entries[$file] $file
             }
             Remove-Item -LiteralPath $basisStage -Recurse -Force
         } else {
@@ -636,7 +674,7 @@ function Update-ModernPayload([string]$Package, [string]$Root) {
     New-Item -ItemType Directory -Path (Join-Path $staging 'apt') -Force | Out-Null
     try {
         foreach ($file in $ModernFiles) {
-            $entry = $entries[$file]
+            $entry = Select-UnifiedBase (Join-Path $basis $file) $entries[$file] $file
             Expand-UnifiedPatch (Join-Path $basis $file) (Join-Path $Package $entry.patch) (Join-Path $staging $file) $entry
             $hashes[$file] = $entry.target
         }

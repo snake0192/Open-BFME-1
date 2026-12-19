@@ -9,8 +9,13 @@ APT-Archiv werden lokal aus den per SHA256 geprüften 1.03-Dateien rekonstruiert
 1. ZIP-Archiv in einen eigenen Ordner entpacken (z. B. `C:\Spiele\BFME-Modern-0.31\`).
 2. Doppelklick auf `Play-Modern031-Unified.vbs` (oder Rechtsklick auf
    `ModernLauncher.ps1` → *Mit PowerShell ausführen*).
-3. Im Launcher den Ordner deiner vorhandenen, unveränderten **BFME 1.03**
-   Originalinstallation auswählen (diese bleibt dauerhaft unverändert).
+3. Als Quelle zuerst die bisherige vollständige Kopie
+   `%LOCALAPPDATA%\Open-BFME-Modern\0.9-Graphics-C-ecd49029` wählen. Das Paket
+   unterstützt die bekannten Modern-EXE-Prüfsummen für No-Hor+, Hor+ und
+   Combined Gates sowie die Workshop-1.03-Basis. Das Archiv heißt im Spielordner
+   `apt\options.big`. Fehlt es, lässt sich eine passende Datei aus einer
+   anderen eigenen Modern-Kopie oder einem bereits entpackten alten
+   Modern-Paket auswählen. Die Auswahl wird per SHA256 geprüft.
 4. Optional im Tab **Performance & Verwaltung** → **Profil / Spielstände importieren**
    ein bestehendes Profil (z. B. `%APPDATA%\Meine Die Schlacht um Mittelerde-Dateien`,
    `BFME-Codex` oder eine andere Sicherung) wählen. Vorhandene Spielstände werden
@@ -21,6 +26,15 @@ APT-Archiv werden lokal aus den per SHA256 geprüften 1.03-Dateien rekonstruiert
 Nach einem Rückfall auf die 1.03-Ausgangsdateien muss vor dem nächsten
 Start das passende Unified-Paket erneut installiert werden. Bei einem
 Update aus einem anderen Paketordner dessen Launcher verwenden.
+
+Die deutsche 204.800-Byte-Startdatei ist eine andere Ausgangsdatei als
+die Workshop-EXE. Auch `game.dat` ist keine der unterstützten Delta-Basen.
+Ein vorhandener `Launcher-0.10\Spiel` wird nur bei übereinstimmenden
+Prüfsummen akzeptiert. Ein `Rueckfall`-Ordner ist keine vollständige
+Spielquelle. Falls alle alten Kopien abgelehnt werden, im Paketordner
+`Installationsdiagnose.ps1` per Rechtsklick mit PowerShell ausführen.
+Der Bericht im Temp-Ordner enthält Pfade, Dateigrößen, Prüfsummen und
+Basis-Treffer. Er kann ohne Spieldateien weitergegeben werden.
 
 ## Isolierung & Koexistenz
 

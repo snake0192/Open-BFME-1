@@ -353,12 +353,13 @@ jobs:
           python3 mods/experiments/fps-scheduler/verify_cadence_payload.py build/modern031-built/lotrbfme.exe
           BFME_NATIVE_GATE_IMAGE="$PWD/build/modern031-built/lotrbfme.exe" \
             PYTHONPATH=mods/experiments/fps-scheduler python3 -m unittest -v test_native_draw_dispatch
-          # Build legally clean BFMD1 delta package (zero copyrighted retail EXE/APT bytes shipped).
+          # Publish deltas against Workshop and the existing hash-verified Modern controls.
           python3 tools/windows/create_unified_delta.py \
             inputs/baselines/bfme1/workshop-vanilla-1.03/files \
             build/modern031-built \
-            build/modern031-unified
-          cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern031-Unified.vbs,Launcher-031-Unified.md,Capture-ModernPresent.ps1,Start-ModernAssetDiagnosis.ps1} build/modern031-unified/
+            build/modern031-unified \
+            mods/dist build/fps-control build/combined-gates
+          cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern031-Unified.vbs,Launcher-031-Unified.md,Capture-ModernPresent.ps1,Start-ModernAssetDiagnosis.ps1,Installationsdiagnose.ps1} build/modern031-unified/
           cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py,presentmon_summary.py,correlate_capture.py,asset_diagnose.py} build/modern031-unified/
           git rev-parse HEAD > build/modern031-unified/SOURCE-COMMIT.txt
           python3 - <<'PYCODE'
@@ -382,7 +383,7 @@ jobs:
                   "065-modern-gfx", "066-modern-display", "067-player-camera",
                   "068-frame-pacer", "069-unified-profile"
               ],
-              "targets": {k: {"source": v["source"], "target": v["target"], "patch": v["patch"], "patch_bytes": v["patch_bytes"]} for k, v in payload.items()},
+              "targets": {k: {"source": v["source"], "target": v["target"], "patch": v["patch"], "patch_bytes": v["patch_bytes"], "alternatives": v["alternatives"]} for k, v in payload.items()},
               "sha256": {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in files},
           }
           (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -397,11 +398,11 @@ jobs:
         run: |
           $tokens = $null
           $errors = $null
-          foreach ($script in @('tools/windows/ModernLauncher.ps1', 'tools/windows/ModernLauncher.Core.ps1', 'tools/windows/Test-ModernLauncher.ps1', 'tools/windows/Start-ModernAssetDiagnosis.ps1', 'tools/windows/Capture-ModernPresent.ps1')) {
+          foreach ($script in @('tools/windows/ModernLauncher.ps1', 'tools/windows/ModernLauncher.Core.ps1', 'tools/windows/Test-ModernLauncher.ps1', 'tools/windows/Start-ModernAssetDiagnosis.ps1', 'tools/windows/Capture-ModernPresent.ps1', 'tools/windows/Installationsdiagnose.ps1')) {
             [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $script), [ref]$tokens, [ref]$errors)
             if ($errors.Count -gt 0) { throw ("Parse error in $script`: " + ($errors | Out-String)) }
           }
-          ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern031-unified -Control inputs/baselines/bfme1/workshop-vanilla-1.03/files
+          ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern031-unified -Control inputs/baselines/bfme1/workshop-vanilla-1.03/files -MigrationControl mods/dist
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
       - uses: actions/upload-artifact@v4
@@ -424,7 +425,7 @@ jobs:
         run: |
           $tokens = $null
           $errors = $null
-          foreach ($script in @('build/modern031-unified/ModernLauncher.ps1', 'build/modern031-unified/ModernLauncher.Core.ps1', 'build/modern031-unified/Start-ModernAssetDiagnosis.ps1', 'build/modern031-unified/Capture-ModernPresent.ps1', 'tools/windows/Test-ModernLauncher.ps1')) {
+          foreach ($script in @('build/modern031-unified/ModernLauncher.ps1', 'build/modern031-unified/ModernLauncher.Core.ps1', 'build/modern031-unified/Start-ModernAssetDiagnosis.ps1', 'build/modern031-unified/Capture-ModernPresent.ps1', 'build/modern031-unified/Installationsdiagnose.ps1', 'tools/windows/Test-ModernLauncher.ps1')) {
             [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $script), [ref]$tokens, [ref]$errors)
             if ($errors.Count -gt 0) { throw ("Parse error in $script`: " + ($errors | Out-String)) }
           }
@@ -437,7 +438,7 @@ jobs:
               }
             }
           }
-          ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern031-unified -Control inputs/baselines/bfme1/workshop-vanilla-1.03/files
+          ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern031-unified -Control inputs/baselines/bfme1/workshop-vanilla-1.03/files -MigrationControl mods/dist
           $smokeLocal = Join-Path ([IO.Path]::GetTempPath()) ('bfme-ui-smoke-' + [Guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Path $smokeLocal -Force | Out-Null
           $prevLocal = $env:LOCALAPPDATA

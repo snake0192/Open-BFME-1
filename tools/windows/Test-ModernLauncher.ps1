@@ -1,6 +1,7 @@
 ﻿param(
     [Parameter(Mandatory = $true)][string]$Package,
-    [Parameter(Mandatory = $true)][string]$Control
+    [Parameter(Mandatory = $true)][string]$Control,
+    [string]$MigrationControl
 )
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
 
@@ -30,6 +31,53 @@ try {
     New-Item -ItemType Directory -Path $managed | Out-Null
     $originalExeHash = (Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe') -Algorithm SHA256).Hash
     $originalAptHash = (Get-FileHash -LiteralPath (Join-Path $source 'apt/options.big') -Algorithm SHA256).Hash
+
+    if ($MigrationControl) {
+        $legacy = Join-Path $root '0.9-Graphics-C-ecd49029'
+        $migratedRoot = Join-Path $root 'managed-migration'
+        Copy-Item -LiteralPath $MigrationControl -Destination $legacy -Recurse
+        [IO.File]::WriteAllText((Join-Path $legacy 'game.dat'), 'data sentinel')
+        $legacyHashes = @{}
+        foreach ($file in $ModernFiles) {
+            $legacyHashes[$file] = (Get-FileHash -LiteralPath (Join-Path $legacy $file)).Hash
+        }
+        Install-ModernCopy $legacy $migratedRoot $Package
+        Update-ModernPayload $Package $migratedRoot
+        Assert-ModernPayload (Join-Path $migratedRoot 'Spiel') (Get-ModernPayload $Package)
+        Assert-ModernPayload $legacy $legacyHashes
+        Assert-ModernPayload (Join-Path $migratedRoot 'Basis') $legacyHashes
+        if ([IO.File]::ReadAllText((Join-Path $migratedRoot 'Spiel/game.dat')) -ne 'data sentinel') {
+            throw 'Legacy game.dat was not preserved'
+        }
+        Restore-ModernRollback $migratedRoot
+        Assert-ModernPayload (Join-Path $migratedRoot 'Spiel') $legacyHashes
+
+        Remove-Item -LiteralPath (Join-Path $legacy 'apt/options.big')
+        $missingAptRejected = $false
+        try { Install-ModernCopy $legacy (Join-Path $root 'missing-apt') $Package }
+        catch { $missingAptRejected = $_.Exception.Message -like '*apt/options.big*Datei fehlt*SHA256*' }
+        if (!$missingAptRejected) { throw 'Missing migration APT did not receive actionable diagnostics' }
+        $donor = Join-Path $MigrationControl 'apt/options.big'
+        $splitRoot = Join-Path $root 'split-migration'
+        Install-ModernCopy $legacy $splitRoot $Package $donor
+        Update-ModernPayload $Package $splitRoot
+        Assert-ModernPayload (Join-Path $splitRoot 'Spiel') (Get-ModernPayload $Package)
+        if (Test-Path -LiteralPath (Join-Path $legacy 'apt/options.big')) {
+            throw 'The verified APT donor was copied into the source installation'
+        }
+
+    }
+
+    $retailLayout = Join-Path $root 'retail-de'
+    New-Item -ItemType Directory -Path $retailLayout | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $retailLayout 'lotrbfme.exe'), [byte[]]::new(204800))
+    [IO.File]::WriteAllBytes((Join-Path $retailLayout 'game.dat'), [byte[]]::new(17945597))
+    $retailRejected = $false
+    try { Install-ModernCopy $retailLayout (Join-Path $root 'retail-target') $Package }
+    catch { $retailRejected = $_.Exception.Message -like '*204800 Bytes*SHA256*0.9-Graphics-C*' }
+    if (!$retailRejected -or (Test-Path -LiteralPath (Join-Path $root 'retail-target'))) {
+        throw 'Unknown retail bootstrap must be rejected before copying'
+    }
 
     # 3. Reject unknown / corrupted 1.03 source before installing
     $badSource = Join-Path $root 'bad-source'

@@ -95,26 +95,41 @@ def apply_delta(source: bytes, patch: bytes) -> bytes:
     return bytes(out)
 
 
-def build_package_deltas(base: Path, built: Path, package: Path) -> dict:
+def build_package_deltas(base: Path, built: Path, package: Path, migration_bases=()) -> dict:
     package.mkdir(parents=True, exist_ok=True)
     manifest = {}
     for name in ("lotrbfme.exe", "apt/options.big"):
-        source = (base / name).read_bytes()
         target = (built / name).read_bytes()
-        patch = make_delta(source, target)
-        reconstructed = apply_delta(source, patch)
-        if reconstructed != target:
-            raise RuntimeError(f"BFMD1 round-trip verification failed for {name}")
-        output = name.replace("/", "-") + ".delta"
-        (package / output).write_bytes(patch)
-        manifest[name] = dict(
-            patch=output,
-            source=hashlib.sha256(source).hexdigest(),
-            target=hashlib.sha256(target).hexdigest(),
-            sha256=hashlib.sha256(patch).hexdigest(),
-            patch_bytes=len(patch),
-            target_bytes=len(target),
-        )
+        target_hash = hashlib.sha256(target).hexdigest()
+        stem = name.replace("/", "-")
+        seen = set()
+
+        def write_delta(source, source_hash, output):
+            patch = make_delta(source, target)
+            if apply_delta(source, patch) != target:
+                raise RuntimeError(f"BFMD1 round-trip verification failed for {name}")
+            (package / output).write_bytes(patch)
+            seen.add(source_hash)
+            return dict(
+                patch=output, source=source_hash, target=target_hash,
+                sha256=hashlib.sha256(patch).hexdigest(),
+                patch_bytes=len(patch), target_bytes=len(target),
+            )
+
+        source = (base / name).read_bytes()
+        entry = write_delta(source, hashlib.sha256(source).hexdigest(), stem + ".delta")
+        entry["alternatives"] = []
+        for directory in migration_bases:
+            path = directory / name
+            if not path.is_file():
+                continue
+            source = path.read_bytes()
+            source_hash = hashlib.sha256(source).hexdigest()
+            if source_hash not in seen:
+                entry["alternatives"].append(
+                    write_delta(source, source_hash, f"{stem}.{source_hash}.delta")
+                )
+        manifest[name] = entry
     (package / "Payload.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
@@ -122,11 +137,12 @@ def build_package_deltas(base: Path, built: Path, package: Path) -> dict:
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) < 4:
         raise SystemExit(
             "usage: create_unified_delta.py <retail-1.03-files-dir> <built-dir> <package-dir>"
         )
-    manifest = build_package_deltas(*(Path(arg) for arg in sys.argv[1:]))
+    base, built, package, *migrations = map(Path, sys.argv[1:])
+    manifest = build_package_deltas(base, built, package, migrations)
     for name, info in manifest.items():
         print(
             f"delta {name}: {info['patch_bytes']:,} B -> target {info['target_bytes']:,} B "

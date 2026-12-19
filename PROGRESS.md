@@ -6,6 +6,27 @@ Updated 2026-12-19. Branch `alex/modernization-unified` (integrating `alex/moder
 
 Integrates the audited native engine upgrades from `0.30-Gemini` (`065-modern-gfx`, `066-modern-display`, `067-player-camera`, redesigned `068-frame-pacer`) with the legally clean **BFMD1 delta distribution**, **ANSI/Unicode isolated profile** (`069-unified-profile` -> `%APPDATA%\BFME-Modern-031`), **non-overwriting save/options import**, **native Custom LOD + ScrollFactor + Ultrawide** options, and **Windows delta/rollback verification** from `0.30-Codex`.
 
+### Installation compatibility correction
+
+The German retail launcher reported by Alex is 204,800 bytes (SHA256
+`ae1bdd0ea74255c05f42402d2c9a415b65831cab9bfbc2277a28a77bc0088ab5`).
+The Workshop base is 16,433,152 bytes (SHA256
+`c1a907c44b84df129c1f18dc7365ea25ba438f9b8f39a374b86ed852936ff0a9`).
+The reported `game.dat` is separate and is not patched. The legacy 0.10
+preparer copied the entire source and installed a hash-checked EXE and
+`apt/options.big` from its package. The hyphenated `apt-options.big.delta`
+is only a distribution filename.
+
+Unified now ships separate hash-pinned deltas for No-Hor+ distribution
+`9af8b621`, the Hor+ control `63802916`, and Combined Gates `d5960dc0`.
+It also recognizes the patched APT base `f4188c73` alongside Workshop APT
+`3fce6075`. The installer can copy a matching APT from another local source
+when it is absent from the chosen game folder. Every input and reconstructed
+output is verified. Full historic game copies and profiles are preserved.
+The 0.10 executable is unidentified by size alone and unsupported until its
+SHA256 can be tied to a known package. No complete originals are added to
+the new CI artifacts. The bundled diagnosis reports hashes and sizes only.
+
 ### Independent qualification
 
 The audit compares the common 0.29 base `b8a3896a`, Codex `fab7fced`,
