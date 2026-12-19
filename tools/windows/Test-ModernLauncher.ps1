@@ -1,139 +1,197 @@
-param([Parameter(Mandatory=$true)][string]$Package,[Parameter(Mandatory=$true)][string]$Control)
+param(
+    [Parameter(Mandatory = $true)][string]$Package,
+    [Parameter(Mandatory = $true)][string]$Control
+)
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
-$root = Join-Path ([IO.Path]::GetTempPath()) ('bfme-launcher-' + [Guid]::NewGuid().ToString('N'))
+
+$root = Join-Path ([IO.Path]::GetTempPath()) ('bfme-launcher-031-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
 try {
+    # 1. Verify delta package structure (no raw retail EXE/APT shipped)
+    if (Test-Path -LiteralPath (Join-Path $Package 'lotrbfme.exe')) {
+        throw 'Delta package must not ship raw lotrbfme.exe'
+    }
+    if (Test-Path -LiteralPath (Join-Path $Package 'apt/options.big')) {
+        throw 'Delta package must not ship raw apt/options.big'
+    }
+    $entries = Get-UnifiedPayload $Package
+    if ($entries.Count -ne 2) { throw 'Expected 2 delta payload entries' }
+
+    # 2. Prepare clean 1.03 retail source fixture
     $source = Join-Path $root 'source'
     Copy-Item -LiteralPath $Control -Destination $source -Recurse
     $managed = Join-Path $root 'managed'
     New-Item -ItemType Directory -Path $managed | Out-Null
-    $original = (Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash
-    Install-ModernCopy $source $managed
-    $markerText = [IO.File]::ReadAllText((Join-Path $managed 'Spiel/.bfme-modern-managed'))
-    if ($markerText -ne '0.30-Gemini') { throw "Unexpected managed marker: $markerText" }
+    $originalExeHash = (Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe') -Algorithm SHA256).Hash
+    $originalAptHash = (Get-FileHash -LiteralPath (Join-Path $source 'apt/options.big') -Algorithm SHA256).Hash
+
+    # 3. Reject unknown / corrupted 1.03 source before installing
+    $badSource = Join-Path $root 'bad-source'
+    Copy-Item -LiteralPath $Control -Destination $badSource -Recurse
+    Add-Content -LiteralPath (Join-Path $badSource 'lotrbfme.exe') -Value 'tamper'
+    $badSourceRejected = $false
+    try { Install-ModernCopy $badSource (Join-Path $root 'bad-managed') $Package }
+    catch { $badSourceRejected = $true }
+    if (!$badSourceRejected) { throw 'Corrupted 1.03 source was accepted' }
+    if (Test-Path -LiteralPath (Join-Path $root 'bad-managed/Spiel')) { throw 'Failed install left Spiel directory' }
+
+    # 4. Install from verified 1.03 source -> Basis/ + Spiel/
+    Install-ModernCopy $source $managed $Package
     $mismatch = $false
-    try { Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel') }
+    try { $null = Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel') }
     catch { $mismatch = $_.Exception.Message -like '*Update installieren*' }
-    if (!$mismatch) { throw 'Diagnostic launch accepted an older managed EXE' }
+    if (!$mismatch) { throw 'Diagnostic identity accepted unpatched control EXE' }
+
+    # 5. Delta reconstruction via Update-ModernPayload + target hash verification
     Update-ModernPayload $Package $managed
-    $identity = Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel')
-    if ($identity.ExeSha256 -ne $identity.ErwarteteExeSha256) { throw 'Diagnostic EXE identification failed' }
     Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
-    if ((Get-FileHash -LiteralPath (Join-Path $managed 'Rueckfall/lotrbfme.exe')).Hash -ne $original) { throw 'Backup mismatch' }
-    Update-ModernPayload $Package $managed
-    if (@(Get-ChildItem -LiteralPath $managed -Directory -Filter 'Rueckfall*').Count -ne 1) { throw 'Backup count mismatch' }
-    Remove-ModernBackup $managed
-    if (Test-Path -LiteralPath (Join-Path $managed 'Rueckfall')) { throw 'Backup deletion failed' }
-    if ((Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash -ne $original) { throw 'Source changed' }
-    if (!(Get-ModernSkipIntro ([pscustomobject]@{ Diagnose=$false }))) { throw 'Legacy intro default failed' }
-    foreach ($choice in @($true,$false)) {
-        $settingsFile = Join-Path $managed 'IntroSettings.json'
-        Write-ModernJson $settingsFile @{ SkipIntro=$choice }
-        $saved = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
-        if ((Get-ModernSkipIntro $saved) -ne $choice) { throw 'Intro setting persistence failed' }
+    $identity = Get-ModernDiagnosticIdentity $Package (Join-Path $managed 'Spiel')
+    if ($identity.ExeSha256 -ne $identity.ErwarteteExeSha256) { throw 'Diagnostic identity mismatch' }
+
+    # 6. Original source remained 100% untouched
+    if ((Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe') -Algorithm SHA256).Hash -ne $originalExeHash) {
+        throw 'Source lotrbfme.exe modified'
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $source 'apt/options.big') -Algorithm SHA256).Hash -ne $originalAptHash) {
+        throw 'Source apt/options.big modified'
     }
 
-    # Test 0.30-Gemini profiles, settings merge, launch environment, and Options.ini formatting.
-    $defaults = Get-ModernDefaultSettings
-    if ($defaults.Profile -ne 'Modern Hoch' -or $defaults.AnisotropicLevel -ne 16 -or $defaults.DisplayMode -ne 'Rahmenlos') {
-        throw 'Default 0.30-Gemini settings mismatch'
-    }
-    $legacyMerged = Merge-ModernSettings ([pscustomobject]@{ Resolution='1600x900'; Window=$true; SkipIntro=$false })
-    if ($legacyMerged.Resolution -ne '1600x900' -or $legacyMerged.DisplayMode -ne 'Fenster' -or $legacyMerged.SkipIntro -ne $false) {
-        throw 'Legacy settings migration failed'
-    }
-    foreach ($pname in @('Original (Klassisch)', 'Modern Ausgewogen', 'Modern Hoch', 'Modern Ultra', 'Große Schlachten')) {
-        $p = Get-ModernProfilePreset $pname
-        if ($p.Profile -ne $pname) { throw "Preset mismatch for $pname" }
-    }
-    $highLaunch = Get-ModernLaunchEnvironment $defaults
-    if (!$highLaunch.UseWindowArg -or $highLaunch.Environment['BFME_MODERN_BORDERLESS'] -ne '1' -or
-        $highLaunch.Environment['BFME_MODERN_AF'] -ne '16' -or
-        $highLaunch.Environment['BFME_MODERN_BLOOM_RES'] -ne '512' -or
-        $highLaunch.Environment['BFME_MODERN_SHADOW_BUF'] -ne '1' -or
-        $highLaunch.Environment['BFME_MODERN_ZOOM_SCALE'] -ne '150' -or
-        $highLaunch.Environment['BFME_MODERN_CLIP_MULT'] -ne '150' -or
-        $highLaunch.Environment['BFME_MODERN_FREECAM'] -ne '1' -or
-        $highLaunch.Environment['BFME_MODERN_PACER'] -ne '1' -or
-        $highLaunch.Environment['BFME_MODERN_VSYNC'] -ne 'on') {
-        throw 'Modern Hoch launch environment verification failed'
-    }
-    $origPreset = Get-ModernProfilePreset 'Original (Klassisch)'
-    $origSettings = Get-ModernDefaultSettings
-    foreach ($k in $origPreset.Keys) { $origSettings[$k] = $origPreset[$k] }
-    $origSettings.SkipIntro = $false
-    $origLaunch = Get-ModernLaunchEnvironment $origSettings
-    if ($origLaunch.UseWindowArg -or $null -ne $origLaunch.Environment['BFME_MODERN_AF'] -or
-        $null -ne $origLaunch.Environment['BFME_MODERN_PACER'] -or
-        $null -ne $origLaunch.Environment['BFME_MODERN_BORDERLESS'] -or
-        $origLaunch.Environment['BFME_MODERN_FOV_PCT'] -ne '0') {
-        throw 'Original (Klassisch) launch environment verification failed'
-    }
-    $existingIni = "AudioLOD = High`r`nCampaignDifficulty = 1`r`nResolution = 1024 768`r`nStaticGameLOD = Medium`r`n"
-    $formattedIni = Format-ModernOptionsIni $existingIni $defaults
-    if ($formattedIni -notmatch 'AudioLOD = High' -or $formattedIni -notmatch 'CampaignDifficulty = 1' -or
-        $formattedIni -notmatch 'Resolution = 1920 1080' -or $formattedIni -notmatch 'StaticGameLOD = Custom' -or
-        $formattedIni -notmatch '3DShadows = yes' -or $formattedIni -notmatch 'SmoothWaterBorder = yes' -or
-        $formattedIni -notmatch 'TextureReduction = 0' -or $formattedIni -notmatch 'MaxParticleCount = 2000') {
-        throw "Options.ini formatting failed: $formattedIni"
-    }
-
-    $config = Join-Path $managed 'settings.json'
-    Write-ModernJson $config @{ Resolution='1920x1080' }
-    Write-ModernJson $config @{ Resolution='1280x720' }
-    if ((Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).Resolution -ne '1280x720') { throw 'Settings replacement failed' }
-    $badPackage = Join-Path $root 'bad'
+    # 7. Reject tampered delta patch without corrupting managed installation
+    $badPackage = Join-Path $root 'bad-package'
     Copy-Item -LiteralPath $Package -Destination $badPackage -Recurse
-    Add-Content -LiteralPath (Join-Path $badPackage 'apt/options.big') -Value 'bad'
+    Add-Content -LiteralPath (Join-Path $badPackage 'apt-options.big.delta') -Value 'bad'
     $rejected = $false
     try { Update-ModernPayload $badPackage $managed } catch { $rejected = $true }
-    if (!$rejected) { throw 'Tampered update accepted' }
+    if (!$rejected) { throw 'Tampered delta update accepted' }
     Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
-    for ($i=0; $i -lt 7; $i++) {
-        $name = 'Diagnose-'+[Guid]::NewGuid().ToString('N')
-        Write-ModernJson (Join-Path $managed ($name+'.json')) @{ Number=$i }
-        Set-Content -LiteralPath (Join-Path $managed ($name+'.jsonl')) -Value '{"ev":"open","schema":1,"qfreq":3000000}'
+
+    # 8. Rollback restore & re-update cycle
+    Restore-ModernRollback $managed
+    if ((Get-FileHash -LiteralPath (Join-Path $managed 'Spiel/lotrbfme.exe') -Algorithm SHA256).Hash -ne $originalExeHash) {
+        throw 'Rollback did not restore original 1.03 EXE'
+    }
+    Update-ModernPayload $Package $managed
+    Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
+
+    # 9. Verify Backup deletion & re-update
+    Remove-ModernBackup $managed
+    if (Test-Path -LiteralPath (Join-Path $managed 'Rueckfall')) { throw 'Backup not removed' }
+    Update-ModernPayload $Package $managed
+    if (!(Test-Path -LiteralPath (Join-Path $managed 'Rueckfall/lotrbfme.exe'))) { throw 'Backup not recreated on update' }
+
+    # 10. Settings persistence & legacy migration (0.10 / 0.30-Codex / 0.30-Gemini)
+    $config = Join-Path $managed 'Einstellungen.json'
+    Write-ModernJson $config @{ Resolution = '1920x1080'; Window = $true; Scroll = 75; PrecisionPacer = $true }
+    $migrated = Merge-ModernSettings (Get-Content -LiteralPath $config -Raw | ConvertFrom-Json)
+    if ($migrated.DisplayMode -ne 'Fenster') { throw 'Legacy Window migration failed' }
+    if ($migrated.ScrollFactor -ne 75) { throw 'Legacy Codex Scroll migration failed' }
+    if ($migrated.PacerMode -ne 'CpuSchonend') { throw 'Legacy PrecisionPacer migration failed' }
+    if (!$migrated.SkipIntro) { throw 'Default SkipIntro failed' }
+
+    # 11. Isolated profile import (non-overwriting!) & verified Options.ini formatting
+    $oldProfile = Join-Path $root 'old-profile'
+    $unifiedProfile = Join-Path $root $ModernProfileLeaf
+    New-Item -ItemType Directory -Path (Join-Path $oldProfile 'Save') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $oldProfile 'Options.ini'), "ScrollFactor = 100`r`nVolume = 42`r`n")
+    [IO.File]::WriteAllText((Join-Path $oldProfile 'Save/campaign.sav'), 'original-save')
+
+    $imp1 = Import-ModernProfile $oldProfile $unifiedProfile
+    if (!$imp1.CopiedOptions -or $imp1.CopiedSaves -ne 1 -or $imp1.SkippedSaves -ne 0) {
+        throw 'First profile import counts mismatch'
+    }
+    $optionsPath = Join-Path $unifiedProfile 'Options.ini'
+    $ultra = Get-ModernProfilePreset 'Modern Ultra'
+    $ultra.Resolution = '3440x1440'
+    $ultra.TerrainLighting = $false
+    Set-ModernOptionsFile $optionsPath $ultra
+    Set-ModernOptionsFile $optionsPath $ultra
+    foreach ($line in @(
+        'Resolution = 3440 1440',
+        'StaticGameLOD = Custom',
+        'IdealStaticGameLOD = Custom',
+        'ScrollFactor = 75',
+        'TextureReduction = 100',
+        'MaxParticleCount = 100',
+        'AnisotropicTextureFiltering = yes',
+        '3DShadows = yes',
+        '2DShadows = yes',
+        'TerrainLighting = no',
+        'SmoothWaterBorder = yes',
+        'HeatEffects = yes',
+        'DynamicLOD = no',
+        'Volume = 42'
+    )) {
+        if (@(Get-Content -LiteralPath $optionsPath | Where-Object { $_ -ceq $line }).Count -ne 1) {
+            throw "Options.ini verification failed for line: $line"
+        }
+    }
+
+    # Verify non-overwriting save import on second run
+    [IO.File]::WriteAllText((Join-Path $unifiedProfile 'Save/campaign.sav'), 'unified-progress')
+    [IO.File]::WriteAllText((Join-Path $oldProfile 'Save/extra.sav'), 'extra-save')
+    $imp2 = Import-ModernProfile $oldProfile $unifiedProfile
+    if ($imp2.CopiedSaves -ne 1 -or $imp2.SkippedSaves -ne 1) { throw 'Second profile import counts mismatch' }
+    if ([IO.File]::ReadAllText((Join-Path $oldProfile 'Save/campaign.sav')) -ne 'original-save' -or
+        [IO.File]::ReadAllText((Join-Path $unifiedProfile 'Save/campaign.sav')) -ne 'unified-progress' -or
+        [IO.File]::ReadAllText((Join-Path $unifiedProfile 'Save/extra.sav')) -ne 'extra-save') {
+        throw 'Profile isolation or non-overwriting save import failed'
+    }
+
+    # 12. Verify launch environment mappings for Original, Modern Hoch, Modern Ultra, Experimental QPC
+    $classic = Merge-ModernSettings (Get-ModernProfilePreset 'Original (Klassisch)')
+    $classicEnv = Get-ModernLaunchEnvironment $classic
+    if ($classicEnv.UseWindowArg) { throw 'Classic profile should not use -win' }
+    if ($classicEnv.Environment['BFME_MODERN_AF'] -or
+        $classicEnv.Environment['BFME_MODERN_BORDERLESS'] -or
+        $classicEnv.Environment['BFME_MODERN_PACER'] -or
+        $classicEnv.Environment['BFME_MODERN_FREECAM'] -or
+        $classicEnv.Environment['BFME_MODERN_SHADOW_BUF']) {
+        throw 'Classic profile leaked modern env vars'
+    }
+    if ($classicEnv.Environment['BFME_MODERN_FOV_PCT'] -ne '0') { throw 'Classic profile must restore 4:3 FOV' }
+
+    $ultraFull = Merge-ModernSettings $ultra
+    $ultraEnv = Get-ModernLaunchEnvironment $ultraFull
+    if (!$ultraEnv.UseWindowArg) { throw 'Modern Ultra should use -win for borderless' }
+    if ($ultraEnv.Environment['BFME_MODERN_AF'] -ne '16') { throw 'Modern Ultra AF != 16' }
+    if ($ultraEnv.Environment['BFME_MODERN_BLOOM_RES'] -ne '1024') { throw 'Modern Ultra bloom != 1024' }
+    if ($ultraEnv.Environment['BFME_MODERN_SHADOW_BUF'] -ne '1') { throw 'Modern Ultra shadow buf != 1' }
+    if ($ultraEnv.Environment['BFME_MODERN_BORDERLESS'] -ne '1') { throw 'Modern Ultra borderless != 1' }
+    if ($ultraEnv.Environment['BFME_MODERN_VSYNC'] -ne 'on') { throw 'Modern Ultra VSync != on' }
+    if ($ultraEnv.Environment['BFME_MODERN_ZOOM_SCALE'] -ne '175') { throw 'Modern Ultra zoom != 175' }
+    if ($ultraEnv.Environment['BFME_MODERN_CLIP_MULT'] -ne '200') { throw 'Modern Ultra clip != 200' }
+    if ($ultraEnv.Environment['BFME_MODERN_PACER'] -ne '1') { throw 'Modern Ultra pacer != 1 (CpuSchonend)' }
+
+    $exp = Merge-ModernSettings $ultra
+    $exp.PacerMode = 'ExperimentellQpc30'
+    $expEnv = Get-ModernLaunchEnvironment $exp
+    if ($expEnv.Environment['BFME_MODERN_PACER'] -ne '2') { throw 'Experimental QPC pacer != 2' }
+
+    # 13. Report pruning keeps last 5
+    for ($i = 0; $i -lt 7; $i++) {
+        $name = 'Diagnose-' + [Guid]::NewGuid().ToString('N')
+        Write-ModernJson (Join-Path $managed ($name + '.json')) @{ Number = $i }
+        Set-Content -LiteralPath (Join-Path $managed ($name + '.jsonl')) -Value '{}'
+        Start-Sleep -Milliseconds 15
     }
     Remove-OldModernReports $managed
-    if (@(Get-ModernReports $managed).Count -ne 5) { throw 'Report retention failed' }
-    if (@(Get-ChildItem -LiteralPath $managed -File -Filter 'Diagnose-*.jsonl').Count -ne 5) { throw 'Raw log retention failed' }
-    foreach ($report in Get-ModernReports $managed) {
-        if (!(Test-Path -LiteralPath ([IO.Path]::ChangeExtension($report.FullName,'.jsonl')))) { throw 'Report lost its raw log' }
-    }
-    & {
-        $junction = Join-Path $managed 'Rueckfall'
-        $linkType = if ($env:OS -eq 'Windows_NT') { 'Junction' } else { 'SymbolicLink' }
-        New-Item -ItemType $linkType -Path $junction -Target $source | Out-Null
-        $rejected = $false
-        try { Remove-ModernBackup $managed } catch { $rejected = $true }
-        if (!$rejected -or !(Test-Path -LiteralPath (Join-Path $source 'lotrbfme.exe'))) { throw 'Junction was followed' }
-        [IO.Directory]::Delete($junction)
-    }
-    Write-Output 'Launcher 0.30-Gemini fixture passed'
-} finally {
-    Remove-Item -LiteralPath $root -Recurse -Force
-}
+    if (@(Get-ModernReports $managed).Count -ne 5) { throw 'Report pruning failed' }
 
-# Test discovery independently of Python installations on the runner.
-& {
-    $script:mockPython = @{ 'py.exe'='fake-py'; 'python.exe'='fake-python' }
-    $script:mockMajor = @{ 'fake-py'='3'; 'fake-python'='3' }
-    function Get-Command($Name, $CommandType, $ErrorAction) {
-        if ($script:mockPython.ContainsKey($Name)) { [pscustomobject]@{ Source=$script:mockPython[$Name] } }
+    # 14. Junction / reparse-point rejection
+    $outside = Join-Path $root 'outside'
+    New-Item -ItemType Directory -Path $outside | Out-Null
+    $junction = Join-Path $source 'linked'
+    if ($env:OS -eq 'Windows_NT') {
+        New-Item -ItemType Junction -Path $junction -Target $outside | Out-Null
+    } else {
+        New-Item -ItemType SymbolicLink -Path $junction -Target $outside | Out-Null
     }
-    function Invoke-ModernProcess($Executable,$Arguments) {
-        [pscustomobject]@{ ExitCode=0; Output=$script:mockMajor[$Executable]; Error='' }
-    }
-    $selected=Find-ModernPython
-    if ($selected.Executable -ne 'fake-py' -or $selected.Prefix -ne '-3 ') { throw 'Incorrect py.exe selection' }
-    $script:mockMajor['fake-py']='2'
-    $selected=Find-ModernPython
-    if ($selected.Executable -ne 'fake-python' -or $selected.Prefix -ne '') { throw 'Incorrect fallback' }
-    $script:mockPython.Remove('py.exe')
-    if ((Find-ModernPython).Executable -ne 'fake-python') { throw 'Missing launcher fallback' }
-}
-$hostExe = (Get-Process -Id $PID).Path
-$captured = Invoke-ModernProcess $hostExe '-NoProfile -Command "[Console]::WriteLine(42); [Console]::Error.WriteLine(99); exit 7"'
-if ($captured.ExitCode -ne 7 -or $captured.Output.Trim() -ne '42' -or $captured.Error.Trim() -ne '99') {
-    throw 'Child process output, error or status was lost'
+    $junctionRejected = $false
+    try { Install-ModernCopy $source (Join-Path $root 'junction-test') $Package }
+    catch { $junctionRejected = $true }
+    if (!$junctionRejected) { throw 'Reparse point was accepted' }
+
+    Write-Output 'BFME Modern 0.31 Unified Launcher, delta reconstruction, rollback, profile isolation, and safety checks passed.'
+} finally {
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

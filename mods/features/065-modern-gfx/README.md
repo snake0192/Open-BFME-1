@@ -1,26 +1,24 @@
-# 065-modern-gfx: Native Graphics Modernization (BFME Modern 0.30-Gemini)
+# 065-modern-gfx — Native D3D9 Graphics Upgrades (BFME Modern 0.31)
 
-Opt-in native Direct3D 9 graphics upgrades compiled with MSVC 7.1 into `.bfmemod`:
+Opt-in native C++ graphics upgrades compiled with MSVC 7.1 into `.bfmemod`:
 
-- **Multi-stage Anisotropic Filtering (`BFME_MODERN_AF=4|8|16`)**:
-  Hooks `TextureFilterClass::_Init_Filters` (RVA `0x00920EA6`). Retail BFME 1
-  hardcodes `D3DSAMP_MAXANISOTROPY = 2` and strips anisotropic filtering from
-  texture stages `1..7`. This hook clamps the requested level to
-  `D3DCAPS9::MaxAnisotropy` (`CurrentCaps + 0x74`), enables anisotropic +
-  trilinear filtering across all 8 texture stages, and updates the device
-  sampler state.
-- **Water Trilinear & Anisotropic Filtering (`BFME_MODERN_AF=4|8|16`)**:
-  Hooks `WaterRenderObjClass::drawSea` (RVA `0x007A3B28`) right after retail
-  sets `D3DSAMP_MIPFILTER = D3DTEXF_POINT` and linear min/mag on stage 0,
-  upgrading water sampling to trilinear mipmaps and anisotropic filtering.
-- **High-Resolution Bloom/Glow Render Targets (`BFME_MODERN_BLOOM_RES=512|1024`)**:
-  Hooks `ScreenHilightFilter::init` (RVA `0x007D6BF0`) and
-  `W3DScreenSmokeGlowFilter::init` (RVA `0x007DBA00`) to upgrade the glow
-  render-target size in `g_bfmeDefaultCU`/`g_bfmeCurrentCU` from retail's
-  `256x256` to `512x512` or `1024x1024`, clamped to `MaxTextureWidth/Height`.
-- **Volumetric 3D Shadow Buffer Expansion (`BFME_MODERN_SHADOW_BUF=1`)**:
-  Hooks `W3DShadowHelperManager::ReAcquireResources` (RVA `0x007B983D`) to expand
-  `SHADOW_VERTEX_SIZE` (`4096 -> 16384`) and `SHADOW_INDEX_SIZE`
-  (`8192 -> 32768`, safely within 16-bit index limits) for large battles.
-
-When environment variables are unset or zero, retail behavior is unchanged.
+- **True 4x/8x/16x Multi-Stage Anisotropic Filtering** (`RVA 0x00920EA6`,
+  `TextureFilterClass::_Init_Filters`): upgrades stages `0..7` with trilinear
+  mipmaps and GPU-clamped `D3DSAMP_MAXANISOTROPY` (`BFME_MODERN_AF=4|8|16`).
+- **0.31 Terrain AF Clobber Fix** (`RVA 0x006D47BB`, `setTerrainTextureFilters`):
+  prevents retail's hardcoded `SetSamplerState(stage, D3DSAMP_MAXANISOTROPY, 2)`
+  from downgrading terrain back to 2x AF whenever `AnisotropicTextureFiltering`
+  (`BL != 0`) is enabled.
+- **0.31 Post-Device-Reset AF Restore** (`RVA 0x0090863F`, `DX8Wrapper::Reset_Device`):
+  re-applies clamped `D3DSAMP_MAXANISOTROPY` across stages `0..7` after every
+  D3D9 `Reset()` (Alt+Tab / resolution switch).
+- **Water Trilinear + Anisotropic Filtering** (`RVA 0x007A3B28`,
+  `WaterRenderObjClass::drawSea`).
+- **High-Resolution Bloom & Smoke-Glow** (`RVAs 0x007D6BF0`, `0x007DBA15`):
+  upgrades `256x256` bloom render targets to `512x512` or `1024x1024`
+  (`BFME_MODERN_BLOOM_RES=512|1024`), clamped to GPU max texture size.
+- **4x Volumetric Shadow Dynamic Buffers** (`RVA 0x007B983D`,
+  `W3DShadowHelperManager::ReAcquireResources`): expands `SHADOW_VERTEX_SIZE`
+  (`4096 -> 16384`) and `SHADOW_INDEX_SIZE` (`8192 -> 32768`) within
+  `D3DFMT_INDEX16` bounds (`BFME_MODERN_SHADOW_BUF=1`, 256 KB VRAM total;
+  verified zero fixed-size CPU arrays).

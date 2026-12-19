@@ -840,6 +840,8 @@ def _assert_retail_bytes(pe, label, checks):
 def build_modern_gfx(pe, feature_dir, probe=False):
     _assert_retail_bytes(pe, "065-modern-gfx", (
         (0x00920EA6, "8b0d94053401"),  # TextureFilterClass::_Init_Filters post-SetSamplerState
+        (0x006D47BB, "8b0d94053401"),  # setTerrainTextureFilters pre-return (ESI=stage, BL=filter_mode)
+        (0x0090863F, "8b4c24103bcb"),  # DX8Wrapper::Reset_Device post-Set_Default_Global_Render_States
         (0x007A3B28, "8b8b48020000"),  # WaterRenderObjClass::drawSea post-SetSamplerState
         (0x007D6BF0, "83ec30538bd9"),  # ScreenHilightFilter::init entry
         (0x007DBA15, "83ec20568bf1"),  # W3DScreenSmokeGlowFilter::init post-SEH
@@ -847,6 +849,8 @@ def build_modern_gfx(pe, feature_dir, probe=False):
     ))
     return build_feature(pe, feature_dir / "src/modern_gfx.cpp", "modern_gfx_init_filter_stage", (
         (0x00920EA6, "modern_gfx_init_filter_stage", ("edi",)),
+        (0x006D47BB, "modern_gfx_terrain_filter", ("esi", "ebx")),
+        (0x0090863F, "modern_gfx_post_reset", ()),
         (0x007A3B28, "modern_gfx_water_filter", ("esi",)),
         (0x007D6BF0, "modern_gfx_bloom_init", ()),
         (0x007DBA15, "modern_gfx_bloom_init", ()),
@@ -865,7 +869,7 @@ def build_modern_display(pe, feature_dir, probe=False):
         (0x0005F42B, "modern_display_init_window", ("esi",)),
         (0x0090B160, "modern_display_apply_borderless", ()),
         (0x0090AF6E, "modern_display_apply_present_params", ()),
-        (0x00908464, "modern_display_apply_present_params", ()),
+        (0x00908464, "modern_display_reset_present_params", ()),
     ), probe=probe)
 
 
@@ -887,6 +891,26 @@ def build_frame_pacer(pe, feature_dir, probe=False):
     return build_feature(pe, feature_dir / "src/frame_pacer.cpp", "modern_frame_pacer", (
         (0x0006BF42, "modern_frame_pacer", ("ebx", "esi")),
     ), probe=probe)
+
+
+def build_unified_profile(pe, feature_dir, probe=False):
+    """Redirect retail ANSI and Unicode AppData leaf concatenations to BFME-Modern-031."""
+    sites = (
+        (0x00085D86, "8bd08a0840", b"BFME-Modern-031\0"),
+        (0x00085E68, "508d942438010000", "BFME-Modern-031\0".encode("utf-16le")),
+    )
+    if pe.image_base != 0x400000:
+        raise SystemExit("069-unified-profile: unexpected image base")
+    _assert_retail_bytes(pe, "069-unified-profile", tuple((s, h) for s, h, _ in sites))
+    detours = []
+    for site, _, leaf in sites:
+        address = pe.image_base + pe.alloc(leaf)
+        stub = pe.detour(site, payload=b"\xb8" + struct.pack("<I", address))
+        detours.append(dict(target=site, code_rva=stub, code_len=pe.next_rva() - stub,
+                            entry="unified_profile_leaf"))
+    return dict(code_rva=detours[0]["code_rva"],
+                code_len=sum(d["code_len"] for d in detours),
+                detours=detours)
 
 
 FEATURES = {"020-gameresult": build_gameresult,
@@ -946,14 +970,16 @@ DATA = {
 # developer tools; gameplay fixes stay here until their broader effects have
 # been tested for the repository bundle.
 UNSHIPPED = {
+    "069-unified-profile": (build_unified_profile,
+                            "isolated ANSI/Unicode BFME-Modern-031 user profile leaf"),
     "068-frame-pacer": (build_frame_pacer,
-                        "opt-in sub-ms QPC 30 Hz frame pacer & CPU busy-wait eliminator"),
+                        "opt-in CPU-saving original-cadence pacer & experimental 30 Hz QPC pacer"),
     "067-player-camera": (build_player_camera,
                           "opt-in safe 12-gate tactical player camera, extended zoom/clip, scroll & Hor+ FOV"),
     "066-modern-display": (build_modern_display,
                            "opt-in borderless fullscreen windowed mode & hardware VSync control"),
     "065-modern-gfx": (build_modern_gfx,
-                       "opt-in 16x multi-stage AF, water trilinear/AF, high-res bloom, 4x shadow buffers"),
+                       "opt-in 16x multi-stage/terrain/post-reset AF, water trilinear/AF, high-res bloom, 4x shadow buffers"),
     "064-overlay-presentation": (build_overlay_presentation,
                                  "dormant overlay draw separation; requires 060"),
     "063-native-draw-dispatch": (build_native_draw_dispatch,

@@ -1,4 +1,5 @@
-// 066-modern-display — Borderless Fullscreen Windowed mode & Hardware VSync.
+// 066-modern-display — Borderless Fullscreen Windowed mode & Hardware VSync
+// (BFME Modern 0.31 Unified Edition).
 //
 // CRT-free C++ payload compiled with MSVC 7.1 into .bfmemod.
 // Controlled by launcher environment variables:
@@ -31,10 +32,10 @@ typedef Int (__stdcall *GetSystemMetricsFn)(Int);
 #define c_get_sys_metrics (*(GetSystemMetricsFn *)0x01359014)
 
 // Verified DX8Wrapper globals (DX8Wrapper::Set_Render_Device / Set_Swap_Interval).
-#define g_dx8_hwnd       (*(Handle *)0x01340508)
-#define g_dx8_windowed   (*(unsigned char *)0x0134050D)
-#define g_dx8_res_width  (*(Int *)0x012D6DB4)
-#define g_dx8_res_height (*(Int *)0x012D6DB8)
+#define g_dx8_hwnd             (*(Handle *)0x01340508)
+#define g_dx8_windowed         (*(unsigned char *)0x0134050D)
+#define g_dx8_res_width        (*(Int *)0x012D6DB4)
+#define g_dx8_res_height       (*(Int *)0x012D6DB8)
 #define g_dx8_present_interval (*(UnsignedInt *)0x013400F8)
 
 enum {
@@ -79,7 +80,7 @@ static int borderless_enabled(void)
 	return v != 0 && v[0] == '1' && v[1] == '\0';
 }
 
-static void strip_chrome_and_position(Handle hwnd, Int width, Int height, int reposition)
+static void strip_chrome_and_position(Handle hwnd, Int width, Int height, int reposition, int only_if_changed)
 {
 	if (hwnd == 0)
 		return;
@@ -87,15 +88,23 @@ static void strip_chrome_and_position(Handle hwnd, Int width, Int height, int re
 	if (set_win_long == 0)
 		return;
 
+	int style_changed = 0;
 	Long style = c_get_win_long_a(hwnd, GWL_STYLE_IDX);
 	Long new_style = (style & ~(Long)WS_CHROME_MASK) | (Long)WS_POPUP_BIT | (Long)WS_VISIBLE_BIT;
-	if (new_style != style)
+	if (new_style != style) {
 		set_win_long(hwnd, GWL_STYLE_IDX, new_style);
+		style_changed = 1;
+	}
 
 	Long ex_style = c_get_win_long_a(hwnd, GWL_EXSTYLE_IDX);
 	Long new_ex_style = ex_style & ~(Long)WS_EX_CHROME_MASK;
-	if (new_ex_style != ex_style)
+	if (new_ex_style != ex_style) {
 		set_win_long(hwnd, GWL_EXSTYLE_IDX, new_ex_style);
+		style_changed = 1;
+	}
+
+	if (only_if_changed && !style_changed)
+		return;
 
 	if (reposition && width > 0 && height > 0) {
 		Int screen_w = c_get_sys_metrics(SM_CXSCREEN_IDX);
@@ -117,7 +126,7 @@ extern "C" __declspec(dllexport) void __cdecl modern_display_init_window(Handle 
 {
 	if (!borderless_enabled())
 		return;
-	strip_chrome_and_position(hwnd, 0, 0, 0);
+	strip_chrome_and_position(hwnd, 0, 0, 0, 0);
 }
 
 // Hook at RVA 0x0090B160 inside DX8Wrapper::Set_Render_Device immediately after
@@ -127,7 +136,7 @@ extern "C" __declspec(dllexport) void __cdecl modern_display_apply_borderless(vo
 {
 	if (!borderless_enabled() || !g_dx8_windowed)
 		return;
-	strip_chrome_and_position(g_dx8_hwnd, g_dx8_res_width, g_dx8_res_height, 1);
+	strip_chrome_and_position(g_dx8_hwnd, g_dx8_res_width, g_dx8_res_height, 1, 0);
 }
 
 static void apply_vsync_setting(void)
@@ -145,11 +154,20 @@ static void apply_vsync_setting(void)
 	}
 }
 
-// Hook at RVA 0x0090AF6E (DX8Wrapper::Create_Device) and RVA 0x00908464
-// (DX8Wrapper::Reset_Device) immediately before D3D9 consumes _PresentParameters.
+// Hook at RVA 0x0090AF6E (DX8Wrapper::Create_Device) before CreateDevice.
 extern "C" __declspec(dllexport) void __cdecl modern_display_apply_present_params(void)
 {
 	apply_vsync_setting();
 	if (borderless_enabled() && g_dx8_windowed)
-		strip_chrome_and_position(g_dx8_hwnd, g_dx8_res_width, g_dx8_res_height, 1);
+		strip_chrome_and_position(g_dx8_hwnd, g_dx8_res_width, g_dx8_res_height, 1, 0);
+}
+
+// Hook at RVA 0x00908464 (DX8Wrapper::Reset_Device) before D3D9 Reset().
+// Applies VSync cleanly and avoids firing redundant SetWindowPos/WM_SIZE
+// messages inside Reset_Device when the borderless style is already intact.
+extern "C" __declspec(dllexport) void __cdecl modern_display_reset_present_params(void)
+{
+	apply_vsync_setting();
+	if (borderless_enabled() && g_dx8_windowed)
+		strip_chrome_and_position(g_dx8_hwnd, g_dx8_res_width, g_dx8_res_height, 1, 1);
 }

@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Mandatory=$true)][string]$PresentMon,
     [Parameter(Mandatory=$true)][ValidateSet('An','Aus')][string]$Diagnose,
     [ValidateRange(1,3600)][int]$Seconds=120,
@@ -12,7 +12,7 @@ $game = $games[0]
 if (![IO.File]::Exists($PresentMon)) { throw 'Pfad zu einer vorhandenen PresentMon-EXE angeben.' }
 $exe = (Resolve-Path -LiteralPath $PresentMon).ProviderPath
 Assert-PlainPath $exe
-$folder = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.10\Diagnosen'
+$folder = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.31-Unified\Diagnosen'
 Assert-PlainPath $folder
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
 $id = [Guid]::NewGuid().ToString('N')

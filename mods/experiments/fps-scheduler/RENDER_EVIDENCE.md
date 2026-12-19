@@ -1631,3 +1631,23 @@ can use the existing PresentMon and cadence baselines at the
 original rate. Windows launcher/install compatibility remains
 independently testable. No visual or gameplay fix was claimed
 for these items in this package.
+
+## 0.31 Unified Edition — pacing audit & profile isolation
+
+- No new render-loop producer or fake 60 FPS mode is introduced; the dormant
+  `060..064` stack remains unchanged and inactive (`marker == 0`).
+- **Frame-pacer audit (`068-frame-pacer`, `RVA 0x0006BF42`):** Retail BFME 1
+  truncates `(int)(1000.0f / 30.0f) = 33 ms` (~30.25–30.30 Hz live), and
+  `W3DDisplay::draw` advances `WW3D::Sync` by `TheW3DFrameLengthInMsec = 33 ms`
+  per client frame (`30.303 * 33 ms = 1000 ms/s`). Exact `30.000 Hz` QPC pacing
+  therefore runs ~0.85–1.0% slower than retail's `33 ms` cadence. In `0.31`,
+  `068-frame-pacer` defaults to **Mode 0 (Original retail)**, adds a qualified
+  **Mode 1 (CPU-saving original 33 ms cadence via `bfme_timeGetTime` + `Sleep(1)`
+  until <=2 ms remain, handing back to retail's loop for exact ~30.25 Hz speed)**,
+  and labels **Mode 2 (30.000 Hz QPC Bresenham)** explicitly as *Experimental*.
+  All active modes automatically bypass when `TheNetwork != NULL` (`0x012F7714`)
+  or when retail's frozen-clock flag (`0x012ED8B0`) is set.
+- **Profile isolation (`069-unified-profile`):** Adopted from `0.30-Codex`
+  (`0x00085D86` ANSI, `0x00085E68` UTF-16LE), redirecting `%APPDATA%` user data
+  to `BFME-Modern-031` without touching the registry or other editions.
+

@@ -1,4 +1,4 @@
-// 065-modern-gfx — BFME 1 native graphics modernization (0.30-Gemini).
+// 065-modern-gfx — BFME 1 native graphics modernization (0.31 Unified Edition).
 //
 // CRT-free C++ payload compiled with MSVC 7.1 and injected into .bfmemod by
 // tools/modbuild.py. All upgrades are strictly opt-in via environment
@@ -10,18 +10,26 @@
 //    + Trilinear mipmaps (RVA 0x00920EA6 inside TextureFilterClass::_Init_Filters).
 //    Retail hardcodes D3DSAMP_MAXANISOTROPY = 2 and strips ANISOTROPIC to LINEAR
 //    for stages 1..7.
-// 2. Water Trilinear + Anisotropic Filtering (RVA 0x007A3B28 inside
+// 2. Terrain Anisotropic Filter Fix (RVA 0x006D47BB inside
+//    setTerrainTextureFilters). Retail hardcodes SetSamplerState(stage,
+//    D3DSAMP_MAXANISOTROPY, 2) on every terrain draw when GlobalData+0x47 is
+//    active, clobbering higher AF levels back to 2x. Restores the configured
+//    clamped AF level whenever retail's own filter_mode (BL) is active.
+// 3. Post-Device-Reset Anisotropic Restore (RVA 0x0090863F inside
+//    DX8Wrapper::Reset_Device after Set_Default_Global_Render_States). Direct3D9
+//    resets all sampler D3DSAMP_MAXANISOTROPY states to 1 on Reset(), and retail
+//    does not call _Init_Filters again. Re-applies clamped AF across stages 0..7.
+// 4. Water Trilinear + Anisotropic Filtering (RVA 0x007A3B28 inside
 //    WaterRenderObjClass::drawSea). Retail forces D3DSAMP_MIPFILTER = POINT and
 //    LINEAR min/mag on water stage 0.
-// 3. High-Resolution Bloom/Glow Render Targets (RVAs 0x007D6BF0 and 0x007DBA15,
+// 5. High-Resolution Bloom/Glow Render Targets (RVAs 0x007D6BF0 and 0x007DBA15,
 //    ScreenHilightFilter::init and W3DScreenSmokeGlowFilter::init). Retail
 //    hardcodes g_bfmeDefaultCU/g_bfmeCurrentCU size = 256; bfmeHighlightApply
 //    dynamically computes 1.0f / size.
-// 4. Expanded Volumetric Shadow Dynamic Buffers (RVA 0x007B983D inside
+// 6. Expanded Volumetric Shadow Dynamic Buffers (RVA 0x007B983D inside
 //    W3DShadowHelperManager::ReAcquireResources). Expands SHADOW_VERTEX_SIZE
 //    (4096 -> 16384) and SHADOW_INDEX_SIZE (8192 -> 32768) within D3DFMT_INDEX16
-//    bounds to reduce dynamic lock/flush stalls and dropped shadows in large
-//    battles.
+//    bounds (256 KB VRAM total; verified zero fixed-size CPU arrays).
 
 typedef unsigned int UnsignedInt;
 typedef int Int;
@@ -32,7 +40,7 @@ typedef long (__stdcall *SetSamplerStateFn)(void *device, UnsignedInt stage, Uns
 #define c_getenv (*(GetEnvFn *)0x013593FC)
 
 // Verified DX8Wrapper globals (TextureFilterInitFilters.cpp & DX8Caps::Init_Caps).
-#define g_d3d_device (*(void **)0x01340534)
+#define g_d3d_device   (*(void **)0x01340534)
 #define g_current_caps (*(unsigned char **)0x01340578)
 
 // Verified TextureFilterClass per-stage tables (stride 0x14 = 5 ints:
@@ -165,6 +173,38 @@ extern "C" __declspec(dllexport) void __cdecl modern_gfx_init_filter_stage(Unsig
 	set_sampler(device, stage, D3DSAMP_MAXANISOTROPY, aniso);
 }
 
+// Hook at RVA 0x006D47BB inside setTerrainTextureFilters right before return.
+// ESI holds stage; BL (low byte of EBX) holds retail's caps-gated filter_mode.
+// Prevents retail's hardcoded SetSamplerState(stage, MAXANISOTROPY, 2) from
+// downgrading terrain textures back to 2x AF when 4x/8x/16x AF is configured.
+extern "C" __declspec(dllexport) void __cdecl modern_gfx_terrain_filter(UnsignedInt stage, UnsignedInt filter_ebx)
+{
+	if ((filter_ebx & 0xFFu) == 0u || stage >= 8u)
+		return;
+	UnsignedInt aniso = effective_anisotropy(parse_uint_env("BFME_MODERN_AF"));
+	if (aniso <= 2u)
+		return;
+	void *device = g_d3d_device;
+	if (device == 0)
+		return;
+	set_sampler(device, stage, D3DSAMP_MAXANISOTROPY, aniso);
+}
+
+// Hook at RVA 0x0090863F inside DX8Wrapper::Reset_Device right after
+// Set_Default_Global_Render_States(). Direct3D9 resets MAXANISOTROPY to 1 on
+// Reset(), so restore the GPU-clamped AF level across all 8 stages.
+extern "C" __declspec(dllexport) void __cdecl modern_gfx_post_reset(void)
+{
+	UnsignedInt aniso = effective_anisotropy(parse_uint_env("BFME_MODERN_AF"));
+	if (aniso < 2u)
+		return;
+	void *device = g_d3d_device;
+	if (device == 0)
+		return;
+	for (UnsignedInt stage = 0u; stage < 8u; ++stage)
+		set_sampler(device, stage, D3DSAMP_MAXANISOTROPY, aniso);
+}
+
 // Hook at RVA 0x007A3B28 inside WaterRenderObjClass::drawSea, immediately after
 // retail sets stage 0 MIP=POINT, MIN=LINEAR, MAG=LINEAR. ESI holds D3DDevice.
 extern "C" __declspec(dllexport) void __cdecl modern_gfx_water_filter(void *device)
@@ -189,7 +229,7 @@ extern "C" __declspec(dllexport) void __cdecl modern_gfx_water_filter(void *devi
 	set_sampler(device, 0u, D3DSAMP_MAXANISOTROPY, aniso);
 }
 
-// Hook at RVA 0x007D6BF0 (ScreenHilightFilter::init) and 0x007DBA00
+// Hook at RVA 0x007D6BF0 (ScreenHilightFilter::init) and 0x007DBA15
 // (W3DScreenSmokeGlowFilter::init) before CreateTexture reads cu->f[3].
 extern "C" __declspec(dllexport) void __cdecl modern_gfx_bloom_init(void)
 {

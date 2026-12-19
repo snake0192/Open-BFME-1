@@ -1,13 +1,13 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ModernVersion = '0.30-Gemini'
-$ModernManagedMarker = '0.30-Gemini'
+$ModernVersion = '0.31-Unified'
+$ModernManagedMarker = '0.31-Unified'
+$ModernProfileLeaf = 'BFME-Modern-031'
 $ModernFiles = @('lotrbfme.exe', 'apt/options.big')
-$ModernSourceHashes = @(
-    'c1a907c44b84df129c1f18dc7365ea25ba438f9b8f39a374b86ed852936ff0a9',
-    'd5960dc0166f04d6e296056c5f3e44cdb57cdb479d640fd51ba27b7d626dd8bf',
-    '9af8b6219ec8037363918f712ac66f34d1f60f3de7897d0f23571fd6ac0e1faa',
-    '63802916ef40530ce79fa6450491a0063d933c2d30afac9385d62e68dc81c803'
+$ModernResolutions = @(
+    '1280x720', '1600x900', '1920x1080',
+    '2560x1080', '2560x1440', '3440x1440',
+    '3840x1600', '3840x2160'
 )
 
 function Assert-PlainPath([string]$Path) {
@@ -33,33 +33,98 @@ function Write-ModernJson([string]$Path, $Value) {
     $temp = $Path + '.' + [Guid]::NewGuid().ToString('N')
     try {
         $Value | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $temp -Encoding UTF8
-        if ([IO.File]::Exists($Path)) { [IO.File]::Replace($temp, $Path, $temp + ".previous") }
+        if ([IO.File]::Exists($Path)) { [IO.File]::Replace($temp, $Path, $temp + '.previous') }
         else { [IO.File]::Move($temp, $Path) }
     } finally {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
-        if ([IO.File]::Exists($temp + ".previous")) { [IO.File]::Delete($temp + ".previous") }
+        if ([IO.File]::Exists($temp + '.previous')) { [IO.File]::Delete($temp + '.previous') }
     }
 }
 
-function Get-ModernPayload([string]$Package) {
-    Assert-PlainPath (Join-Path $Package 'SHA256SUMS.txt')
-    $lines = Get-Content -LiteralPath (Join-Path $Package 'SHA256SUMS.txt')
-    $hashes = @{}
+function Get-UnifiedPayload([string]$Package) {
+    $metadata = Join-Path $Package 'Payload.json'
+    Assert-PlainPath $metadata
+    if (![IO.File]::Exists($metadata)) { throw 'Payload.json fehlt im Paketordner.' }
+    $manifest = Get-Content -LiteralPath $metadata -Raw | ConvertFrom-Json
+    $entries = @{}
     foreach ($file in $ModernFiles) {
-        $pattern = '^([a-fA-F0-9]{64})  ' + [regex]::Escape($file) + '$'
-        $entries = @($lines | Where-Object { $_ -match $pattern })
-        if ($entries.Count -ne 1) { throw "Prüfsumme fehlt oder ist mehrfach vorhanden. $file" }
-        $hashes[$file] = [regex]::Match($entries[0], $pattern).Groups[1].Value
+        $prop = $manifest.PSObject.Properties[$file]
+        if (!$prop -or $null -eq $prop.Value) { throw "Paketmetadaten unvollständig. $file" }
+        $entry = $prop.Value
+        if ($entry.patch -cne ($file.Replace('/', '-') + '.delta') -or
+            @($entry.source, $entry.target, $entry.sha256 | Where-Object { $_ -notmatch '^[0-9a-f]{64}$' }).Count) {
+            throw "Ungültiges Paketformat. $file"
+        }
+        $patch = Join-Path $Package $entry.patch
+        Assert-PlainPath $patch
+        if (![IO.File]::Exists($patch)) { throw "Patchdatei fehlt. $($entry.patch)" }
+        if ((Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash -ne $entry.sha256) {
+            throw "Beschädigter Patch. $file"
+        }
+        $entries[$file] = $entry
     }
-    Assert-ModernPayload $Package $hashes
+    $entries
+}
+
+function Get-ModernPayload([string]$Package) {
+    $entries = Get-UnifiedPayload $Package
+    $hashes = @{}
+    foreach ($file in $ModernFiles) { $hashes[$file] = $entries[$file].target }
     $hashes
+}
+
+function Expand-UnifiedPatch([string]$Source, [string]$Patch, [string]$Output, $Entry) {
+    foreach ($path in @($Source, $Patch, $Output)) { Assert-PlainPath $path }
+    if (![IO.File]::Exists($Source)) { throw "Basisdatei fehlt. $Source" }
+    if ((Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash -ne $Entry.source) {
+        throw "Unbekannte 1.03-Basis. $Source"
+    }
+    $bytes = [IO.File]::ReadAllBytes($Source)
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Patch))
+    try {
+        $header = $reader.ReadBytes(5)
+        if ($header.Length -ne 5 -or [Text.Encoding]::ASCII.GetString($header) -cne 'BFMD1') {
+            throw 'Ungültiger Patchkopf.'
+        }
+        $size = $reader.ReadUInt32()
+        if (!$size -or $size -gt 32MB) { throw 'Ungültige Patchgröße.' }
+        $stream = [IO.MemoryStream]::new([int]$size)
+        try {
+            while ($reader.BaseStream.Position -lt $reader.BaseStream.Length) {
+                $op = $reader.ReadByte()
+                $offset = if ($op -eq 67) { $reader.ReadUInt32() } else { 0 }
+                $count = $reader.ReadUInt32()
+                if (!$count -or $count -gt ($size - $stream.Length)) { throw 'Ungültiger Patchbereich.' }
+                switch ($op) {
+                    67 {
+                        if ([long]$offset + $count -gt $bytes.Length) { throw 'Kopierbereich außerhalb der Basis.' }
+                        $stream.Write($bytes, [int]$offset, [int]$count)
+                    }
+                    76 {
+                        $literal = $reader.ReadBytes([int]$count)
+                        if ($literal.Length -ne $count) { throw 'Unvollständiger Patch.' }
+                        $stream.Write($literal, 0, $literal.Length)
+                    }
+                    default { throw 'Unbekannter Patchbefehl.' }
+                }
+            }
+            if ($stream.Length -ne $size) { throw 'Unvollständiges Patchziel.' }
+            [IO.File]::WriteAllBytes($Output, $stream.ToArray())
+            if ((Get-FileHash -LiteralPath $Output -Algorithm SHA256).Hash -ne $Entry.target) {
+                throw 'Zielprüfsumme stimmt nicht.'
+            }
+        } finally { $stream.Dispose() }
+    } finally { $reader.Dispose() }
 }
 
 function Assert-ModernPayload([string]$Root, $Hashes) {
     foreach ($file in $ModernFiles) {
         $path = Join-Path $Root $file
         Assert-PlainPath $path
-        if ((Get-FileHash -LiteralPath $path).Hash -ne $Hashes[$file]) { throw "Prüfsumme stimmt nicht. $file" }
+        if (![IO.File]::Exists($path)) { throw "Spieldatei fehlt. $file" }
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $Hashes[$file]) {
+            throw "Prüfsumme stimmt nicht. $file"
+        }
     }
 }
 
@@ -69,26 +134,28 @@ function Get-ModernDefaultSettings {
         Profile = 'Modern Hoch'
         Resolution = '1920x1080'
         DisplayMode = 'Rahmenlos'
+        VSync = 'An'
+        SkipIntro = $true
         Quality = 'Custom'
+        TextureQuality = 100
         AnisotropicLevel = 16
         BloomResolution = 512
         ShadowBufferExpanded = $true
-        ClipDistancePct = 150
         Shadows3D = $true
         Shadows2D = $true
+        TerrainLighting = $true
         SoftWater = $true
         HeatEffects = $true
-        FullTextures = $true
         DynamicLOD = $false
-        ParticleCap = 2000
-        FovPct = 100
+        ParticleCapPct = 66
         ZoomScalePct = 150
-        ScrollSpeedPct = 125
+        ClipDistancePct = 150
+        ScrollFactor = 50
+        ScrollFinePct = 100
+        FovPct = 100
         FreeCamera = $true
-        PrecisionPacer = $true
-        VSync = 'An'
+        PacerMode = 'Original'
         Diagnose = $false
-        SkipIntro = $true
     }
 }
 
@@ -98,128 +165,149 @@ function Get-ModernProfilePreset([string]$Name) {
             @{
                 Profile = 'Original (Klassisch)'
                 DisplayMode = 'Vollbild'
+                VSync = 'Standard'
                 Quality = 'High'
+                TextureQuality = 100
                 AnisotropicLevel = 0
                 BloomResolution = 256
                 ShadowBufferExpanded = $false
-                ClipDistancePct = 100
                 Shadows3D = $true
                 Shadows2D = $true
+                TerrainLighting = $true
                 SoftWater = $true
                 HeatEffects = $true
-                FullTextures = $false
                 DynamicLOD = $true
-                ParticleCap = 1000
-                FovPct = 0
+                ParticleCapPct = 31
                 ZoomScalePct = 100
-                ScrollSpeedPct = 100
+                ClipDistancePct = 100
+                ScrollFactor = 50
+                ScrollFinePct = 100
+                FovPct = 0
                 FreeCamera = $false
-                PrecisionPacer = $false
-                VSync = 'Standard'
+                PacerMode = 'Original'
             }
         }
         'Modern Ausgewogen' {
             @{
                 Profile = 'Modern Ausgewogen'
                 DisplayMode = 'Rahmenlos'
+                VSync = 'An'
                 Quality = 'Custom'
+                TextureQuality = 100
                 AnisotropicLevel = 8
                 BloomResolution = 512
                 ShadowBufferExpanded = $true
-                ClipDistancePct = 125
                 Shadows3D = $true
                 Shadows2D = $true
+                TerrainLighting = $true
                 SoftWater = $true
                 HeatEffects = $true
-                FullTextures = $true
                 DynamicLOD = $false
-                ParticleCap = 1500
-                FovPct = 100
+                ParticleCapPct = 50
                 ZoomScalePct = 125
-                ScrollSpeedPct = 115
+                ClipDistancePct = 125
+                ScrollFactor = 50
+                ScrollFinePct = 115
+                FovPct = 100
                 FreeCamera = $true
-                PrecisionPacer = $true
-                VSync = 'An'
+                PacerMode = 'CpuSchonend'
             }
         }
         'Modern Ultra' {
             @{
                 Profile = 'Modern Ultra'
                 DisplayMode = 'Rahmenlos'
+                VSync = 'An'
                 Quality = 'Custom'
+                TextureQuality = 100
                 AnisotropicLevel = 16
                 BloomResolution = 1024
                 ShadowBufferExpanded = $true
-                ClipDistancePct = 200
                 Shadows3D = $true
                 Shadows2D = $true
+                TerrainLighting = $true
                 SoftWater = $true
                 HeatEffects = $true
-                FullTextures = $true
                 DynamicLOD = $false
-                ParticleCap = 3000
-                FovPct = 105
+                ParticleCapPct = 100
                 ZoomScalePct = 175
-                ScrollSpeedPct = 135
+                ClipDistancePct = 200
+                ScrollFactor = 75
+                ScrollFinePct = 100
+                FovPct = 105
                 FreeCamera = $true
-                PrecisionPacer = $true
-                VSync = 'An'
+                PacerMode = 'CpuSchonend'
             }
         }
         'Große Schlachten' {
             @{
                 Profile = 'Große Schlachten'
                 DisplayMode = 'Rahmenlos'
+                VSync = 'Aus'
                 Quality = 'Custom'
+                TextureQuality = 100
                 AnisotropicLevel = 8
                 BloomResolution = 512
                 ShadowBufferExpanded = $true
-                ClipDistancePct = 175
                 Shadows3D = $true
                 Shadows2D = $true
+                TerrainLighting = $true
                 SoftWater = $true
                 HeatEffects = $false
-                FullTextures = $true
                 DynamicLOD = $true
-                ParticleCap = 1000
-                FovPct = 105
+                ParticleCapPct = 31
                 ZoomScalePct = 175
-                ScrollSpeedPct = 135
+                ClipDistancePct = 175
+                ScrollFactor = 75
+                ScrollFinePct = 100
+                FovPct = 105
                 FreeCamera = $true
-                PrecisionPacer = $true
-                VSync = 'Aus'
+                PacerMode = 'CpuSchonend'
             }
         }
         default {
             @{
                 Profile = 'Modern Hoch'
                 DisplayMode = 'Rahmenlos'
+                VSync = 'An'
                 Quality = 'Custom'
+                TextureQuality = 100
                 AnisotropicLevel = 16
                 BloomResolution = 512
                 ShadowBufferExpanded = $true
-                ClipDistancePct = 150
                 Shadows3D = $true
                 Shadows2D = $true
+                TerrainLighting = $true
                 SoftWater = $true
                 HeatEffects = $true
-                FullTextures = $true
                 DynamicLOD = $false
-                ParticleCap = 2000
-                FovPct = 100
+                ParticleCapPct = 66
                 ZoomScalePct = 150
-                ScrollSpeedPct = 125
+                ClipDistancePct = 150
+                ScrollFactor = 50
+                ScrollFinePct = 100
+                FovPct = 100
                 FreeCamera = $true
-                PrecisionPacer = $true
-                VSync = 'An'
+                PacerMode = 'Original'
             }
         }
     }
 }
 
+function Get-ModernSettingValue($Container, [string]$Key) {
+    if ($null -eq $Container) { return $null }
+    if ($Container -is [System.Collections.IDictionary]) {
+        if ($Container.Contains($Key)) { return $Container[$Key] }
+        return $null
+    }
+    $prop = $Container.PSObject.Properties[$Key]
+    if ($prop) { return $prop.Value }
+    return $null
+}
+
 function Get-ModernSkipIntro($Settings) {
-    $value = $Settings.PSObject.Properties['SkipIntro']
-    if ($value -and $value.Value -is [bool]) { return $value.Value }
+    $value = Get-ModernSettingValue $Settings 'SkipIntro'
+    if ($value -is [bool]) { return $value }
     return $true
 }
 
@@ -228,23 +316,34 @@ function Merge-ModernSettings($Saved) {
     if ($null -eq $Saved) { return $merged }
     foreach ($key in @($merged.Keys)) {
         if ($key -eq 'SkipIntro') { continue }
-        $prop = $Saved.PSObject.Properties[$key]
-        if ($prop -and $null -ne $prop.Value) {
-            $merged[$key] = $prop.Value
-        }
+        $val = Get-ModernSettingValue $Saved $key
+        if ($null -ne $val) { $merged[$key] = $val }
     }
     $merged.SkipIntro = Get-ModernSkipIntro $Saved
-    # Migrate legacy Window boolean if DisplayMode was not saved.
-    if (!$Saved.PSObject.Properties['DisplayMode'] -and $Saved.PSObject.Properties['Window']) {
-        $merged.DisplayMode = if ($Saved.Window) { 'Fenster' } else { 'Vollbild' }
+    # Migrate legacy keys from 0.10 / 0.30-Codex / 0.30-Gemini settings if present.
+    if ($null -eq (Get-ModernSettingValue $Saved 'DisplayMode')) {
+        $win = Get-ModernSettingValue $Saved 'Window'
+        if ($win -is [bool]) { $merged.DisplayMode = if ($win) { 'Fenster' } else { 'Vollbild' } }
+    }
+    if ($null -eq (Get-ModernSettingValue $Saved 'ScrollFactor')) {
+        $codexScroll = Get-ModernSettingValue $Saved 'Scroll'
+        if ($codexScroll -in @(25, 50, 75)) { $merged.ScrollFactor = [int]$codexScroll }
+    }
+    if ($null -eq (Get-ModernSettingValue $Saved 'PacerMode')) {
+        $oldPacer = Get-ModernSettingValue $Saved 'PrecisionPacer'
+        if ($oldPacer -eq $true) { $merged.PacerMode = 'CpuSchonend' }
+    }
+    if ($merged.PacerMode -notin @('Original', 'CpuSchonend', 'ExperimentellQpc30')) {
+        $merged.PacerMode = 'Original'
     }
     $merged
 }
 
 function Get-ModernLaunchEnvironment($Settings) {
+    $af = [int]$Settings.AnisotropicLevel
     $envMap = @{}
     $envMap['BFME_MODERN_SKIP_INTRO'] = if ($Settings.SkipIntro) { '1' } else { $null }
-    $envMap['BFME_MODERN_AF'] = if ([int]$Settings.AnisotropicLevel -ge 4) { [string][int]$Settings.AnisotropicLevel } else { $null }
+    $envMap['BFME_MODERN_AF'] = if ($af -ge 4) { [string]$af } else { $null }
     $envMap['BFME_MODERN_BLOOM_RES'] = if ([int]$Settings.BloomResolution -in @(512, 1024)) { [string][int]$Settings.BloomResolution } else { $null }
     $envMap['BFME_MODERN_SHADOW_BUF'] = if ($Settings.ShadowBufferExpanded) { '1' } else { $null }
     $envMap['BFME_MODERN_BORDERLESS'] = if ($Settings.DisplayMode -eq 'Rahmenlos') { '1' } else { $null }
@@ -256,40 +355,116 @@ function Get-ModernLaunchEnvironment($Settings) {
     $envMap['BFME_MODERN_FOV_PCT'] = if ([int]$Settings.FovPct -ne 100) { [string][int]$Settings.FovPct } else { $null }
     $envMap['BFME_MODERN_ZOOM_SCALE'] = if ([int]$Settings.ZoomScalePct -gt 100) { [string][int]$Settings.ZoomScalePct } else { $null }
     $envMap['BFME_MODERN_CLIP_MULT'] = if ([int]$Settings.ClipDistancePct -gt 100) { [string][int]$Settings.ClipDistancePct } else { $null }
-    $envMap['BFME_MODERN_SCROLL_MULT'] = if ([int]$Settings.ScrollSpeedPct -ne 100) { [string][int]$Settings.ScrollSpeedPct } else { $null }
+    $envMap['BFME_MODERN_SCROLL_MULT'] = if ([int]$Settings.ScrollFinePct -ne 100) { [string][int]$Settings.ScrollFinePct } else { $null }
     $envMap['BFME_MODERN_FREECAM'] = if ($Settings.FreeCamera) { '1' } else { $null }
-    $envMap['BFME_MODERN_PACER'] = if ($Settings.PrecisionPacer) { '1' } else { $null }
+    $envMap['BFME_MODERN_PACER'] = switch ($Settings.PacerMode) {
+        'CpuSchonend'        { '1' }
+        'ExperimentellQpc30' { '2' }
+        default              { $null }
+    }
     $useWindowFlag = ($Settings.DisplayMode -eq 'Fenster' -or $Settings.DisplayMode -eq 'Rahmenlos')
     @{ Environment = $envMap; UseWindowArg = $useWindowFlag }
 }
 
 function Format-ModernOptionsIni([string]$ExistingContent, $Settings) {
+    if ($Settings.Resolution -notmatch '^([1-9][0-9]{2,3})x([1-9][0-9]{2,3})$') { throw 'Ungültige Auflösung.' }
+    if ($Settings.Quality -notin @('Low', 'Medium', 'High', 'UltraHigh', 'Custom')) { throw 'Ungültiges Grafikprofil.' }
     $content = if ($null -ne $ExistingContent) { $ExistingContent } else { '' }
-    $idealLod = if ($Settings.Quality -eq 'Custom') { 'UltraHigh' } else { $Settings.Quality }
-    $pairs = [System.Collections.ArrayList]::new()
-    [void]$pairs.Add(@('Resolution', ($Settings.Resolution -replace 'x', ' ')))
-    [void]$pairs.Add(@('StaticGameLOD', $Settings.Quality))
-    [void]$pairs.Add(@('IdealStaticGameLOD', $idealLod))
+    $idealLod = if ($Settings.Quality -eq 'Custom') { 'Custom' } else { $Settings.Quality }
+    $values = [ordered]@{
+        Resolution         = ($Settings.Resolution -replace 'x', ' ')
+        StaticGameLOD      = $Settings.Quality
+        IdealStaticGameLOD = $idealLod
+    }
+    if ([int]$Settings.ScrollFactor -in @(25, 50, 75)) {
+        $values['ScrollFactor'] = [string][int]$Settings.ScrollFactor
+    }
     if ($Settings.Quality -eq 'Custom') {
         $yn = { param($b) if ($b) { 'yes' } else { 'no' } }
-        [void]$pairs.Add(@('3DShadows', (& $yn $Settings.Shadows3D)))
-        [void]$pairs.Add(@('2DShadows', (& $yn $Settings.Shadows2D)))
-        [void]$pairs.Add(@('SmoothWaterBorder', (& $yn $Settings.SoftWater)))
-        [void]$pairs.Add(@('HeatEffects', (& $yn $Settings.HeatEffects)))
-        [void]$pairs.Add(@('AnisotropicTextureFiltering', (& $yn ([int]$Settings.AnisotropicLevel -ge 2))))
-        [void]$pairs.Add(@('TerrainLighting', 'yes'))
-        [void]$pairs.Add(@('ShowProps', 'yes'))
-        [void]$pairs.Add(@('ExtraAnimations', 'yes'))
-        [void]$pairs.Add(@('DynamicLOD', (& $yn $Settings.DynamicLOD)))
-        [void]$pairs.Add(@('TextureReduction', $(if ($Settings.FullTextures) { '0' } else { '1' })))
-        [void]$pairs.Add(@('MaxParticleCount', [string][int]$Settings.ParticleCap))
+        $texPct = [int]$Settings.TextureQuality
+        if ($texPct -lt 0) { $texPct = 0 }
+        if ($texPct -gt 100) { $texPct = 100 }
+        $partPct = [int]$Settings.ParticleCapPct
+        if ($partPct -lt 0) { $partPct = 0 }
+        if ($partPct -gt 100) { $partPct = 100 }
+        # Verified in BfmeConv1148.cpp: TextureReduction=100 -> reduction level 0 (full native textures);
+        # MaxParticleCount=0..100 slider -> val*29 + 100 particles (31->999, 50->1550, 66->2014, 100->3000).
+        $values['TextureReduction']            = [string]$texPct
+        $values['MaxParticleCount']            = [string]$partPct
+        $values['AnisotropicTextureFiltering'] = (& $yn ([int]$Settings.AnisotropicLevel -ge 2))
+        $values['3DShadows']                   = (& $yn $Settings.Shadows3D)
+        $values['2DShadows']                   = (& $yn $Settings.Shadows2D)
+        $values['TerrainLighting']             = (& $yn $Settings.TerrainLighting)
+        $values['SmoothWaterBorder']           = (& $yn $Settings.SoftWater)
+        $values['HeatEffects']                 = (& $yn $Settings.HeatEffects)
+        $values['DynamicLOD']                  = (& $yn $Settings.DynamicLOD)
+        $values['ExtraAnimations']             = 'yes'
+        $values['ShowProps']                   = 'yes'
+        $values['UsePixelShader']              = 'yes'
     }
-    foreach ($pair in $pairs) {
-        $content = [regex]::Replace($content, '(?im)^\s*' + [regex]::Escape($pair[0]) + '\s*=.*(?:\r?\n|$)', '')
-        if ($content.Length -gt 0 -and !$content.EndsWith("`n")) { $content += "`r`n" }
-        $content += "$($pair[0]) = $($pair[1])`r`n"
+    foreach ($name in $values.Keys) {
+        $content = [regex]::Replace($content, '(?im)^[ \t]*' + [regex]::Escape($name) + '[ \t]*=[^\r\n]*(?:\r?\n|$)', '')
+        $content = $content.TrimEnd("`r", "`n")
+        if ($content.Length -gt 0) { $content += "`r`n" }
+        $content += "$name = $($values[$name])`r`n"
     }
     $content
+}
+
+function Set-ModernOptionsFile([string]$Path, $Settings) {
+    Assert-PlainPath $Path
+    $encoding = [Text.Encoding]::GetEncoding(28591)
+    $existing = if ([IO.File]::Exists($Path)) { $encoding.GetString([IO.File]::ReadAllBytes($Path)) } else { '' }
+    $content = Format-ModernOptionsIni $existing $Settings
+    $temp = $Path + '.' + [Guid]::NewGuid().ToString('N')
+    try {
+        [IO.File]::WriteAllBytes($temp, $encoding.GetBytes($content))
+        if ([IO.File]::Exists($Path)) { [IO.File]::Replace($temp, $Path, $temp + '.previous') }
+        else { [IO.File]::Move($temp, $Path) }
+    } finally {
+        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+        if ([IO.File]::Exists($temp + '.previous')) { [IO.File]::Delete($temp + '.previous') }
+    }
+}
+
+function Import-ModernProfile([string]$Source, [string]$Target) {
+    Assert-PlainPath $Source
+    Assert-PlainPath $Target
+    if ([IO.Path]::GetFullPath($Source) -eq [IO.Path]::GetFullPath($Target)) {
+        throw 'Bitte ein anderes Profil als Ziel auswählen.'
+    }
+    New-Item -ItemType Directory -Path $Target -Force | Out-Null
+    $copiedOptions = $false
+    $copiedSaves = 0
+    $skippedSaves = 0
+    $options = Join-Path $Source 'Options.ini'
+    $destOptions = Join-Path $Target 'Options.ini'
+    Assert-PlainPath $options
+    Assert-PlainPath $destOptions
+    if ([IO.File]::Exists($options) -and ![IO.File]::Exists($destOptions)) {
+        [IO.File]::Copy($options, $destOptions)
+        $copiedOptions = $true
+    }
+    $save = Join-Path $Source 'Save'
+    $destSave = Join-Path $Target 'Save'
+    Assert-PlainPath $save
+    Assert-PlainPath $destSave
+    if ([IO.Directory]::Exists($save)) {
+        $files = @(Get-PlainTree $save | Where-Object { !$_.PSIsContainer })
+        foreach ($file in $files) {
+            $rel = $file.FullName.Substring($save.Length + 1)
+            $destPath = Join-Path $destSave $rel
+            Assert-PlainPath $destPath
+            if (![IO.File]::Exists($destPath)) {
+                New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($destPath)) -Force | Out-Null
+                [IO.File]::Copy($file.FullName, $destPath)
+                $copiedSaves++
+            } else {
+                $skippedSaves++
+            }
+        }
+    }
+    @{ CopiedOptions=$copiedOptions; CopiedSaves=$copiedSaves; SkippedSaves=$skippedSaves }
 }
 
 function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
@@ -298,36 +473,60 @@ function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
     Assert-PlainPath $path
     $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
     if ($actual -ne $expected) {
-        throw 'Die Diagnose benötigt die EXE dieses Pakets. Bitte diesen Paketordner über „Update installieren“ auswählen.'
+        throw 'Die Diagnose benötigt die EXE dieses Pakets. Bitte diesen Paketordner über Update installieren auswählen.'
     }
     @{ ExeSha256=$actual; ErwarteteExeSha256=$expected }
 }
 
-function Install-ModernCopy([string]$Source, [string]$Root, $PackageHashes = @{}) {
+function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package) {
     $game = Join-Path $Root 'Spiel'
     Assert-PlainPath $game
     if (Test-Path -LiteralPath $game) { throw 'Ein Spielordner ist bereits vorhanden.' }
     $source = (Resolve-Path -LiteralPath $Source).ProviderPath
     if ($Root.StartsWith($source.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $Root -eq $source) {
-        throw 'Testordner muss außerhalb der Quelle liegen.'
+        throw 'Installationsordner muss außerhalb der Quelle liegen.'
     }
     $null = @(Get-PlainTree $source)
-    $known = $ModernSourceHashes + @($PackageHashes['lotrbfme.exe'])
-    if ((Get-FileHash -LiteralPath (Join-Path $source 'lotrbfme.exe')).Hash -notin $known) {
-        throw 'Die EXE der Ausgangsinstallation ist unbekannt. Bitte eine geprüfte Original-1.03- oder Testfassung auswählen.'
+    $entries = Get-UnifiedPayload $Package
+    foreach ($file in $ModernFiles) {
+        $srcFile = Join-Path $source $file
+        if (![IO.File]::Exists($srcFile)) { throw "Erforderliche 1.03-Ausgangsdatei fehlt. $file" }
+        if ((Get-FileHash -LiteralPath $srcFile -Algorithm SHA256).Hash -ne $entries[$file].source) {
+            throw "Geprüfte unveränderte BFME-1.03-Ausgangsdatei erforderlich. $file"
+        }
     }
+    $basis = Join-Path $Root 'Basis'
+    $basisStage = Join-Path $Root ('Basis-Stage-' + [Guid]::NewGuid().ToString('N'))
     $stage = Join-Path $Root ('Import-' + [Guid]::NewGuid().ToString('N'))
-    Copy-Item -LiteralPath $source -Destination $stage -Recurse
-    [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), $ModernManagedMarker)
-    [IO.Directory]::Move($stage, $game)
+    try {
+        Assert-PlainPath $basis
+        New-Item -ItemType Directory -Path (Join-Path $basisStage 'apt') -Force | Out-Null
+        foreach ($file in $ModernFiles) {
+            Copy-Item -LiteralPath (Join-Path $source $file) -Destination (Join-Path $basisStage $file) -Force
+        }
+        Copy-Item -LiteralPath $source -Destination $stage -Recurse
+        [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), $ModernManagedMarker)
+        if ([IO.Directory]::Exists($basis)) {
+            foreach ($file in $ModernFiles) {
+                Copy-Item -LiteralPath (Join-Path $basisStage $file) -Destination (Join-Path $basis $file) -Force
+            }
+            Remove-Item -LiteralPath $basisStage -Recurse -Force
+        } else {
+            [IO.Directory]::Move($basisStage, $basis)
+        }
+        [IO.Directory]::Move($stage, $game)
+    } catch {
+        if ([IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+        if ([IO.Directory]::Exists($basisStage)) { Remove-Item -LiteralPath $basisStage -Recurse -Force -ErrorAction SilentlyContinue }
+        throw
+    }
 }
 
 function Assert-ManagedGame([string]$Game) {
     $marker = Join-Path $Game '.bfme-modern-managed'
     Assert-PlainPath $marker
-    $validMarkers = @('0.10', $ModernManagedMarker)
-    if (![IO.File]::Exists($marker) -or ([IO.File]::ReadAllText($marker) -notin $validMarkers)) {
-        throw 'Der Ordner wurde nicht vom Launcher eingerichtet.'
+    if (![IO.File]::Exists($marker) -or ([IO.File]::ReadAllText($marker) -cne $ModernManagedMarker)) {
+        throw 'Der Ordner wurde nicht von BFME Modern 0.31 eingerichtet.'
     }
 }
 
@@ -336,7 +535,7 @@ function Remove-ModernBackup([string]$Root) {
     Assert-PlainPath $backup
     if (![IO.Directory]::Exists($backup)) { return }
     $entries = @(Get-PlainTree $backup)
-    if (@($entries | Where-Object { $_.FullName.Substring($backup.Length+1).Replace('\','/') -notin @('apt','apt/options.big','lotrbfme.exe') }).Count) {
+    if (@($entries | Where-Object { $_.FullName.Substring($backup.Length + 1).Replace('\', '/') -notin @('apt', 'apt/options.big', 'lotrbfme.exe') }).Count) {
         throw 'Der Rückfallordner enthält fremde Dateien.'
     }
     foreach ($file in $ModernFiles) { $path = Join-Path $backup $file; if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) } }
@@ -347,33 +546,75 @@ function Remove-ModernBackup([string]$Root) {
 function Restore-ModernPayload([string]$Root, [string]$Backup) {
     $game = Join-Path $Root 'Spiel'
     foreach ($file in $ModernFiles) {
-        Assert-PlainPath (Join-Path $backup $file)
+        Assert-PlainPath (Join-Path $Backup $file)
         Assert-PlainPath (Join-Path $game $file)
-        Copy-Item -LiteralPath (Join-Path $backup $file) -Destination (Join-Path $game $file) -Force
+        Copy-Item -LiteralPath (Join-Path $Backup $file) -Destination (Join-Path $game $file) -Force
     }
 }
 
-function Update-ModernPayload([string]$Package, [string]$Root) {
-    $hashes = Get-ModernPayload $Package
+function Restore-ModernRollback([string]$Root) {
     $game = Join-Path $Root 'Spiel'
+    $backup = Join-Path $Root 'Rueckfall'
+    $metadata = Join-Path $Root 'Spielstand.json'
+    Assert-ManagedGame $game
+    Assert-PlainPath $backup
+    if (![IO.Directory]::Exists($backup)) { throw 'Keine Rückfallsicherung vorhanden.' }
+    foreach ($file in $ModernFiles) {
+        if (![IO.File]::Exists((Join-Path $backup $file))) { throw "Rückfallsicherung unvollständig. $file" }
+    }
+    Restore-ModernPayload $Root $backup
+    $restoredHashes = @{}
+    foreach ($file in $ModernFiles) {
+        $restoredHashes[$file] = (Get-FileHash -LiteralPath (Join-Path $game $file) -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    Write-ModernJson $metadata $restoredHashes
+    Remove-ModernBackup $Root
+}
+
+function Update-ModernPayload([string]$Package, [string]$Root) {
+    $entries = Get-UnifiedPayload $Package
+    $hashes = @{}
+    $game = Join-Path $Root 'Spiel'
+    $basis = Join-Path $Root 'Basis'
     $backup = Join-Path $Root 'Rueckfall'
     $metadata = Join-Path $Root 'Spielstand.json'
     Assert-ManagedGame $game
     $null = @(Get-PlainTree $game)
     if (Test-Path -LiteralPath $metadata) { Assert-ModernPayload $game (Read-ModernHashes $Root) }
-    $pending = Join-Path $Root ('Update-Sicherung-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path (Join-Path $pending 'apt') -Force | Out-Null
-    foreach ($file in $ModernFiles) { Copy-Item -LiteralPath (Join-Path $game $file) -Destination (Join-Path $pending $file) }
+    $staging = Join-Path $Root ('Patch-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path (Join-Path $staging 'apt') -Force | Out-Null
     try {
-        foreach ($file in $ModernFiles) { Copy-Item -LiteralPath (Join-Path $Package $file) -Destination (Join-Path $game $file) -Force }
-        Assert-ModernPayload $game $hashes
-        Remove-ModernBackup $Root
-        Write-ModernJson $metadata $hashes
-    } catch {
-        Restore-ModernPayload $Root $pending
-        throw
+        foreach ($file in $ModernFiles) {
+            $entry = $entries[$file]
+            Expand-UnifiedPatch (Join-Path $basis $file) (Join-Path $Package $entry.patch) (Join-Path $staging $file) $entry
+            $hashes[$file] = $entry.target
+        }
+        $pending = Join-Path $Root ('Update-Sicherung-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $pending 'apt') -Force | Out-Null
+        foreach ($file in $ModernFiles) {
+            Copy-Item -LiteralPath (Join-Path $game $file) -Destination (Join-Path $pending $file)
+        }
+        try {
+            foreach ($file in $ModernFiles) {
+                Copy-Item -LiteralPath (Join-Path $staging $file) -Destination (Join-Path $game $file) -Force
+            }
+            Assert-ModernPayload $game $hashes
+            Remove-ModernBackup $Root
+            Write-ModernJson $metadata $hashes
+        } catch {
+            Restore-ModernPayload $Root $pending
+            if ([IO.Directory]::Exists($pending)) { Remove-Item -LiteralPath $pending -Recurse -Force -ErrorAction SilentlyContinue }
+            throw
+        }
+        [IO.Directory]::Move($pending, $backup)
+    } finally {
+        foreach ($file in $ModernFiles) {
+            $p = Join-Path $staging $file
+            if ([IO.File]::Exists($p)) { [IO.File]::Delete($p) }
+        }
+        if ([IO.Directory]::Exists((Join-Path $staging 'apt'))) { [IO.Directory]::Delete((Join-Path $staging 'apt')) }
+        if ([IO.Directory]::Exists($staging)) { [IO.Directory]::Delete($staging) }
     }
-    [IO.Directory]::Move($pending, $backup)
 }
 
 function Read-ModernHashes([string]$Root) {
@@ -388,7 +629,7 @@ function Read-ModernHashes([string]$Root) {
 function Get-ModernReports([string]$Folder) {
     Assert-PlainPath $Folder
     Get-ChildItem -LiteralPath $Folder -File -Force |
-        Where-Object { $_.Name -match '^Diagnose-[0-9a-f]{32}\.json$' -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+        Where-Object { $_.Name -match '^(Diagnose|Assets)-[0-9a-f]{32}\.json$' -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
         Sort-Object LastWriteTimeUtc, Name -Descending
 }
 

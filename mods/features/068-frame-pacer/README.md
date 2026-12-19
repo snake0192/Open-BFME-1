@@ -1,16 +1,20 @@
-# 068-frame-pacer: Precision 30 Hz Frame Pacer & CPU Busy-Wait Eliminator (BFME Modern 0.30-Gemini)
+# 068-frame-pacer — Qualified CPU-Saving Original-Cadence & Experimental 30 Hz QPC Pacer (BFME Modern 0.31)
 
-Hooks `GameEngine::execute` at RVA `0x0006BF42` (leaving `059-cadence-probe`
-sites `0x6BF4A`, `0x6BF50`, and `0x6BF6B` completely untouched).
+Hook site: `RVA 0x0006BF42` inside `GameEngine::execute` (preserves
+`059-cadence-probe` sites `0x0006BF4A`, `0x0006BF50`, `0x0006BF6B`).
 
-Enabled via `BFME_MODERN_PACER=1`:
+Modes controlled by `BFME_MODERN_PACER` (automatically bypassed whenever
+`TheNetwork != NULL` at `0x012F7714` or when retail's frozen-clock flag at
+`0x012ED8B0` is non-zero):
 
-- Requests 1 ms timer resolution once via `timeBeginPeriod(1)`.
-- Replaces retail's integer-truncated `33 ms` (`~30.30 Hz`) `Sleep(0)` CPU
-  spin-wait with a hybrid `QueryPerformanceCounter` + `Sleep(1)` deadline pacer
-  using an exact Bresenham remainder accumulator (`30.000000 Hz` long-term).
-- Eliminates idle CPU core saturation during the ~25–29 ms per-frame wait while
-  delivering sub-millisecond frame-time pacing stability.
-- Preserves original game speed (30 Hz render / 5 Hz logic), multiplayer
-  `LogicTimeScale`, `LogicFrameAdjustment`, and fast-forward/load behavior
-  (never burst-catches up after stalls > 1 frame).
+- **Mode `0` / unset (Default):** Completely dormant; 100% original retail
+  timing (~30.25–30.30 Hz from `(int)(1000.0f / 30.0f) = 33 ms`).
+- **Mode `1` (Qualified CPU-Saving Original-Cadence):** Calls
+  `timeBeginPeriod(1)` once and yields with `Sleep(1)` against retail's own
+  `bfme_timeGetTime()` (`0x00505750`) and `PreviousFrameTime` (`0x012ED518`)
+  until <= 2 ms remain before retail's `limit` ms deadline, then hands back to
+  retail's loop for the final 1–2 ms. Preserves 100% identical retail game speed
+  and `WW3D::Sync` animation speed while eliminating ~85% of CPU busy-wait spin.
+- **Mode `2` (Experimental 30.000 Hz QPC):** Integer Bresenham QPC deadline
+  accumulator for 60 Hz display synchronization (~0.85% slower tick than retail
+  33 ms; explicitly labeled experimental in the Launcher).

@@ -153,3 +153,27 @@ parent names; it does not compute a fully effective inheritance
 graph or merge INI overrides. Moria archive and loose-path matches
 remain candidates until the installed campaign definitions are
 available. No change to Gandalf, Aragorn or their weapon/clock paths.
+
+## 0.31 Unified Edition native visual & audit findings
+
+- `BfmeConv1148.cpp` (`0x0007C8A0`) and `GameLODManagerApplyStaticLODLevel.cpp`
+  (`0x0007E9B0`) confirm that `StaticGameLOD = Custom` applies `OptionPreferences`
+  directly without clamping against the 2004 benchmark recommendation, maps
+  `TextureReduction = 100` to reduction level `0` (full native textures), and
+  maps `MaxParticleCount = 0..100` to `val * 29 + 100` (`100..3000`).
+- `TerrainTextureFilters.cpp` (`0x006D4690`) sets `D3DSAMP_MAXANISOTROPY = 2` on
+  every terrain pass when `AnisotropicTextureFiltering = yes` (`GlobalData+0x47`),
+  and `W3DTerrainBackground.cpp` raises high-res terrain `mipNear` from `140/170`
+  to `330.0f`. `065-modern-gfx` now hooks `0x006D47BB` (`modern_gfx_terrain_filter`)
+  so terrain receives the full GPU-clamped `4x/8x/16x` AF level whenever `BL != 0`,
+  and hooks `0x0090863F` (`modern_gfx_post_reset`) so `DX8Wrapper::Reset_Device`
+  restores `MAXANISOTROPY` across all 8 stages after Alt+Tab/resolution changes.
+- `W3DShadowHelperManagerReAcquireResources.cpp`, `W3DVolumetricShadow.cpp`,
+  `W3DProjectedShadow.cpp`, and `W3DVolumetricShadowRenderDynamicMeshVolume.cpp`
+  confirm zero hardcoded CPU arrays for `SHADOW_VERTEX_SIZE`/`SHADOW_INDEX_SIZE`,
+  validating the `4096->16384` / `8192->32768` (256 KB VRAM) dynamic buffer expansion.
+- G-01/G-02/G-03: Original campaign/Moria BIG archives remain outside the repo;
+  no arbitrary brightness, shader, or animation-speed hacks were applied. The
+  unified Launcher exposes `Start-ModernAssetDiagnosis.ps1` (`asset_diagnose.py`)
+  as the single bundled local collector.
+

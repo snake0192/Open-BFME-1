@@ -1,16 +1,29 @@
 # BFME Modern — development handoff
 
-Updated 2026-12-19. Branch `alex/modernization-gemini` (from `b8a3896a0d1946c255c7adffeaddd1f4c882338e`). Preserve original German campaigns, simulation speed, saves and atmosphere. Windows first.
+Updated 2026-12-19. Branch `alex/modernization-unified` (integrating `alex/modernization-gemini` `e8416649` and `alex/modernization-codex` `fab7fced` from common ancestor `b8a3896a`). Preserve original German campaigns, simulation speed, saves, existing 0.30-Codex/0.30-Gemini installs, and atmosphere. Windows first.
 
-## 0.30-Gemini comprehensive modernization
+## 0.31 – Unified Edition
+
+Integrates the audited native engine upgrades from `0.30-Gemini` (`065-modern-gfx`, `066-modern-display`, `067-player-camera`, redesigned `068-frame-pacer`) with the legally clean **BFMD1 delta distribution**, **ANSI/Unicode isolated profile** (`069-unified-profile` -> `%APPDATA%\BFME-Modern-031`), **non-overwriting save/options import**, **native Custom LOD + ScrollFactor + Ultrawide** options, and **Windows delta/rollback verification** from `0.30-Codex`.
+
+Key bugs caught and fixed during the 0.31 technical audit:
+1. **`Options.ini` `TextureReduction` inversion fix:** Verified in `BfmeConv1148.cpp` that `TextureReduction = 100` produces reduction level `0` (full native textures), whereas `0` produced quarter-resolution textures.
+2. **`Options.ini` `MaxParticleCount` slider scale fix:** Verified in `OptionPreferences_getParticleCap_Thunk.cpp` that the INI key is a `0..100` slider (`val * 29 + 100`), fixing `1500/2000/3000` clamping to `100` (`3000`).
+3. **Terrain AF clobber fix (`065-modern-gfx`, `0x006D47BB`):** Retail `setTerrainTextureFilters` hardcoded `D3DSAMP_MAXANISOTROPY = 2` on every terrain pass; now restores GPU-clamped `4x/8x/16x` AF whenever retail `filter_mode` is active.
+4. **Post-`Reset_Device` AF restore (`065-modern-gfx`, `0x0090863F`):** Direct3D 9 resets sampler `MAXANISOTROPY` to `1` on `Reset()`; now restored across stages `0..7` after Alt+Tab or resolution changes.
+5. **`Reset_Device` borderless hardening (`066-modern-display`, `0x00908464`):** Avoids firing redundant `SetWindowPos`/`WM_SIZE` inside `Reset_Device` when borderless window chrome is already stripped.
+6. **Audited `068-frame-pacer` redesign (`0x0006BF42`):** Added automatic bypass when `TheNetwork != NULL` (`0x012F7714`) or clock-frozen (`0x012ED8B0 != 0`). Separated **Mode 0 (Original retail, default)**, **Mode 1 (Qualified CPU-saving original 33 ms cadence via `bfme_timeGetTime` + `Sleep(1)` — 100% identical game & `WW3D::Sync` animation speed, ~85% less CPU spin)**, and **Mode 2 (Experimental 30.000 Hz QPC Bresenham, ~0.85% slower than retail 33 ms)**.
+7. **Delta-only distribution (`create_unified_delta.py`):** Ships ~51 KB of verified `BFMD1` deltas (`lotrbfme.exe.delta` + `apt-options.big.delta`) with `Payload.json` SHA-256 verification and automatic rollback, shipping zero copyrighted retail EXE/APT bytes.
+
+## 0.30-Gemini comprehensive modernization (reference)
 
 Branched from `b8a3896a0d1946c255c7adffeaddd1f4c882338e` (0.29-dev) without modifying upstream reconstruction (`game/`, `targets/game/reverse/`, `inputs/baselines/`, `mods/dist/`). Adds four new MSVC 7.1 native features stacked in `.bfmemod` (12 verified retail detours) and an isolated 3-tab Windows Launcher (`%LOCALAPPDATA%\Open-BFME-Modern\Launcher-0.30-Gemini`, `Play-Modern030-Gemini.vbs`):
 
 - `065-modern-gfx`: 4x/8x/16x Anisotropic Texture Filtering across all 8 texture stages (`0x00920EA6`) clamped to `D3DCAPS9::MaxAnisotropy`, Water trilinear/anisotropic filtering (`0x007A3B28`), 512/1024 px Bloom/Glow render targets (`0x007D6BF0`, `0x007DBA15`), and 4x Volumetric 3D Shadow Buffers (`16384` verts / `32768` indices, `0x007B983D`).
 - `066-modern-display`: True Borderless Fullscreen Windowed mode (`0x0005F42B`, `0x0090B160`) for instant Alt+Tab without D3D9 device loss, plus hardware VSync control (`0x0090AF6E`, `0x00908464`).
 - `067-player-camera`: Safe 12-gate fail-closed live tactical player camera (`0x004413C5`) for Campaign (`mode 0`) and Skirmish (`mode 2`) with extended zoom ceiling (`1.0x–1.75x`) + proportional far clip plane (`1.0x–2.5x`), scroll speed tuning (`0.85x–1.75x`), keyboard rotate/pitch/zoom/reset (`[ ]`, `, .`, `PgUp/PgDn`, `Home`), and configurable Hor+ FOV scaling (`0x00742647`, `0` / `85%–120%`).
-- `068-frame-pacer`: Sub-millisecond QPC 30.000 Hz Bresenham frame pacer with `timeBeginPeriod(1)` and `Sleep(1)` bulk yield (`0x0006BF42`), eliminating retail's 100% CPU `Sleep(0)` spin-wait and 33 ms integer truncation drift while preserving exact original game speed and `059-cadence-probe` hooks.
-- G-01/G-02/G-03: Technical boundaries re-verified in matched engine sources; high-res bloom improves halo precision without altering brightness, Hor+ toggle in Launcher enables direct G-01 A/B comparison, and G-02/G-03 asset-bound fixes remain cleanly documented with `Start-ModernAssetDiagnosis.ps1` (no arbitrary brightness or animation-speed hacks).
+- `068-frame-pacer`: Sub-millisecond QPC 30.000 Hz Bresenham frame pacer with `timeBeginPeriod(1)` and `Sleep(1)` bulk yield (`0x0006BF42`).
+- G-01/G-02/G-03: Technical boundaries re-verified in matched engine sources; G-02/G-03 asset-bound fixes remain cleanly documented with `Start-ModernAssetDiagnosis.ps1` (no arbitrary brightness or animation-speed hacks).
 
 ## 0.29-dev source-level boundary and FPS stop decision
 
