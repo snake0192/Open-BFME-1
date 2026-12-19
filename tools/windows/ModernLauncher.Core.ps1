@@ -210,7 +210,7 @@ function Get-ModernProfilePreset([string]$Name) {
                 ScrollFinePct = 115
                 FovPct = 100
                 FreeCamera = $true
-                PacerMode = 'CpuSchonend'
+                PacerMode = 'Original'
             }
         }
         'Modern Ultra' {
@@ -236,7 +236,7 @@ function Get-ModernProfilePreset([string]$Name) {
                 ScrollFinePct = 100
                 FovPct = 105
                 FreeCamera = $true
-                PacerMode = 'CpuSchonend'
+                PacerMode = 'Original'
             }
         }
         'Große Schlachten' {
@@ -262,7 +262,7 @@ function Get-ModernProfilePreset([string]$Name) {
                 ScrollFinePct = 100
                 FovPct = 105
                 FreeCamera = $true
-                PacerMode = 'CpuSchonend'
+                PacerMode = 'Original'
             }
         }
         default {
@@ -483,7 +483,11 @@ function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package) {
     Assert-PlainPath $game
     if (Test-Path -LiteralPath $game) { throw 'Ein Spielordner ist bereits vorhanden.' }
     $source = (Resolve-Path -LiteralPath $Source).ProviderPath
-    if ($Root.StartsWith($source.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $Root -eq $source) {
+    $Root = [IO.Path]::GetFullPath($Root)
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $sourcePrefix = $source.TrimEnd($separator) + $separator
+    if ($Root.Equals($source.TrimEnd($separator), [StringComparison]::OrdinalIgnoreCase) -or
+        $Root.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Installationsordner muss außerhalb der Quelle liegen.'
     }
     $null = @(Get-PlainTree $source)
@@ -508,7 +512,12 @@ function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package) {
         [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), $ModernManagedMarker)
         if ([IO.Directory]::Exists($basis)) {
             foreach ($file in $ModernFiles) {
-                Copy-Item -LiteralPath (Join-Path $basisStage $file) -Destination (Join-Path $basis $file) -Force
+                $basisFile = Join-Path $basis $file
+                Assert-PlainPath $basisFile
+                if (![IO.File]::Exists($basisFile) -or
+                    (Get-FileHash -LiteralPath $basisFile -Algorithm SHA256).Hash -ne $entries[$file].source) {
+                    throw "Vorhandene Ausgangssicherung ist ungültig. $basisFile"
+                }
             }
             Remove-Item -LiteralPath $basisStage -Recurse -Force
         } else {
@@ -530,17 +539,25 @@ function Assert-ManagedGame([string]$Game) {
     }
 }
 
-function Remove-ModernBackup([string]$Root) {
-    $backup = Join-Path $Root 'Rueckfall'
+function Assert-ModernBackup([string]$backup) {
     Assert-PlainPath $backup
     if (![IO.Directory]::Exists($backup)) { return }
     $entries = @(Get-PlainTree $backup)
     if (@($entries | Where-Object { $_.FullName.Substring($backup.Length + 1).Replace('\', '/') -notin @('apt', 'apt/options.big', 'lotrbfme.exe') }).Count) {
         throw 'Der Rückfallordner enthält fremde Dateien.'
     }
+}
+
+function Remove-ModernBackupDirectory([string]$backup) {
+    Assert-ModernBackup $backup
+    if (![IO.Directory]::Exists($backup)) { return }
     foreach ($file in $ModernFiles) { $path = Join-Path $backup $file; if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) } }
     if ([IO.Directory]::Exists((Join-Path $backup 'apt'))) { [IO.Directory]::Delete((Join-Path $backup 'apt')) }
     [IO.Directory]::Delete($backup)
+}
+
+function Remove-ModernBackup([string]$Root) {
+    Remove-ModernBackupDirectory (Join-Path $Root 'Rueckfall')
 }
 
 function Restore-ModernPayload([string]$Root, [string]$Backup) {
@@ -589,24 +606,36 @@ function Update-ModernPayload([string]$Package, [string]$Root) {
             Expand-UnifiedPatch (Join-Path $basis $file) (Join-Path $Package $entry.patch) (Join-Path $staging $file) $entry
             $hashes[$file] = $entry.target
         }
+        Assert-ModernBackup $backup
         $pending = Join-Path $Root ('Update-Sicherung-' + [Guid]::NewGuid().ToString('N'))
+        $previous = Join-Path $Root ('Voriger-Rueckfall-' + [Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path (Join-Path $pending 'apt') -Force | Out-Null
-        foreach ($file in $ModernFiles) {
-            Copy-Item -LiteralPath (Join-Path $game $file) -Destination (Join-Path $pending $file)
-        }
+        $payloadStarted = $false
+        $backupPromoted = $false
         try {
             foreach ($file in $ModernFiles) {
-                Copy-Item -LiteralPath (Join-Path $staging $file) -Destination (Join-Path $game $file) -Force
+                Copy-Item -LiteralPath (Join-Path $game $file) -Destination (Join-Path $pending $file)
             }
+            if ([IO.Directory]::Exists($backup)) { [IO.Directory]::Move($backup, $previous) }
+            $payloadStarted = $true
+            Restore-ModernPayload $Root $staging
             Assert-ModernPayload $game $hashes
-            Remove-ModernBackup $Root
+            [IO.Directory]::Move($pending, $backup)
+            $backupPromoted = $true
             Write-ModernJson $metadata $hashes
         } catch {
-            Restore-ModernPayload $Root $pending
-            if ([IO.Directory]::Exists($pending)) { Remove-Item -LiteralPath $pending -Recurse -Force -ErrorAction SilentlyContinue }
+            if ($payloadStarted) {
+                $recovery = if ($backupPromoted) { $backup } else { $pending }
+                Restore-ModernPayload $Root $recovery
+                Remove-ModernBackupDirectory $recovery
+            } else {
+                Remove-ModernBackupDirectory $pending
+            }
+            if ([IO.Directory]::Exists($previous)) { [IO.Directory]::Move($previous, $backup) }
             throw
         }
-        [IO.Directory]::Move($pending, $backup)
+        try { Remove-ModernBackupDirectory $previous }
+        catch { Write-Warning "Alte Rückfallsicherung konnte nicht entfernt werden. $previous" }
     } finally {
         foreach ($file in $ModernFiles) {
             $p = Join-Path $staging $file

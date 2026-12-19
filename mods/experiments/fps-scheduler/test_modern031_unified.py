@@ -3,7 +3,7 @@
 Verifies the real MSVC 7.1 compiled .bfmemod payloads injected into lotrbfme.exe:
   - Hook non-overlap & .bfmemod section bounds across all 19 features
   - 065-modern-gfx (8-stage AF, 0.31 terrain AF fix, 0.31 post-Reset_Device AF restore,
-    water trilinear/AF, 512/1024 bloom, 4x volumetric shadow buffers)
+    retail water sampler path, 512/1024 bloom, 4x volumetric shadow buffers)
   - 066-modern-display (borderless chrome strip, pixel-exact positioning, VSync,
     0.31 Reset_Device no-redundant-SetWindowPos)
   - 067-player-camera (12-gate fail-closed tactical camera, zoom, far clip, scroll,
@@ -52,7 +52,7 @@ STUB_BASE = 0x24000000
 STUB_SIZE = 0x4000
 
 IAT_GETENV = 0x013593FC
-IAT_LOADLIB = 0x01358E78
+IAT_GETMODULE = 0x01358DC8
 IAT_GETPROC = 0x01358DD8
 IAT_GETWINLONG = 0x01359018
 IAT_SETWINPOS = 0x01359084
@@ -76,6 +76,7 @@ class PEEmulator:
             self.image_size = (pe.OPTIONAL_HEADER.SizeOfImage + 0xFFF) & ~0xFFF
 
         self.uc = Uc(UC_ARCH_X86, UC_MODE_32)
+        self.uc.mem_map(0, 0x1000)  # synthetic TEB for LastErrorValue
         self.uc.mem_map(self.base, self.image_size)
         self.uc.mem_write(self.base, bytes(self.image))
         self.uc.mem_map(STACK_BASE, STACK_SIZE)
@@ -200,7 +201,7 @@ class PEEmulator:
             return self.tgt_ms
 
         self._write_u32(IAT_GETENV, self._reg_stub("getenv", 0, h_getenv))
-        self._write_u32(IAT_LOADLIB, self._reg_stub("LoadLibraryA", 1, h_loadlib))
+        self._write_u32(IAT_GETMODULE, self._reg_stub("GetModuleHandleA", 1, h_loadlib))
         self._write_u32(IAT_GETPROC, self._reg_stub("GetProcAddress", 2, h_getproc))
         self._write_u32(IAT_GETWINLONG, self._reg_stub("GetWindowLongA", 2, h_getwinlong))
         self._write_u32(IAT_SETWINPOS, self._reg_stub("SetWindowPos", 7, h_setwinpos))
@@ -259,8 +260,8 @@ class TestModern031Unified(unittest.TestCase):
 
             # All Unified 0.31 modern feature detour sites (065, 066, 067, 068, 069) + 040 + 059
             unified_sites = [
-                # 065-modern-gfx (7 sites)
-                (0x00920EA6, 6), (0x006D47BB, 6), (0x0090863F, 6), (0x007A3B28, 6),
+                # 065-modern-gfx (6 sites)
+                (0x00920EA6, 6), (0x006D47BB, 6), (0x0090863F, 6),
                 (0x007D6BF0, 6), (0x007DBA15, 6), (0x007B983D, 6),
                 # 066-modern-display (4 sites)
                 (0x0005F42B, 6), (0x0090B160, 6), (0x0090AF6E, 6), (0x00908464, 5),
@@ -349,10 +350,10 @@ class TestModern031Unified(unittest.TestCase):
         self.assertEqual(emu.uc.reg_read(UC_X86_REG_ECX), 0x12345678)
         self.assertTrue((emu.uc.reg_read(UC_X86_REG_EFLAGS) & 0x40) != 0, "ZF must be set for equal cmp")
 
-        # 5. Water trilinear + AF
-        sampler_calls.clear()
-        emu.run_hook(0x007A3B28, 6, {UC_X86_REG_ESI: dev, UC_X86_REG_EBX: HEAP_BASE + 0x3000})
-        self.assertEqual(sampler_calls, [(0, 7, 2), (0, 6, 3), (0, 5, 3), (0, 10, 8)])
+        # Water keeps the original instructions and sampler-state ownership.
+        with pefile.PE(str(RETAIL_DIR / "lotrbfme.exe")) as retail:
+            self.assertEqual(bytes(emu.uc.mem_read(emu.base + 0x007A3B28, 6)),
+                             retail.get_data(0x007A3B28, 6))
 
         # 6. Bloom 1024 px & Smoke Glow init
         emu.env["BFME_MODERN_BLOOM_RES"] = "1024"
@@ -368,6 +369,11 @@ class TestModern031Unified(unittest.TestCase):
         emu._write_u32(0x012BBEC0, 4096)
         emu._write_u32(0x012BBEC4, 8192)
         emu.env["BFME_MODERN_SHADOW_BUF"] = "1"
+        emu._write_u32(0x01306F1C, HEAP_BASE + 0x4800)
+        emu.run_hook(0x007B983D, 6)
+        self.assertEqual(emu._read_u32(0x012BBEC0), 4096)
+        self.assertEqual(emu._read_u32(0x012BBEC4), 8192)
+        emu._write_u32(0x01306F1C, 0)
         emu.run_hook(0x007B983D, 6)
         self.assertEqual(emu._read_u32(0x012BBEC0), 16384)
         self.assertEqual(emu._read_u32(0x012BBEC4), 32768)
@@ -406,13 +412,13 @@ class TestModern031Unified(unittest.TestCase):
         self.assertEqual(emu._read_u32(0x013400F8), 0x80000000)
         self.assertEqual([c for c in emu.calls if c[0] == "SetWindowPos"], [])
 
-        # If chrome somehow came back before Reset_Device, it DOES strip it
+        # Reset adjusts only VSync, even when chrome has reappeared.
         emu.win_style = 0x14CF0000
         emu.env["BFME_MODERN_VSYNC"] = "on"
         emu.run_hook(0x00908464, 5)
         self.assertEqual(emu._read_u32(0x013400F8), 1)
-        self.assertEqual(emu.win_style & 0x00CF0000, 0)
-        self.assertEqual(len([c for c in emu.calls if c[0] == "SetWindowPos"]), 1)
+        self.assertEqual(emu.win_style, 0x14CF0000)
+        self.assertEqual(emu.calls, [])
 
     def test_067_player_camera_gates_zoom_clip_scroll_and_fov(self):
         emu = PEEmulator(IMAGE_PATH)
@@ -499,6 +505,25 @@ class TestModern031Unified(unittest.TestCase):
         self.assertAlmostEqual(emu._read_f32(gd + 0xB64), 1.0, places=4)
         self.assertEqual(emu.uc.mem_read(ui + 0x12B4, 1), b"\x00")
 
+        # A map transition can replace the view, GlobalData and UI before
+        # the first gated update. Old values must never be written into them.
+        emu.uc.mem_write(client + 0xBC, b"\x00")
+        emu._write_f32(view + 0x40, 350.0)
+        emu.run_hook(0x004413C5, 6, {UC_X86_REG_EDI: ui})
+        new_view, new_gd, new_ui = (HEAP_BASE + off for off in (0x10000, 0x14000, 0x16000))
+        emu._write_u32(0x012F1600, new_view)
+        emu._write_u32(0x012ED5C8, new_gd)
+        emu.uc.mem_write(new_view + 0x44, b"\x07")
+        emu._write_f32(new_gd + 0xA28, 4.0)
+        emu._write_f32(new_gd + 0xB64, 3.0)
+        emu.uc.mem_write(new_ui + 0x12B4, b"\x01")
+        emu.run_hook(0x004413C5, 6, {UC_X86_REG_EDI: new_ui})
+        self.assertEqual(emu.uc.mem_read(new_view + 0x44, 1), b"\x07")
+        self.assertEqual(emu._read_f32(new_gd + 0xA28), 4.0)
+        self.assertEqual(emu._read_f32(new_gd + 0xB64), 3.0)
+        self.assertEqual(emu.uc.mem_read(new_ui + 0x12B4, 1), b"\x01")
+        emu._write_u32(0x012F1600, view)
+
         # Hor+ FOV scale & 4:3 revert
         for off, val in ((0xDC, -1.3333334), (0xE0, -0.75), (0xE4, 1.3333334), (0xE8, 0.75)):
             emu._write_f32(cam + off, val)
@@ -533,7 +558,7 @@ class TestModern031Unified(unittest.TestCase):
         emu1.tgt_ms = 10005  # 5 ms elapsed -> should sleep 26 times (until 10031 ms = 33 - 2)
         emu1.env["BFME_MODERN_PACER"] = "1"
         emu1.run_hook(0x0006BF42, 6, {UC_X86_REG_EBX: eng, UC_X86_REG_ESI: 33})
-        self.assertIn(("timeBeginPeriod", 1), emu1.calls)
+        self.assertNotIn(("timeBeginPeriod", 1), emu1.calls)
         sleep1_count = sum(1 for c in emu1.calls if c == ("Sleep", 1))
         self.assertEqual(sleep1_count, 26)
         self.assertEqual(emu1.tgt_ms, 10031)
@@ -555,7 +580,8 @@ class TestModern031Unified(unittest.TestCase):
         emu2 = PEEmulator(IMAGE_PATH)
         emu2._write_u32(eng + 0x08, 30)
         emu2._write_u32(0x012A72A4, 0x3F800000)
-        emu2._write_u32(0x012A7240, 0)  # normal live gameplay LogicFrameAdjustment = 0
+        emu2._write_u32(0x012A7244, HEAP_BASE + 0x7800)
+        emu2._write_u32(HEAP_BASE + 0x7800, 0)
         emu2._write_u32(0x012F7714, 0)
         emu2.uc.mem_write(0x012ED8B0, b"\x00")
         emu2.env["BFME_MODERN_PACER"] = "2"
@@ -568,13 +594,18 @@ class TestModern031Unified(unittest.TestCase):
         self.assertLessEqual(emu2.qpc - t0, 1_005_000)
         self.assertTrue(any(c == ("Sleep", 1) for c in emu2.calls))
 
-        # Non-zero LogicFrameAdjustment -> safely falls back to retail_limit_ms (330,000 ticks)
-        emu2._write_u32(0x012A7240, 10)
-        t1 = emu2.qpc
-        emu2.qpc += 50_000
+        # Unsupported native timing falls completely back to retail.
+        emu2.calls.clear()
+        emu2._write_u32(HEAP_BASE + 0x7800, 10)
         emu2.run_hook(0x0006BF42, 6, {UC_X86_REG_EBX: eng, UC_X86_REG_ESI: 33})
-        self.assertGreaterEqual(emu2.qpc - t1, 330_000)
-        self.assertLess(emu2.qpc - t1, 333_333)
+        self.assertEqual(emu2.calls, [])
+
+        # A stalled QPC gives up within the installed hook's bounded wait.
+        emu2._write_u32(HEAP_BASE + 0x7800, 0)
+        emu2.sleep_step_qpc = 0
+        emu2.run_hook(0x0006BF42, 6, {UC_X86_REG_EBX: eng, UC_X86_REG_ESI: 33})
+        emu2.run_hook(0x0006BF42, 6, {UC_X86_REG_EBX: eng, UC_X86_REG_ESI: 33})
+        self.assertEqual(len(emu2.calls), 256)
 
         # Network active -> Mode 2 also bypasses immediately
         emu2.calls.clear()

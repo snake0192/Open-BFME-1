@@ -153,7 +153,8 @@ jobs:
           (cd build/combined-gates && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
-      - uses: actions/upload-artifact@v4
+      - if: github.ref != 'refs/heads/alex/modernization-unified'
+        uses: actions/upload-artifact@v4
         with:
           name: bfme-combined-gates-0.9-dev
           path: build/combined-gates/

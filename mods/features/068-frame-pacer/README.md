@@ -1,20 +1,17 @@
-# 068-frame-pacer — Qualified CPU-Saving Original-Cadence & Experimental 30 Hz QPC Pacer (BFME Modern 0.31)
+# 068 – Frame pacing
 
-Hook site: `RVA 0x0006BF42` inside `GameEngine::execute` (preserves
-`059-cadence-probe` sites `0x0006BF4A`, `0x0006BF50`, `0x0006BF6B`).
+The single inline observer at RVA `0x6BF42` runs after the original x86
+deadline calculation. ESI carries the computed millisecond limit. The detour
+replays the displaced store and preserves the flags used by the following
+conditional branch.
 
-Modes controlled by `BFME_MODERN_PACER` (automatically bypassed whenever
-`TheNetwork != NULL` at `0x012F7714` or when retail's frozen-clock flag at
-`0x012ED8B0` is non-zero):
+- Mode 0 is the default and does not wait or change timer resolution.
+- Mode 1 yields with `Sleep(1)` against the native deadline and leaves the
+  original loop to finish it. This keeps the original timing inputs. OS
+  scheduling can overshoot and actual CPU savings require measurement.
+- Mode 2 is experimental. It adds a 30 Hz QPC target only at native max FPS
+  30, limit 33, unity scale and zero frame adjustment. Clock failures and
+  excessive wait iterations return to the native loop.
 
-- **Mode `0` / unset (Default):** Completely dormant; 100% original retail
-  timing (~30.25–30.30 Hz from `(int)(1000.0f / 30.0f) = 33 ms`).
-- **Mode `1` (Qualified CPU-Saving Original-Cadence):** Calls
-  `timeBeginPeriod(1)` once and yields with `Sleep(1)` against retail's own
-  `bfme_timeGetTime()` (`0x00505750`) and `PreviousFrameTime` (`0x012ED518`)
-  until <= 2 ms remain before retail's `limit` ms deadline, then hands back to
-  retail's loop for the final 1–2 ms. Preserves 100% identical retail game speed
-  and `WW3D::Sync` animation speed while eliminating ~85% of CPU busy-wait spin.
-- **Mode `2` (Experimental 30.000 Hz QPC):** Integer Bresenham QPC deadline
-  accumulator for 60 Hz display synchronization (~0.85% slower tick than retail
-  33 ms; explicitly labeled experimental in the Launcher).
+Network and frozen-clock states bypass custom waiting. No mode issues
+additional updates or renders.

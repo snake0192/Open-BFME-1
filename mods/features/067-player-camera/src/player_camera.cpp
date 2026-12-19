@@ -35,7 +35,7 @@ extern "C" const int _fltused = 0;
 typedef char *(__cdecl *GetEnvFn)(const char *);
 typedef short (__stdcall *GetAsyncKeyFn)(Int);
 typedef Int (__stdcall *IsIconicFn)(Handle);
-typedef Handle (__stdcall *LoadLibraryAFn)(const char *);
+typedef Handle (__stdcall *GetModuleHandleAFn)(const char *);
 typedef void *(__stdcall *GetProcAddressFn)(Handle, const char *);
 typedef Handle (__stdcall *GetForegroundWindowFn)(void);
 
@@ -49,7 +49,7 @@ typedef void (__fastcall *SetZoomDefaultFn)(void *self, void *edx);
 #define c_getenv          (*(GetEnvFn *)0x013593FC)
 #define c_get_async_key   (*(GetAsyncKeyFn *)0x01358FE8)
 #define c_is_iconic       (*(IsIconicFn *)0x01359020)
-#define c_load_library_a  (*(LoadLibraryAFn *)0x01358E78)
+#define c_get_module_handle_a  (*(GetModuleHandleAFn *)0x01358DC8)
 #define c_get_proc_addr   (*(GetProcAddressFn *)0x01358DD8)
 
 // Verified retail singletons (data_rows.csv).
@@ -131,17 +131,19 @@ enum {
 static GetForegroundWindowFn s_get_foreground = 0;
 static int s_resolved_fg = 0;
 
-static int s_zoom_latched = 0;
+static unsigned char *s_zoom_view = 0;
+static unsigned char *s_zoom_data = 0;
 static unsigned char s_saved_zoom_limited = 1;
 static unsigned char s_saved_enforce_max = 1;
 static Real s_saved_clip_depth = 1.0f;
 
-static int s_scroll_latched = 0;
+static unsigned char *s_scroll_data = 0;
 static Real s_saved_scroll_h = 1.0f;
 static Real s_saved_scroll_v = 1.0f;
 static Real s_saved_scroll_e = 1.0f;
 
-static int s_keys_owned = 0;
+static unsigned char *s_keys_ui = 0;
+static unsigned int s_owned_key_mask = 0;
 static int s_home_down = 0;
 
 static UnsignedInt parse_uint_env(const char *name, UnsignedInt fallback)
@@ -175,7 +177,7 @@ static int is_window_foreground(void)
 		return 0;
 	if (!s_resolved_fg) {
 		s_resolved_fg = 1;
-		Handle user32 = c_load_library_a("user32.dll");
+		Handle user32 = c_get_module_handle_a("user32.dll");
 		if (user32 != 0)
 			s_get_foreground = (GetForegroundWindowFn)c_get_proc_addr(user32, "GetForegroundWindow");
 	}
@@ -218,40 +220,40 @@ static int gameplay_gates_clear(unsigned char *ui, unsigned char *view, unsigned
 
 static void restore_zoom_and_clip(unsigned char *view, unsigned char *gd)
 {
-	if (!s_zoom_latched)
-		return;
-	s_zoom_latched = 0;
-	if (view != 0)
+	if (view != 0 && view == s_zoom_view)
 		view[VIEW_ZOOM_LIMITED] = s_saved_zoom_limited;
-	if (gd != 0) {
+	if (gd != 0 && gd == s_zoom_data) {
 		gd[GD_ENFORCE_MAX_H] = s_saved_enforce_max;
 		*(Real *)(gd + GD_CLIP_DEPTH) = s_saved_clip_depth;
 	}
+	s_zoom_view = 0;
+	s_zoom_data = 0;
 }
 
 static void restore_scroll(unsigned char *gd)
 {
-	if (!s_scroll_latched)
-		return;
-	s_scroll_latched = 0;
-	if (gd != 0) {
+	if (gd != 0 && gd == s_scroll_data) {
 		*(Real *)(gd + GD_SCROLL_HORIZ) = s_saved_scroll_h;
 		*(Real *)(gd + GD_SCROLL_VERT) = s_saved_scroll_v;
 		*(Real *)(gd + GD_SCROLL_EDGE) = s_saved_scroll_e;
 	}
+	s_scroll_data = 0;
 }
+
+static const unsigned int camera_key_offsets[] = {
+	UI_ROTATE_LEFT, UI_ROTATE_RIGHT, UI_ZOOM_IN, UI_ZOOM_OUT
+};
 
 static void clear_owned_keys(unsigned char *ui)
 {
-	if (!s_keys_owned)
-		return;
-	s_keys_owned = 0;
-	if (ui != 0) {
-		ui[UI_ROTATE_LEFT] = 0;
-		ui[UI_ROTATE_RIGHT] = 0;
-		ui[UI_ZOOM_IN] = 0;
-		ui[UI_ZOOM_OUT] = 0;
+	if (ui != 0 && ui == s_keys_ui) {
+		for (unsigned int i = 0; i < 4; ++i) {
+			if (s_owned_key_mask & (1u << i))
+				ui[camera_key_offsets[i]] = 0;
+		}
 	}
+	s_keys_ui = 0;
+	s_owned_key_mask = 0;
 }
 
 // Hook at RVA 0x004413C5 inside InGameUI::update, immediately before retail
@@ -293,8 +295,10 @@ extern "C" __declspec(dllexport) void __cdecl player_camera_update(void *ui_ptr)
 
 	// 1. Extended Tactical Zoom Ceiling + Proportional Far Clip Plane.
 	if (zoom_pct > 100u || clip_pct > 100u) {
-		if (!s_zoom_latched) {
-			s_zoom_latched = 1;
+		if (s_zoom_view != view || s_zoom_data != gd) {
+			restore_zoom_and_clip(view, gd);
+			s_zoom_view = view;
+			s_zoom_data = gd;
 			s_saved_zoom_limited = view[VIEW_ZOOM_LIMITED];
 			s_saved_enforce_max = gd[GD_ENFORCE_MAX_H];
 			s_saved_clip_depth = *(Real *)(gd + GD_CLIP_DEPTH);
@@ -326,8 +330,8 @@ extern "C" __declspec(dllexport) void __cdecl player_camera_update(void *ui_ptr)
 
 	// 2. Scroll Speed Tuning.
 	if (scroll_pct != 100u) {
-		if (!s_scroll_latched) {
-			s_scroll_latched = 1;
+		if (s_scroll_data != gd) {
+			s_scroll_data = gd;
 			s_saved_scroll_h = *(Real *)(gd + GD_SCROLL_HORIZ);
 			s_saved_scroll_v = *(Real *)(gd + GD_SCROLL_VERT);
 			s_saved_scroll_e = *(Real *)(gd + GD_SCROLL_EDGE);
@@ -353,12 +357,14 @@ extern "C" __declspec(dllexport) void __cdecl player_camera_update(void *ui_ptr)
 	int zin = !ctrl && is_key_down(VK_PRIOR);
 	int zout = !ctrl && is_key_down(VK_NEXT);
 
-	if (rot_l || rot_r || zin || zout || s_keys_owned) {
-		ui[UI_ROTATE_LEFT] = (unsigned char)rot_l;
-		ui[UI_ROTATE_RIGHT] = (unsigned char)rot_r;
-		ui[UI_ZOOM_IN] = (unsigned char)zin;
-		ui[UI_ZOOM_OUT] = (unsigned char)zout;
-		s_keys_owned = (rot_l || rot_r || zin || zout) ? 1 : 0;
+	clear_owned_keys(ui);
+	const int keyboard_requests[] = { rot_l, rot_r, zin, zout };
+	for (unsigned int i = 0; i < 4; ++i) {
+		if (keyboard_requests[i] && !ui[camera_key_offsets[i]]) {
+			ui[camera_key_offsets[i]] = 1;
+			s_owned_key_mask |= 1u << i;
+			s_keys_ui = ui;
+		}
 	}
 
 	if (!ctrl) {

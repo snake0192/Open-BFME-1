@@ -842,19 +842,17 @@ def build_modern_gfx(pe, feature_dir, probe=False):
         (0x00920EA6, "8b0d94053401"),  # TextureFilterClass::_Init_Filters post-SetSamplerState
         (0x006D47BB, "8b0d94053401"),  # setTerrainTextureFilters pre-return (ESI=stage, BL=filter_mode)
         (0x0090863F, "8b4c24103bcb"),  # DX8Wrapper::Reset_Device post-Set_Default_Global_Render_States
-        (0x007A3B28, "8b8b48020000"),  # WaterRenderObjClass::drawSea post-SetSamplerState
         (0x007D6BF0, "83ec30538bd9"),  # ScreenHilightFilter::init entry
         (0x007DBA15, "83ec20568bf1"),  # W3DScreenSmokeGlowFilter::init post-SEH
         (0x007B983D, "8b0dc4be2b01"),  # W3DShadowHelperManager::ReAcquireResources pre-alloc
     ))
     return build_feature(pe, feature_dir / "src/modern_gfx.cpp", "modern_gfx_init_filter_stage", (
-        (0x00920EA6, "modern_gfx_init_filter_stage", ("edi",)),
-        (0x006D47BB, "modern_gfx_terrain_filter", ("esi", "ebx")),
-        (0x0090863F, "modern_gfx_post_reset", ()),
-        (0x007A3B28, "modern_gfx_water_filter", ("esi",)),
-        (0x007D6BF0, "modern_gfx_bloom_init", ()),
-        (0x007DBA15, "modern_gfx_bloom_init", ()),
-        (0x007B983D, "modern_gfx_shadow_buffers", ()),
+        (0x00920EA6, "modern_gfx_init_filter_stage", ("edi",), None, False, False, True),
+        (0x006D47BB, "modern_gfx_terrain_filter", ("esi", "ebx"), None, False, False, True),
+        (0x0090863F, "modern_gfx_post_reset", (), None, False, False, True),
+        (0x007D6BF0, "modern_gfx_bloom_init", (), None, False, False, True),
+        (0x007DBA15, "modern_gfx_bloom_init", (), None, False, False, True),
+        (0x007B983D, "modern_gfx_shadow_buffers", (), None, False, False, True),
     ), probe=probe)
 
 
@@ -866,10 +864,10 @@ def build_modern_display(pe, feature_dir, probe=False):
         (0x00908464, "68c4003401"),    # DX8Wrapper::Reset_Device pre-Reset
     ))
     return build_feature(pe, feature_dir / "src/modern_display.cpp", "modern_display_apply_borderless", (
-        (0x0005F42B, "modern_display_init_window", ("esi",)),
-        (0x0090B160, "modern_display_apply_borderless", ()),
-        (0x0090AF6E, "modern_display_apply_present_params", ()),
-        (0x00908464, "modern_display_reset_present_params", ()),
+        (0x0005F42B, "modern_display_init_window", ("esi",), None, False, False, True),
+        (0x0090B160, "modern_display_apply_borderless", (), None, False, False, True),
+        (0x0090AF6E, "modern_display_apply_present_params", (), None, False, False, True),
+        (0x00908464, "modern_display_reset_present_params", (), None, False, False, True),
     ), probe=probe)
 
 
@@ -879,8 +877,8 @@ def build_player_camera(pe, feature_dir, probe=False):
         (0x00742647, "8b0d6c072f01"),  # W3DView::setCameraTransform merge point (ESI = W3DView)
     ))
     return build_feature(pe, feature_dir / "src/player_camera.cpp", "player_camera_update", (
-        (0x004413C5, "player_camera_update", ("edi",)),
-        (0x00742647, "player_camera_fov_adjust", ("esi",)),
+        (0x004413C5, "player_camera_update", ("edi",), None, False, False, True),
+        (0x00742647, "player_camera_fov_adjust", ("esi",), None, False, False, True),
     ), probe=probe)
 
 
@@ -889,7 +887,7 @@ def build_frame_pacer(pe, feature_dir, probe=False):
         (0x0006BF42, "89150cd52e01"),  # GameEngine::execute pre-wait loop (EBX = engine, ESI = limit)
     ))
     return build_feature(pe, feature_dir / "src/frame_pacer.cpp", "modern_frame_pacer", (
-        (0x0006BF42, "modern_frame_pacer", ("ebx", "esi")),
+        (0x0006BF42, "modern_frame_pacer", ("ebx", "esi"), None, False, False, True),
     ), probe=probe)
 
 
@@ -979,7 +977,7 @@ UNSHIPPED = {
     "066-modern-display": (build_modern_display,
                            "opt-in borderless fullscreen windowed mode & hardware VSync control"),
     "065-modern-gfx": (build_modern_gfx,
-                       "opt-in 16x multi-stage/terrain/post-reset AF, water trilinear/AF, high-res bloom, 4x shadow buffers"),
+                       "opt-in 16x multi-stage/terrain/post-reset AF, high-res bloom, 4x shadow buffers"),
     "064-overlay-presentation": (build_overlay_presentation,
                                  "dormant overlay draw separation; requires 060"),
     "063-native-draw-dispatch": (build_native_draw_dispatch,

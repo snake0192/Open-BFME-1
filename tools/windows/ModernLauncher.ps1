@@ -146,7 +146,7 @@ try {
     $afItems = @('Aus', '2x (Retail)', '4x', '8x', '16x')
     $afBox = Add-Combo $tabGraphics 290 88 170 $afItems
 
-    $null = Add-Label $tabGraphics 'Bloom- & Leuchteffekt-Auflösung:' 20 128 260
+    $null = Add-Label $tabGraphics 'Bloom-Auflösung (experimentell):' 20 128 260
     $bloomItems = @('256 px (Original)', '512 px (Scharf)', '1024 px (Ultra)')
     $bloomBox = Add-Combo $tabGraphics 290 124 170 $bloomItems
 
@@ -154,7 +154,7 @@ try {
     $partItems = @('Standard (~1000 / 31%)', 'Ausgewogen (~1550 / 50%)', 'Hoch (~2000 / 66%)', 'Maximum (~3000 / 100%)')
     $partBox = Add-Combo $tabGraphics 290 160 240 $partItems
 
-    $shadowBufCheck = Add-Check $tabGraphics '4x Volumenschatten-Puffer (16.384 Vertices / 32.768 Indizes)' 20 202 440
+    $shadowBufCheck = Add-Check $tabGraphics '4x Volumenschatten-Puffer (experimentell)' 20 202 440
     $shadows3DCheck = Add-Check $tabGraphics '3D-Volumenschatten (Custom: 3DShadows)' 20 232 340
     $shadows2DCheck = Add-Check $tabGraphics '2D-Schattendecals (Custom: 2DShadows)' 380 232 340
     $terrainLightCheck = Add-Check $tabGraphics 'Terrain-Beleuchtung & Lightmaps (TerrainLighting)' 20 262 340
@@ -164,7 +164,7 @@ try {
 
     $gfxHint = Add-Label $tabGraphics (
         "Hinweis: Bei Custom werden alle Einzeloptionen direkt über den nativen BFME-Pfad (TextureReduction=100 = volle Texturen)`r`n" +
-        "und die 065-modern-gfx Hooks (Terrain-AF, Wasser-Trilinear/AF, Post-Reset-AF, Bloom, 4x Schattenpuffer) ohne Konflikte kombiniert."
+        "und die 065-modern-gfx Hooks (Terrain-AF, Post-Reset-AF, Bloom, 4x Schattenpuffer) kombiniert."
     ) 20 328 720 44
     $gfxHint.ForeColor = [Drawing.Color]::DimGray
 
@@ -197,12 +197,12 @@ try {
     $fovItems = @('Original 4:3 (Hor+ Aus)', '90%', '100% (Standard Hor+)', '105%', '110%', '115%', '120%')
     $fovBox = Add-Combo $tabCamera 310 180 220 $fovItems
 
-    $freecamCheck = Add-Check $tabCamera 'Erweiterte Tastatur-Kamera aktivieren (12-Gate-geschützt, nur Kampagne/Gefecht)' 20 228 660
+    $freecamCheck = Add-Check $tabCamera 'Erweiterte Tastatur-Kamera aktivieren (Kampagne/Gefecht)' 20 228 660
 
     $camHint = Add-Label $tabCamera (
         "Tasten (bei aktivierter Tastatur-Kamera):  [ / ] Drehen  |  , / . Neigen  |  BildAuf / BildAb Zoom  |  Pos1 Kamera-Reset`r`n" +
-        "Sicherheit: 067-player-camera prüft 12 Engine-Gates (kein Eingriff in Zwischensequenzen, Letterbox, Skript-Kamerafahrten,`r`n" +
-        "Modals, Replays oder Multiplayer). Maus-Unprojection und Einheiten-Auswahl bleiben exakt synchron."
+        "Die Tastaturkamera prüft u. a. Letterbox, Skript-Kamerafahrten und modale Fenster.`r`n" +
+        "Bitte Mausauswahl und Kameragrenzen bei geändertem Sichtfeld im Spiel prüfen."
     ) 20 264 720 74
     $camHint.ForeColor = [Drawing.Color]::DimGray
 
@@ -210,14 +210,14 @@ try {
     $null = Add-Label $tabPerf 'Zeitsteuerung / Frame-Pacing:' 20 22 220
     $pacerItems = @(
         'Original-Zeitsteuerung (Retail, 100% unverändert)',
-        'CPU-schonend (Original-Takt 33 ms, kein Busy-Wait)',
-        'Experimentell: 30,000 Hz QPC (60-Hz-Synchron, ~0,85% langsamer)'
+        'CPU-schonend (native Wartefrist)',
+        'Experimentell: QPC-Ziel 30,000 Hz'
     )
     $pacerBox = Add-Combo $tabPerf 246 18 486 $pacerItems
 
     $pacerHint = Add-Label $tabPerf (
         "Hinweis: Alle Pacing-Modi schalten sich im Multiplayer (TheNetwork != NULL) automatisch ab.`r`n" +
-        "CPU-schonend behält den exakten Retail-33-ms-Takt (~30,25 Hz) bei und eliminiert den 100%-CPU-Busy-Wait."
+        "CPU-schonend verwendet die native Wartefrist. Windows kann beim Schlafen überziehen."
     ) 20 52 712 36
     $pacerHint.ForeColor = [Drawing.Color]::DimGray
 

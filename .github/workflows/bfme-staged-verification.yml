@@ -315,8 +315,8 @@ jobs:
                   assert cave.VirtualAddress <= target < cave.VirtualAddress + cave.Misc_VirtualSize
                   if site not in (0x6bc2b, 0x6bc39):
                       assert image.get_data(target, 3) == bytes.fromhex("609cfc")
-              # Verify all 14 C++ modern detour sites (065, 066, 067, 068) point into .bfmemod with pushad/pushfd/cld.
-              for site in (0x920ea6, 0x6d47bb, 0x90863f, 0x7a3b28, 0x7d6bf0, 0x7dba15, 0x7b983d, 0x05f42b, 0x90b160, 0x90af6e, 0x908464, 0x4413c5, 0x742647, 0x06bf42):
+              # Verify all 13 C++ modern detour sites (065, 066, 067, 068) point into .bfmemod with pushad/pushfd/cld.
+              for site in (0x920ea6, 0x6d47bb, 0x90863f, 0x7d6bf0, 0x7dba15, 0x7b983d, 0x05f42b, 0x90b160, 0x90af6e, 0x908464, 0x4413c5, 0x742647, 0x06bf42):
                   jump = image.get_data(site, 5)
                   assert jump[0] == 0xe9, hex(site)
                   target = site + 5 + struct.unpack("<i", jump[1:])[0]
@@ -404,24 +404,6 @@ jobs:
           ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern031-unified -Control inputs/baselines/bfme1/workshop-vanilla-1.03/files
       - name: Confirm baseline and reconstruction remain unchanged
         run: git diff --exit-code -- game targets/game/reverse inputs/baselines mods/dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bfme-combined-gates-0.9-dev
-          path: build/combined-gates/
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bfme-horplus-control-0.9-dev
-          path: build/fps-control/
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bfme-no-horplus-control-0.9-dev
-          path: build/no-horplus/
-          if-no-files-found: error
-          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: bfme-modern031-unified

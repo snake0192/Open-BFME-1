@@ -6,14 +6,41 @@ Updated 2026-12-19. Branch `alex/modernization-unified` (integrating `alex/moder
 
 Integrates the audited native engine upgrades from `0.30-Gemini` (`065-modern-gfx`, `066-modern-display`, `067-player-camera`, redesigned `068-frame-pacer`) with the legally clean **BFMD1 delta distribution**, **ANSI/Unicode isolated profile** (`069-unified-profile` -> `%APPDATA%\BFME-Modern-031`), **non-overwriting save/options import**, **native Custom LOD + ScrollFactor + Ultrawide** options, and **Windows delta/rollback verification** from `0.30-Codex`.
 
-Key bugs caught and fixed during the 0.31 technical audit:
-1. **`Options.ini` `TextureReduction` inversion fix:** Verified in `BfmeConv1148.cpp` that `TextureReduction = 100` produces reduction level `0` (full native textures), whereas `0` produced quarter-resolution textures.
-2. **`Options.ini` `MaxParticleCount` slider scale fix:** Verified in `OptionPreferences_getParticleCap_Thunk.cpp` that the INI key is a `0..100` slider (`val * 29 + 100`), fixing `1500/2000/3000` clamping to `100` (`3000`).
-3. **Terrain AF clobber fix (`065-modern-gfx`, `0x006D47BB`):** Retail `setTerrainTextureFilters` hardcoded `D3DSAMP_MAXANISOTROPY = 2` on every terrain pass; now restores GPU-clamped `4x/8x/16x` AF whenever retail `filter_mode` is active.
-4. **Post-`Reset_Device` AF restore (`065-modern-gfx`, `0x0090863F`):** Direct3D 9 resets sampler `MAXANISOTROPY` to `1` on `Reset()`; now restored across stages `0..7` after Alt+Tab or resolution changes.
-5. **`Reset_Device` borderless hardening (`066-modern-display`, `0x00908464`):** Avoids firing redundant `SetWindowPos`/`WM_SIZE` inside `Reset_Device` when borderless window chrome is already stripped.
-6. **Audited `068-frame-pacer` redesign (`0x0006BF42`):** Added automatic bypass when `TheNetwork != NULL` (`0x012F7714`) or clock-frozen (`0x012ED8B0 != 0`). Separated **Mode 0 (Original retail, default)**, **Mode 1 (Qualified CPU-saving original 33 ms cadence via `bfme_timeGetTime` + `Sleep(1)` — 100% identical game & `WW3D::Sync` animation speed, ~85% less CPU spin)**, and **Mode 2 (Experimental 30.000 Hz QPC Bresenham, ~0.85% slower than retail 33 ms)**.
-7. **Delta-only distribution (`create_unified_delta.py`):** Ships ~51 KB of verified `BFMD1` deltas (`lotrbfme.exe.delta` + `apt-options.big.delta`) with `Payload.json` SHA-256 verification and automatic rollback, shipping zero copyrighted retail EXE/APT bytes.
+### Independent qualification
+
+The audit compares the common 0.29 base `b8a3896a`, Codex `fab7fced`,
+Gemini `e8416649` and Unified `650e7f79`. Codex contributed install/profile
+isolation, delta distribution, save import and launcher controls. Gemini
+contributed native graphics, display, camera and pacing hooks. Unified combines
+these and corrects the native Custom LOD inputs. The pinned initial run
+[50470592198](https://github.com/snake0192/Open-BFME-1/actions/runs/50470592198)
+passed all eight jobs. It is the pre-audit reference.
+
+- **P1 distribution:** Kept EXE/APT control builds in CI and removed their
+  uploads from the Unified staging workflow. The manual combined-gate
+  workflow skips its raw control upload on Unified. Historical artifacts
+  remain present and require separate repository-owner review.
+- **P1 installation:** Validates an existing Basis before reuse and rejects
+  a destination within the source. Update keeps the previous rollback until
+  the new payload and metadata are committed. Injected metadata failure
+  restores both the live payload and the previous rollback.
+- **P1 native state:** 065–068 now save x87/SSE, general registers, flags and
+  LastError through the existing shim. Reset/CreateDevice set VSync without
+  repositioning the window. Camera restore only touches matching live object
+  identities and releases only keyboard flags it acquired.
+- **P1 graphics:** Shadow expansion skips a pre-existing smaller vertex
+  buffer. Bloom requires known texture capabilities. Water retains the native
+  sampler path since the outgoing state/cache contract of the added writes
+  was unproven. Native soft-water edges remain available.
+- **P2 time:** Mode 0 stays default including graphics presets. Mode 1 uses
+  ESI's original per-iteration limit and the native clock. Mode 2 only
+  schedules for the unscaled 30 setting, native 33 ms and zero adjustment.
+  QPC failure/stall clears the deadline and returns to the original loop.
+  Neither changes timer resolution. No real CPU saving or exact live cadence
+  has been established.
+- **Windows qualification pending:** Actual GUI, gameplay, reset and
+  shader/viewport behavior need the bundled Windows play test. Additional
+  native frames stay dormant. See the launcher guide and render evidence.
 
 ## 0.30-Gemini comprehensive modernization (reference)
 

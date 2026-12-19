@@ -19,14 +19,11 @@
 //    DX8Wrapper::Reset_Device after Set_Default_Global_Render_States). Direct3D9
 //    resets all sampler D3DSAMP_MAXANISOTROPY states to 1 on Reset(), and retail
 //    does not call _Init_Filters again. Re-applies clamped AF across stages 0..7.
-// 4. Water Trilinear + Anisotropic Filtering (RVA 0x007A3B28 inside
-//    WaterRenderObjClass::drawSea). Retail forces D3DSAMP_MIPFILTER = POINT and
-//    LINEAR min/mag on water stage 0.
-// 5. High-Resolution Bloom/Glow Render Targets (RVAs 0x007D6BF0 and 0x007DBA15,
+// 4. High-Resolution Bloom/Glow Render Targets (RVAs 0x007D6BF0 and 0x007DBA15,
 //    ScreenHilightFilter::init and W3DScreenSmokeGlowFilter::init). Retail
 //    hardcodes g_bfmeDefaultCU/g_bfmeCurrentCU size = 256; bfmeHighlightApply
 //    dynamically computes 1.0f / size.
-// 6. Expanded Volumetric Shadow Dynamic Buffers (RVA 0x007B983D inside
+// 5. Expanded Volumetric Shadow Dynamic Buffers (RVA 0x007B983D inside
 //    W3DShadowHelperManager::ReAcquireResources). Expands SHADOW_VERTEX_SIZE
 //    (4096 -> 16384) and SHADOW_INDEX_SIZE (8192 -> 32768) within D3DFMT_INDEX16
 //    bounds (256 KB VRAM total; verified zero fixed-size CPU arrays).
@@ -57,6 +54,7 @@ typedef long (__stdcall *SetSamplerStateFn)(void *device, UnsignedInt stage, Uns
 // Verified volumetric shadow dynamic buffer capacities (W3DVolumetricShadow.cpp).
 #define g_shadow_vertex_size (*(Int *)0x012BBEC0)
 #define g_shadow_index_size  (*(Int *)0x012BBEC4)
+#define g_shadow_vertex_buffer (*(void **)0x01306F1C)
 
 enum {
 	// D3DCAPS9 offsets inside DX8Caps (Caps begins at DX8Caps + 0x08).
@@ -205,30 +203,6 @@ extern "C" __declspec(dllexport) void __cdecl modern_gfx_post_reset(void)
 		set_sampler(device, stage, D3DSAMP_MAXANISOTROPY, aniso);
 }
 
-// Hook at RVA 0x007A3B28 inside WaterRenderObjClass::drawSea, immediately after
-// retail sets stage 0 MIP=POINT, MIN=LINEAR, MAG=LINEAR. ESI holds D3DDevice.
-extern "C" __declspec(dllexport) void __cdecl modern_gfx_water_filter(void *device)
-{
-	if (device == 0)
-		return;
-	UnsignedInt requested = parse_uint_env("BFME_MODERN_AF");
-	UnsignedInt aniso = effective_anisotropy(requested);
-	if (aniso == 0)
-		return;
-	unsigned char *caps = g_current_caps;
-	if (caps == 0)
-		return;
-
-	UnsignedInt filter_caps = read_u32(caps, CAPS_TEXTURE_FILTER_CAPS);
-	if (filter_caps & FILTERCAP_MIPFLINEAR)
-		set_sampler(device, 0u, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
-	if (filter_caps & FILTERCAP_MINFANISOTROPIC)
-		set_sampler(device, 0u, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC);
-	if (filter_caps & FILTERCAP_MAGFANISOTROPIC)
-		set_sampler(device, 0u, D3DSAMP_MAGFILTER, D3DTEXF_ANISOTROPIC);
-	set_sampler(device, 0u, D3DSAMP_MAXANISOTROPY, aniso);
-}
-
 // Hook at RVA 0x007D6BF0 (ScreenHilightFilter::init) and 0x007DBA15
 // (W3DScreenSmokeGlowFilter::init) before CreateTexture reads cu->f[3].
 extern "C" __declspec(dllexport) void __cdecl modern_gfx_bloom_init(void)
@@ -238,7 +212,9 @@ extern "C" __declspec(dllexport) void __cdecl modern_gfx_bloom_init(void)
 		return;
 
 	unsigned char *caps = g_current_caps;
-	if (caps != 0) {
+	if (caps == 0)
+		return;
+	{
 		UnsignedInt max_w = read_u32(caps, CAPS_MAX_TEXTURE_WIDTH);
 		UnsignedInt max_h = read_u32(caps, CAPS_MAX_TEXTURE_HEIGHT);
 		UnsignedInt max_dim = max_w < max_h ? max_w : max_h;
@@ -258,6 +234,9 @@ extern "C" __declspec(dllexport) void __cdecl modern_gfx_bloom_init(void)
 extern "C" __declspec(dllexport) void __cdecl modern_gfx_shadow_buffers(void)
 {
 	if (parse_uint_env("BFME_MODERN_SHADOW_BUF") != 1u)
+		return;
+	// ReAcquireResources reuses a non-null vertex buffer without resizing it.
+	if (g_shadow_vertex_buffer != 0 && g_shadow_vertex_size < MODERN_SHADOW_VERTEX_SIZE)
 		return;
 	if (g_shadow_vertex_size < MODERN_SHADOW_VERTEX_SIZE)
 		g_shadow_vertex_size = MODERN_SHADOW_VERTEX_SIZE;

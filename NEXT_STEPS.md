@@ -8,6 +8,22 @@ non-overwriting savegame import, and five audited native engine features
 (`065-modern-gfx`, `066-modern-display`, `067-player-camera`, `068-frame-pacer`,
 `069-unified-profile`).
 
+The independent audit keeps version 0.31. The next acceptance step is the
+single walkthrough in `tools/windows/Launcher-031-Unified.md`. Start in
+original timing. Check Moria script cameras, edge-of-view picking, a large
+battle, save/load, and Alt+Tab. Alt+Tab alone does not establish a successful
+reset. Check optional Bloom and larger shadow buffers for clipping, sampling
+or recreation artifacts. Compare the CPU-saving mode independently before
+claiming a timing or CPU benefit. Real BFME gameplay is still pending.
+
+If G-01/G-02/G-03 reproduce, use the local Asset-Diagnose report. For G-01
+record the exact building and construction state and the associated drawable
+and W3D material/effect references. For G-02 capture effective Moria Gandalf
+Object/ChildObject, FXList, ParticleSystem and material/texture origins. For
+G-03 capture the effective Moria Aragorn attack AnimationState, speed range,
+WeaponSet/Weapon timing and W3D clip metadata. Keep original archives local.
+
+Review historic raw control artifacts separately with the repository owner.
 Next validation on real Windows hardware:
 1. Run the bundled Windows test guide (`Launcher-031-Unified.md`) across delta
    install, profile/save import, Moria (Gandalf & Aragorn), camera/zoom/FOV,

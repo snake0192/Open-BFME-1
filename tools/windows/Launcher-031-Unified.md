@@ -1,9 +1,8 @@
 # BFME Modern 0.31 – Unified Edition (Windows-Anleitung)
 
-Diese Ausgabe vereint die geprüften Verbesserungen aus **0.30-Codex** und
-**0.30-Gemini** in einem einzigen Launcher mit rechtlich sauberer
-**Delta-Distribution** (keine urheberrechtlich geschützten Original-EXE- oder
-APT-Dateien im Download-Paket) und vollständig isoliertem Spielprofil.
+Diese Ausgabe kombiniert den Unified Launcher, die nativen Modernisierungen
+und ein isoliertes Spielprofil. Das Paket enthält BFMD1-Deltas. Die EXE und das
+APT-Archiv werden lokal aus den per SHA256 geprüften 1.03-Dateien rekonstruiert.
 
 ## Schnellstart
 
@@ -38,35 +37,52 @@ APT-Dateien im Download-Paket) und vollständig isoliertem Spielprofil.
     glatte Wasserkanten, Hitzeeffekte und dynamisches LOD.
   - Echte **4x / 8x / 16x anisotrope Filterung** (GPU-geklemmt) auf allen
     8 Texturstufen **inkl. 0.31-Terrain-Fix** (`setTerrainTextureFilters` kappt
-    nicht mehr auf 2x), **Wasser-Trilinear/AF** und **0.31-Post-Device-Reset-Restore**
-    (AF bleibt nach Alt+Tab und Auflösungswechsel erhalten).
-  - Hochauflösender Bloom & Smoke-Glow (**512 px / 1024 px** statt 256 px).
-  - **4x Volumenschatten-Puffer** (`16.384` Vertices / `32.768` Indizes, 256 KB VRAM)
+    nicht mehr auf 2x) und Wiederanwendung der AF-Stufe auf dem erfolgreichen
+    Reset-Pfad. Wasser verwendet die nativen Sampler-Einstellungen. Glatte
+    Wasserkanten bleiben separat verfügbar.
+  - Experimenteller hochauflösender Bloom & Smoke-Glow (**512 px / 1024 px** statt 256 px).
+  - **Experimentelle 4x Volumenschatten-Puffer** (`16.384` Vertices / `32.768` Indizes, 256 KB VRAM)
     gegen Schattenabbrüche in großen Schlachten.
 - **Anzeige (`066-modern-display`):**
   - 16:9, **21:9 Ultrawide** (`2560x1080`, `3440x1440`, `3840x1600`) und 4K (`3840x2160`).
-  - **Rahmenloses Vollbild** (sofortiges Alt+Tab ohne D3D9-Device-Loss), Vollbild
+  - **Rahmenloses Vollbild** (Alt+Tab im Fenstermodus), Vollbild
     und Fenstermodus.
   - Hardware-**VSync** (`An` / `Aus` / `Standard`) ohne unnötige Fenster-Resets.
   - Optionales Überspringen der Startvideos.
 - **Kamera & Steuerung (`067-player-camera` + `040-horplus` + native `ScrollFactor`):**
   - Erweitertes taktisches Zoom-Limit (`100%–175%`) mit proportionaler Sichtweite
-    (`100%–250%`), **12-Gate-geschützt** (kein Eingriff in Skripte, Letterbox,
-    Zwischensequenzen, Modals, Replays oder Multiplayer).
+    (`100%–250%`), mit Filtern für Spielmodus, Letterbox, Skriptzustand und UI.
   - Native Scroll-Profile (`Ruhig 25`, `Normal 50`, `Schnell 75`) + optionale
     Live-Feinabstimmung.
-  - Konfigurierbares **Hor+ Sichtfeld** (`Original 4:3` oder `90%–120%`) bei
-    synchroner Maus-Auswahl.
+  - Konfigurierbares **Hor+ Sichtfeld** (`Original 4:3` oder `90%–120%`) (Maus-Auswahl im Spiel prüfen).
   - Live-Tastaturkamera (opt-in): `[`/`]` Drehen, `,`/`.` Neigen,
     `Bild↑`/`Bild↓` Zoom, `Pos1` Reset.
 - **Performance & Zeitsteuerung (`068-frame-pacer`):**
   - **Original-Zeitsteuerung (Standard):** 100 % unveränderter Retail-Takt (~30,25 Hz).
-  - **CPU-schonend (Original-Takt 33 ms):** Identische Retail-Spiel- und
-    Animationsgeschwindigkeit (~30,25 Hz), eliminiert den ~100-%-CPU-Busy-Wait
-    via `timeBeginPeriod(1)` + `Sleep(1)`. Automatische Abschaltung im Multiplayer.
-  - **Experimentell: 30,000 Hz QPC:** Exakte 30,000-Hz-Deadlines für 60-Hz-Monitore
-    (~0,85 % langsamer als Retail-33-ms-Takt, im Multiplayer automatisch deaktiviert).
+  - **CPU-schonend:** Verwendet die native Wartefrist und gibt CPU-Zeit mit
+    `Sleep(1)` ab. Windows kann beim Schlafen überziehen. Der reale CPU-Effekt
+    ist offen.
+  - **Experimentell: QPC-Ziel 30,000 Hz:** Nur im qualifizierten unskalierten
+    Timing-Fall. Das ist ein Zielwert. Netzwerk und eingefrorene Uhr umgehen
+    beide zusätzlichen Wartepfade.
 - **G-01 / G-02 / G-03 Lokale Asset-Diagnose:**
   - Ein Klick auf **G-01/02/03 Asset-Diagnose** im Tab *Performance & Verwaltung*
     erfasst die lokalen Archiv- und INI-Hinweise aus deiner legalen Installation
     als JSON-Bericht im Diagnoseordner.
+
+
+## Gebündelter Windows-Spieltest
+
+1. Paketprüfsummen prüfen, Launcher öffnen und aus der unveränderten 1.03-Quelle
+   installieren oder die vorhandene Unified-Kopie aktualisieren. Einen Moria-
+   Spielstand importieren und den Original-Zeitmodus wählen.
+2. In Moria scrollen, drehen, zoomen, Einheiten am Bildrand auswählen und eine
+   Skriptkamera beobachten. Gandalf und Aragorn im Kampf kurz anschauen.
+   Speichern, laden und ins Gefecht wechseln.
+3. In einer größeren Schlacht im Fenster oder randlos testen. Auf Schatten,
+   Wasser, Terrain und Bloom achten. Alt+Tab durchführen. Falls ein
+   Auflösungswechsel möglich ist, danach die Filterung erneut ansehen.
+4. Bei Auffälligkeiten die genaue Szene, Auflösung und das verwendete Profil
+   notieren. Bei Grafikfehlern optional die lokale Asset-Diagnose ausführen und
+   nur den geprüften Bericht teilen. CPU-schonend und QPC sind optionale
+   Vergleichsläufe. Original ist der Modus für die Erstabnahme.

@@ -65,6 +65,23 @@ try {
     if (!$rejected) { throw 'Tampered delta update accepted' }
     Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
 
+    # Failed metadata publication must preserve both the current game and the earlier backup.
+    $previousBackup = (Get-FileHash -LiteralPath (Join-Path $managed 'Rueckfall/lotrbfme.exe')).Hash
+    $writeJson = ${function:Write-ModernJson}
+    $rejected = $false
+    try {
+        function Write-ModernJson([string]$Path, $Value) { throw 'Injected metadata failure' }
+        try { Update-ModernPayload $Package $managed }
+        catch { $rejected = $_.Exception.Message -eq 'Injected metadata failure' }
+    } finally {
+        ${function:Write-ModernJson} = $writeJson
+    }
+    if (!$rejected) { throw 'Metadata failure was not propagated' }
+    Assert-ModernPayload (Join-Path $managed 'Spiel') (Read-ModernHashes $managed)
+    if ((Get-FileHash -LiteralPath (Join-Path $managed 'Rueckfall/lotrbfme.exe')).Hash -ne $previousBackup) {
+        throw 'Metadata failure replaced the earlier rollback backup'
+    }
+
     # 8. Rollback restore & re-update cycle
     Restore-ModernRollback $managed
     if ((Get-FileHash -LiteralPath (Join-Path $managed 'Spiel/lotrbfme.exe') -Algorithm SHA256).Hash -ne $originalExeHash) {

@@ -1,3 +1,35 @@
+## 0.31 independent qualification
+
+- `0x6BEF7–0x6BF15` computes the native limit from `[EBX+8]`,
+  `[0x12A72A4]` and the integer pointed to by `[0x12A7244]`. At
+  `0x6BF42` ESI holds the result, the displaced instruction stores EDX,
+  and the following JAE uses the existing comparison flags. Mode 1
+  delays against this dynamic limit. Mode 2 bypasses nonstandard timing.
+- The six installed 065 hooks cover filter initialisation, terrain, the
+  successful reset tail, two glow initialisers and shadow reacquisition.
+  The water site `0x7A3B28` keeps its retail instructions. The installed-PE
+  fixture covers stages 0–7, cap clamping, terrain filtering, the reset
+  compare and selected allocation inputs. It does not exercise a GPU.
+- Shadow reacquisition reads the index capacity at `0x7B983D` and branches
+  around vertex creation when VA `0x01306F1C` is non-null. Enlarging the
+  global bound in that case would mismatch the live allocation. Dynamic
+  mesh rollover uses the same globals. Index16 can represent the expanded
+  16,384 vertices. Driver allocation and reset re-acquisition remain
+  Windows checks.
+- Retail highlight init reads the current CU size into the object and uses
+  it for both textures. This establishes allocation dimensions, with shader
+  sampling, viewport matching and complete reset coverage still open.
+- 066 reset updates only PresentationInterval. Windows style/position changes
+  stay in the window/device-setup hooks. 067 gates the interactive mutations
+  on the game mode and the concrete UI, client, window manager and view
+  fields. Pointer matching prevents writing a backup into a different object.
+  Address reuse, pause behavior, culling and accurate picking need runtime
+  evidence. Native ScrollFactor and optional fine scaling both contribute.
+- 069 executes both ANSI and UTF-16 profile-leaf detours in the installed
+  PE fixture. The launcher uses the same leaf. PowerShell verifies delta
+  installation, tampering, profile import and rollback. Real Windows
+  gameplay and driver behavior have separate acceptance criteria.
+
 # BFME Modern 0.9-dev render boundaries
 
 Reproduce from the repository root with Python 3 and tools/requirements.txt.
