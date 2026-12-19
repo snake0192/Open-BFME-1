@@ -28,6 +28,15 @@ function Get-PlainTree([string]$Path) {
     }
 }
 
+function Get-ModernTreeSizeBytes([string]$Path) {
+    if (![IO.Directory]::Exists($Path)) { return 0L }
+    [long]$total = 0L
+    foreach ($item in @(Get-PlainTree $Path)) {
+        if (!$item.PSIsContainer) { $total += [long]$item.Length }
+    }
+    $total
+}
+
 function Write-ModernJson([string]$Path, $Value) {
     Assert-PlainPath $Path
     $temp = $Path + '.' + [Guid]::NewGuid().ToString('N')
@@ -685,7 +694,7 @@ function Get-ModernReports([string]$Folder) {
 }
 
 function Remove-OldModernReports([string]$Folder) {
-    foreach ($item in Get-ModernReports $Folder | Select-Object -Skip 5) {
+    foreach ($item in @(Get-ModernReports $Folder | Select-Object -Skip 5)) {
         Assert-PlainPath $item.FullName
         $raw = [IO.Path]::ChangeExtension($item.FullName, '.jsonl')
         Assert-PlainPath $raw

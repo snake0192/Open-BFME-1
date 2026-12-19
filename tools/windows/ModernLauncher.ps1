@@ -1,4 +1,5 @@
-﻿Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+﻿param([switch]$SelfTest)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
 
 $root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.31-Unified'
@@ -65,7 +66,10 @@ try {
         $b.Size = New-Object Drawing.Size($W, $H)
         $b.Add_Click({
             try { & $Action }
-            catch { [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'BFME Modern 0.31') }
+            catch {
+                if ($SelfTest) { throw }
+                [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'BFME Modern 0.31')
+            }
         }.GetNewClosure())
         $Parent.Controls.Add($b)
         $b
@@ -91,7 +95,7 @@ try {
         'Original (Klassisch)', 'Modern Ausgewogen', 'Modern Hoch', 'Modern Ultra', 'Große Schlachten'
     )
     $profileBox.SelectedItem = if ($profileBox.Items.Contains($settings.Profile)) { $settings.Profile } else { 'Modern Hoch' }
-    $null = Add-Button $form 'Profil anwenden' 336 68 136 {
+    $applyProfileBtn = Add-Button $form 'Profil anwenden' 336 68 136 {
         $selected = [string]$profileBox.SelectedItem
         $preset = Get-ModernProfilePreset $selected
         Apply-SettingsToUI $preset
@@ -389,6 +393,7 @@ try {
     function Save-Settings {
         $script:settings = Read-SettingsFromUI
         Write-ModernJson $settingsPath $script:settings
+        $script:settings
     }
 
     # --- Bottom Bar: Play, Save & Status ---
@@ -396,28 +401,18 @@ try {
     $status.ForeColor = [Drawing.Color]::DarkSlateGray
 
     function Refresh-Storage {
-        $bytes = 0L
-        $backupBytes = 0L
-        if (Test-Path -LiteralPath $root) {
-            $all = @(Get-PlainTree $root | Where-Object { !$_.PSIsContainer })
-            $bytes = ($all | Measure-Object Length -Sum).Sum
-            if ($null -eq $bytes) { $bytes = 0L }
-            $backupDir = Join-Path $root 'Rueckfall'
-            if (Test-Path -LiteralPath $backupDir) {
-                $b = (@(Get-PlainTree $backupDir | Where-Object { !$_.PSIsContainer }) | Measure-Object Length -Sum).Sum
-                if ($null -ne $b) { $backupBytes = $b }
-            }
-        }
+        $bytes = Get-ModernTreeSizeBytes $root
+        $backupBytes = Get-ModernTreeSizeBytes (Join-Path $root 'Rueckfall')
         $installedText = if (Test-Path -LiteralPath (Join-Path $root 'Spielstand.json')) { 'Installiert (0.31-Unified)' } else { 'Noch nicht eingerichtet' }
         $status.Text = "$installedText  |  Speicher: $(Format-SizeBytes $bytes)  |  Rückfall: $(Format-SizeBytes $backupBytes)"
     }
 
     $playBtn = Add-Button $form 'Spielen (BFME Modern 0.31)' 16 530 240 {
         Assert-GameStopped
-        Save-Settings
+        $current = Save-Settings
         if (!(Test-Path -LiteralPath $game)) {
-            if (!$settings.Source) { throw 'Bitte zuerst den Original-1.03-Spielordner auswählen.' }
-            Install-ModernCopy $settings.Source $root $PSScriptRoot
+            if (!$current.Source) { throw 'Bitte zuerst den Original-1.03-Spielordner auswählen.' }
+            Install-ModernCopy $current.Source $root $PSScriptRoot
         }
         if (!(Test-Path -LiteralPath (Join-Path $root 'Spielstand.json'))) {
             Update-ModernPayload $PSScriptRoot $root
@@ -432,9 +427,9 @@ try {
         Assert-PlainPath $profileDir
         New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
         $optionsPath = Join-Path $profileDir 'Options.ini'
-        Set-ModernOptionsFile $optionsPath $settings
+        Set-ModernOptionsFile $optionsPath $current
 
-        $launch = Get-ModernLaunchEnvironment $settings
+        $launch = Get-ModernLaunchEnvironment $current
         $id = [Guid]::NewGuid().ToString('N')
         $log = Join-Path $reports "Lauf-$id.jsonl"
         $savedEnv = @{}
@@ -448,12 +443,12 @@ try {
             foreach ($k in $launch.Environment.Keys) {
                 [Environment]::SetEnvironmentVariable($k, $launch.Environment[$k], 'Process')
             }
-            [Environment]::SetEnvironmentVariable('BFME_CADENCE_PATH', $(if ($settings.Diagnose) { $log } else { $null }), 'Process')
+            [Environment]::SetEnvironmentVariable('BFME_CADENCE_PATH', $(if ($current.Diagnose) { $log } else { $null }), 'Process')
             $arguments = if ($launch.UseWindowArg) { @{ ArgumentList='-win' } } else { @{} }
             $processStartUtc = [DateTime]::UtcNow.ToString('o')
             $process = Start-Process -FilePath (Join-Path $game 'lotrbfme.exe') -WorkingDirectory $game @arguments -PassThru
             $process.WaitForExit()
-            if ($settings.Diagnose) {
+            if ($current.Diagnose) {
                 $analysis = $null; $analysisError = $null; $analysisStderr = $null; $retainedLog = $null; $rawSha256 = $null
                 if (Test-Path -LiteralPath $log) {
                     $python = Find-ModernPython
@@ -469,8 +464,8 @@ try {
                     Exitcode=$process.ExitCode; Auswertung=$analysis; Fehler=$analysisError
                     StandardError=$analysisStderr; Rohdaten=$retainedLog; Version=$ModernVersion
                     DiagnoseEXE=$diagnosticIdentity; ProzessID=$process.Id; ProzessStartUtc=$processStartUtc
-                    RohdatenSha256=$rawSha256; StartvideosUebersprungen=$settings.SkipIntro
-                    Anzeigemodus=$settings.DisplayMode; PacerModus=$settings.PacerMode
+                    RohdatenSha256=$rawSha256; StartvideosUebersprungen=$current.SkipIntro
+                    Anzeigemodus=$current.DisplayMode; PacerModus=$current.PacerMode
                 }
                 Remove-OldModernReports $reports
             }
@@ -487,8 +482,8 @@ try {
     } 36
     $playBtn.Font = New-Object Drawing.Font('Segoe UI', 9.5, [Drawing.FontStyle]::Bold)
 
-    $null = Add-Button $form 'Einstellungen speichern' 268 530 180 {
-        Save-Settings
+    $saveBtn = Add-Button $form 'Einstellungen speichern' 268 530 180 {
+        $null = Save-Settings
         $status.Text = 'Einstellungen gespeichert.'
     } 36
 
@@ -496,8 +491,29 @@ try {
 
     Apply-SettingsToUI $settings
     Refresh-Storage
+    if ($SelfTest) {
+        try {
+            foreach ($presetName in @('Original (Klassisch)', 'Modern Ausgewogen', 'Modern Hoch', 'Modern Ultra', 'Große Schlachten')) {
+                $profileBox.SelectedItem = $presetName
+                $applyProfileBtn.PerformClick()
+                $readBack = Read-SettingsFromUI
+                if ($readBack.Profile -ne $presetName) { throw "SelfTest profile mismatch: $presetName" }
+            }
+            $sourceBox.Text = 'C:\Temp\BFME-Dummy'
+            $saveBtn.PerformClick()
+            if (!(Test-Path -LiteralPath $settingsPath)) { throw 'SelfTest did not save Einstellungen.json' }
+            $reloaded = Merge-ModernSettings (Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json)
+            if ($reloaded.Source -ne 'C:\Temp\BFME-Dummy') { throw 'SelfTest saved source mismatch' }
+            Refresh-Storage
+            Write-Output 'ModernLauncher.ps1 WinForms SelfTest passed.'
+        } finally {
+            $form.Dispose()
+        }
+        exit 0
+    }
     $null = $form.ShowDialog()
 } catch {
+    if ($SelfTest) { throw }
     [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'BFME Modern 0.31')
     exit 1
 }

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$Package,
     [Parameter(Mandatory = $true)][string]$Control
 )
@@ -7,6 +7,12 @@ param(
 $root = Join-Path ([IO.Path]::GetTempPath()) ('bfme-launcher-031-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
 try {
+    # 0. Verify empty/missing directory size check never throws under PS 5.1 StrictMode
+    $emptyDir = Join-Path $root 'empty-first-run'
+    New-Item -ItemType Directory -Path (Join-Path $emptyDir 'Diagnosen') -Force | Out-Null
+    if ((Get-ModernTreeSizeBytes $emptyDir) -ne 0L) { throw 'Empty tree size != 0' }
+    if ((Get-ModernTreeSizeBytes (Join-Path $emptyDir 'missing')) -ne 0L) { throw 'Missing tree size != 0' }
+
     # 1. Verify delta package structure (no raw retail EXE/APT shipped)
     if (Test-Path -LiteralPath (Join-Path $Package 'lotrbfme.exe')) {
         throw 'Delta package must not ship raw lotrbfme.exe'

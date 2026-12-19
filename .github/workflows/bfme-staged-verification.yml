@@ -438,6 +438,17 @@ jobs:
             }
           }
           ./tools/windows/Test-ModernLauncher.ps1 -Package build/modern031-unified -Control inputs/baselines/bfme1/workshop-vanilla-1.03/files
+          $smokeLocal = Join-Path ([IO.Path]::GetTempPath()) ('bfme-ui-smoke-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $smokeLocal -Force | Out-Null
+          $prevLocal = $env:LOCALAPPDATA
+          try {
+            $env:LOCALAPPDATA = $smokeLocal
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $PWD 'build/modern031-unified/ModernLauncher.ps1') -SelfTest
+            if ($LASTEXITCODE -ne 0) { throw "ModernLauncher.ps1 -SelfTest failed with exit code $LASTEXITCODE" }
+          } finally {
+            $env:LOCALAPPDATA = $prevLocal
+            if (Test-Path -LiteralPath $smokeLocal) { Remove-Item -LiteralPath $smokeLocal -Recurse -Force }
+          }
 
 
   d3d9-replay-probe:
