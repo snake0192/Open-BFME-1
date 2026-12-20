@@ -2,135 +2,156 @@ package com.openbfme.modern.android
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
-data class InstallationStatus(
-    val gameDirExists: Boolean,
-    val hasExe: Boolean,
-    val validBigCount: Int,
-    val missingRequiredFiles: List<String>,
-    val hasCompatibilityRuntime: Boolean,
-    val exeSha256: String?,
-    val freeSpaceMb: Long
-) {
-    val isDataComplete: Boolean get() = hasExe && missingRequiredFiles.isEmpty()
-    val isReadyToLaunchEngine: Boolean get() = isDataComplete && hasCompatibilityRuntime
+internal fun safeChild(root: File, path: String): File {
+    val parts = path.replace('\\', '/').split('/')
+    require(parts.size <= 32 && parts.all {
+        it.isNotBlank() && it != "." && it != ".." && ':' !in it && '\u0000' !in it
+    }) { "Ungültiger Pfad: $path" }
+    return File(root, parts.joinToString("/"))
 }
 
 class GameDataManager(private val context: Context) {
-    val gameDir: File get() = File(context.filesDir, "bfme1_data").apply { mkdirs() }
-    val profileDir: File get() = File(context.filesDir, "profile").apply { mkdirs() }
-    val savesDir: File get() = File(profileDir, "Save").apply { mkdirs() }
-    val runtimeDir: File get() = File(context.filesDir, "compat_runtime").apply { mkdirs() }
+    private val game = File(context.filesDir, "installation")
+    private val resolver = context.contentResolver
 
-    companion object {
-        val REQUIRED_FILES = listOf(
-            "lotrbfme.exe",
-            "INI.big",
-            "Textures.big",
-            "Audio.big",
-            "German.big"
-        )
-    }
-
-    fun inspectInstallation(): InstallationStatus {
-        val missing = mutableListOf<String>()
-        var validBigs = 0
-        var exeHash: String? = null
-
-        val exeFile = findCaseInsensitive(gameDir, "lotrbfme.exe")
-        if (exeFile != null && exeFile.isFile) {
-            exeHash = sha256(exeFile)
-        } else {
-            missing.add("lotrbfme.exe")
-        }
-
-        for (req in REQUIRED_FILES.drop(1)) {
-            val f = findCaseInsensitive(gameDir, req)
-            if (f == null || !f.isFile) {
-                missing.add(req)
+    private fun importTree(doc: DocumentFile, parent: File, depth: Int) {
+        require(depth < 32)
+        for (child in doc.listFiles()) {
+            val name = requireNotNull(child.name)
+            require('/' !in name && '\\' !in name)
+            val dest = safeChild(parent, name)
+            if (child.isDirectory) {
+                check(dest.mkdir())
+                importTree(child, dest, depth + 1)
             } else {
-                val header = ByteArray(minOf(f.length().toInt(), 4096))
-                f.inputStream().use { it.read(header) }
-                if (NativeBridge.nativeValidateBigHeader(header).startsWith("OK|")) {
-                    validBigs++
-                } else {
-                    missing.add("$req (ungültiger BIG-Header)")
+                check(dest.createNewFile())
+                requireNotNull(resolver.openInputStream(child.uri)).use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
                 }
             }
         }
-
-        val hasRuntime = File(runtimeDir, "box64").exists() && File(runtimeDir, "wine").exists()
-        val freeMb = context.filesDir.usableSpace / (1024L * 1024L)
-        return InstallationStatus(
-            gameDirExists = gameDir.exists(),
-            hasExe = exeFile != null && exeFile.isFile,
-            validBigCount = validBigs,
-            missingRequiredFiles = missing,
-            hasCompatibilityRuntime = hasRuntime,
-            exeSha256 = exeHash,
-            freeSpaceMb = freeMb
-        )
     }
 
-    fun importFromFolderUri(treeUri: Uri): String {
-        val root = DocumentFile.fromTreeUri(context, treeUri)
-            ?: return "Fehler: Ausgewählter Ordner konnte nicht geöffnet werden."
-        var copied = 0
-        for (doc in root.listFiles()) {
-            val name = doc.name ?: continue
-            if (doc.isFile) {
-                val dest = File(gameDir, name)
-                context.contentResolver.openInputStream(doc.uri)?.use { input ->
-                    FileOutputStream(dest).use { output -> input.copyTo(output) }
-                }
-                copied++
-            }
+    private fun resolve(root: File, path: String): File =
+        path.split('/').fold(root) { dir, part ->
+            dir.listFiles()?.singleOrNull { it.name.equals(part, true) }
+                ?: error("Fehlt oder mehrdeutig: $path")
         }
-        return "Import abgeschlossen: $copied Dateien nach ${gameDir.name} kopiert."
+
+    private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun applyPayload(root: File, payload: File) {
+        val manifest = resolve(payload, "Payload.json")
+        require(manifest.length() in 1..1048576L)
+        val entries = JSONObject(manifest.readText())
+        for (name in listOf("lotrbfme.exe", "apt/options.big")) {
+            val file = resolve(root, name)
+            require(file.length() in 1..33554432L)
+            val source = file.readBytes()
+            val sourceHash = hash(source)
+            val entry = entries.getJSONObject(name)
+            val alternatives = entry.optJSONArray("alternatives")
+            val candidates = listOf(entry) + (0 until (alternatives?.length() ?: 0)).map {
+                alternatives!!.getJSONObject(it)
+            }
+            val match = candidates.firstOrNull { it.getString("source") == sourceHash }
+                ?: error("Keine passende 1.03-Basis: $name")
+            val delta = safeChild(payload, match.getString("patch"))
+            require(delta.length() in 1..67108864L && delta.length() == match.getLong("patch_bytes"))
+            val patch = delta.readBytes()
+            check(hash(patch) == match.getString("sha256")) { "Delta beschädigt: $name" }
+            val result = checkNotNull(NativeBridge.nativeApplyBfmd1Delta(source, patch))
+            check(result.size.toLong() == match.getLong("target_bytes") &&
+                hash(result) == entry.getString("target") && entry.getString("target") == match.getString("target"))
+            file.writeBytes(result)
+        }
     }
 
-    fun importFromZipUri(zipUri: Uri): String {
-        var extracted = 0
-        context.contentResolver.openInputStream(zipUri)?.use { raw ->
-            ZipInputStream(raw).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val safeName = File(entry.name).name
-                        val dest = File(gameDir, safeName)
-                        FileOutputStream(dest).use { out -> zis.copyTo(out) }
-                        extracted++
+    fun importData(uri: Uri, zip: Boolean): String {
+        val stage = File(context.filesDir, "incoming")
+        check(stage.deleteRecursively() && stage.mkdir())
+        try {
+            if (zip) {
+                ZipInputStream(requireNotNull(resolver.openInputStream(uri))).use { input ->
+                    while (true) {
+                        val entry = input.nextEntry ?: break
+                        if (entry.isDirectory) continue
+                        val file = safeChild(stage, entry.name)
+                        file.parentFile!!.mkdirs()
+                        check(file.createNewFile())
+                        file.outputStream().use { input.copyTo(it) }
                     }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
                 }
+            } else importTree(requireNotNull(DocumentFile.fromTreeUri(context, uri)), stage, 0)
+            val root = stage.listFiles()?.singleOrNull()?.takeIf { it.isDirectory } ?: stage
+            val payload = root.listFiles()?.singleOrNull { it.name.equals("Unified031", true) }
+            if (payload != null) {
+                applyPayload(root, payload)
+                check(payload.deleteRecursively())
             }
-        } ?: return "Fehler: ZIP-Archiv konnte nicht geöffnet werden."
-        return "ZIP-Import abgeschlossen: $extracted Dateien entpackt."
+            val status = inspect(root)
+            val old = File(context.filesDir, "previous")
+            check(old.deleteRecursively())
+            if (game.exists()) check(game.renameTo(old))
+            if (!root.renameTo(game)) {
+                old.renameTo(game)
+                error("Import konnte nicht aktiviert werden")
+            }
+            old.deleteRecursively()
+            return if (payload == null) status else "BFMD1-Zielhashes geprüft. $status"
+        } finally {
+            stage.deleteRecursively()
+        }
     }
 
-    fun listSaveGames(): List<File> =
-        savesDir.listFiles()?.filter { it.isFile && it.name.endsWith(".BfME1Save", ignoreCase = true) }
-            ?.sortedByDescending { it.lastModified() } ?: emptyList()
+    fun inspect(root: File = game): String {
+        val exe = resolve(root, "lotrbfme.exe")
+        require(exe.length() in 1..33554432L)
+        for (name in listOf("apt/options.big", "INI.big", "Textures.big")) {
+            val file = resolve(root, name)
+            val header = ByteArray(minOf(file.length(), 65536L).toInt())
+            file.inputStream().use { java.io.DataInputStream(it).readFully(header) }
+            check(NativeBridge.nativeValidateBigHeader(header).startsWith("OK|")) { "BIG-Fehler: $name" }
+        }
+        val german = root.walkTopDown().filter { it.isFile && it.name.contains("german",true) }
+            .take(5).joinToString { it.name }
+        return "Basisprüfung OK. Deutsch: ${german.ifEmpty { "nicht erkannt" }}. EXE SHA-256: ${hash(exe.readBytes())}"
+    }
 
-    private fun findCaseInsensitive(dir: File, target: String): File? =
-        dir.listFiles()?.firstOrNull { it.name.equals(target, ignoreCase = true) }
-
-    private fun sha256(file: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { fis ->
-            val buf = ByteArray(65536)
-            while (true) {
-                val n = fis.read(buf)
-                if (n <= 0) break
-                md.update(buf, 0, n)
+    fun export(uri: Uri, probe: Boolean): String {
+        require(uri.authority == "com.android.externalstorage.documents")
+        val id = DocumentsContract.getTreeDocumentId(uri)
+        require(id.startsWith("primary:Download/")) { "Unterordner in Download auswählen" }
+        val dest = requireNotNull(DocumentFile.fromTreeUri(context, uri))
+        require(dest.listFiles().isEmpty()) { "Leeren Zielordner wählen" }
+        fun write(dir: DocumentFile, name: String, input: java.io.InputStream) {
+            input.use {
+                val child = requireNotNull(dir.createFile("application/octet-stream", name))
+                check(child.name == name) { "Dateiname verändert: $name" }
+                requireNotNull(resolver.openOutputStream(child.uri)).use { out -> it.copyTo(out) }
             }
         }
-        return md.digest().joinToString("") { "%02x".format(it) }
+        fun copy(src: File, dir: DocumentFile) {
+            for (file in requireNotNull(src.listFiles())) {
+                if (file.isDirectory) copy(file, requireNotNull(dir.createDirectory(file.name)))
+                else write(dir, file.name, file.inputStream())
+            }
+        }
+        if (probe) write(dest, "smoke.exe", context.assets.open("smoke.exe"))
+        else {
+            inspect()
+            copy(game, dest)
+            write(dest, "BFME-Options.ini", File(context.filesDir,"profile/Options.ini").inputStream())
+        }
+        return safeChild(Environment.getExternalStorageDirectory(), id.substringAfter(':')).absolutePath
     }
 }

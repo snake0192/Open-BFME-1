@@ -12,8 +12,8 @@ android {
         applicationId = "com.openbfme.modern.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
-        versionName = "1.0.0-android-hybrid"
+        versionCode = 101
+        versionName = "runtime-audit"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

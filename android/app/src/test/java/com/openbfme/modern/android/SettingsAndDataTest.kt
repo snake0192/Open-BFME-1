@@ -14,16 +14,25 @@ class SettingsAndDataTest {
     }
 
     @Test
-    fun requiredGermanPcFilesIncludeCoreArchives() {
-        assertTrue(GameDataManager.REQUIRED_FILES.contains("lotrbfme.exe"))
-        assertTrue(GameDataManager.REQUIRED_FILES.contains("INI.big"))
-        assertTrue(GameDataManager.REQUIRED_FILES.contains("German.big"))
+    fun rejectsTraversal() {
+        val root = java.io.File("game")
+        for (path in listOf("../a", "a/../b", "/a", "C:/a", "..\\a", "a//b")) {
+            assertTrue(runCatching { safeChild(root, path) }.isFailure)
+        }
+        assertEquals("game/apt/options.big", safeChild(root,"apt/options.big").path)
     }
 
     @Test
-    fun runtimeManifestDefinesWineWow64AndDxvk() {
-        assertTrue(RuntimeManifest.WINE_WOW64.url.contains("wow64.tar.xz"))
-        assertTrue(RuntimeManifest.DXVK.url.contains("dxvk-3.2.1.tar.gz"))
-        assertEquals("MIT", RuntimeManifest.BOX64_LICENSE)
+    fun rejectsCorruptCachedOrTruncatedBytes() {
+        val file = java.io.File.createTempFile("apk", ".tmp")
+        val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        RuntimeArchive.verifyAndCopy("abc".byteInputStream(), file, 3L, hash)
+        assertEquals("abc", file.readText())
+        for (data in listOf("abd", "ab", "abcd")) {
+            assertTrue(runCatching {
+                RuntimeArchive.verifyAndCopy(data.byteInputStream(), file, 3L, hash)
+            }.isFailure)
+            assertTrue(!file.exists())
+        }
     }
 }

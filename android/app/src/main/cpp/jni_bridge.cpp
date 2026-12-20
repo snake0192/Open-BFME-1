@@ -38,7 +38,7 @@ extern "C" {
 
 JNIEXPORT jstring JNICALL
 Java_com_openbfme_modern_android_NativeBridge_nativeGetVersion(JNIEnv* env, jobject) {
-    return to_jstring(env, "BFME Modern Android 1.0 (NDK arm64-v8a / 0.31 Unified Core)");
+    return to_jstring(env, "BFME Modern Android Testbuild (NDK arm64-v8a / 0.31 Unified Core)");
 }
 
 JNIEXPORT jbyteArray JNICALL

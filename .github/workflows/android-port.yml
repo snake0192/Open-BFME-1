@@ -32,21 +32,47 @@ jobs:
       - name: Install Android NDK 27 and CMake 3.22.1
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
-      - name: Cross-compile Box64 v0.4.4 (ARM64 Dynarec) for Android
-        run: bash android/scripts/build_box64_android.sh
+      - name: Build redistributable 32-bit D3D9 probe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-i686-posix
+          mkdir -p android/app/src/main/assets
+          i686-w64-mingw32-gcc-posix android/probes/smoke.c -o android/app/src/main/assets/smoke.exe -s -ld3d9 -lwinmm
       - name: Run JVM unit tests and build ARM64 APK
         working-directory: android
         run: gradle testDebugUnitTest assembleRelease --no-daemon
       - name: Package APK, verify arm64-v8a libs & generate SHA-256
         run: |
           mkdir -p dist/android
-          cp android/app/build/outputs/apk/release/app-release.apk dist/android/BFME-Modern-Android-1.0-arm64.apk
-          unzip -l dist/android/BFME-Modern-Android-1.0-arm64.apk | grep "lib/arm64-v8a/libbfme_android.so"
-          unzip -l dist/android/BFME-Modern-Android-1.0-arm64.apk | grep "lib/arm64-v8a/libbox64.so"
-          sha256sum dist/android/BFME-Modern-Android-1.0-arm64.apk > dist/android/BFME-Modern-Android-1.0-arm64.apk.sha256
-          cat dist/android/BFME-Modern-Android-1.0-arm64.apk.sha256
+          cp android/app/build/outputs/apk/release/app-release.apk dist/android/BFME-Modern-Android-test-arm64.apk
+          unzip -l dist/android/BFME-Modern-Android-test-arm64.apk | grep "lib/arm64-v8a/libbfme_android.so"
+          unzip -l dist/android/BFME-Modern-Android-test-arm64.apk | grep "assets/smoke.exe"
+          sha256sum dist/android/BFME-Modern-Android-test-arm64.apk > dist/android/BFME-Modern-Android-test-arm64.apk.sha256
+          cat dist/android/BFME-Modern-Android-test-arm64.apk.sha256
       - name: Upload ARM64 APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BFME-Modern-Android-1.0-arm64
+          name: BFME-Modern-Android-test-arm64
           path: dist/android/
+
+
+  wine32-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686-posix wine wine32:i386 libgl1:i386 libgl1-mesa-dri:i386 xvfb xauth xdotool imagemagick python3-pil
+          mkdir -p android/app/src/main/assets
+          i686-w64-mingw32-gcc-posix android/probes/smoke.c -o android/app/src/main/assets/smoke.exe -s -ld3d9 -lwinmm
+          xvfb-run -a -s '-screen 0 800x600x24 -extension MIT-SHM' bash android/probes/test-host.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wine32-host
+          path: |
+            probe.log
+            blue.png
+            green.png

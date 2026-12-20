@@ -6,9 +6,11 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <queries><package android:name="com.winlator" /></queries>
     <application
         android:allowBackup="false"
-        android:label="BFME Modern Android 1.0"
+        android:label="BFME Modern Android Testbuild"
         android:supportsRtl="true"
         android:theme="@style/Theme.Material3.Dark.NoActionBar">
 
@@ -23,11 +25,11 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".GameActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.installer" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/installer_paths"/>
+        </provider>
     </application>
 </manifest>
