@@ -19,4 +19,11 @@ class SettingsAndDataTest {
         assertTrue(GameDataManager.REQUIRED_FILES.contains("INI.big"))
         assertTrue(GameDataManager.REQUIRED_FILES.contains("German.big"))
     }
+
+    @Test
+    fun runtimeManifestDefinesWineWow64AndDxvk() {
+        assertTrue(RuntimeManifest.WINE_WOW64.url.contains("wow64.tar.xz"))
+        assertTrue(RuntimeManifest.DXVK.url.contains("dxvk-3.2.1.tar.gz"))
+        assertEquals("MIT", RuntimeManifest.BOX64_LICENSE)
+    }
 }

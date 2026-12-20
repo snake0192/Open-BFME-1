@@ -154,24 +154,44 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        addActionButton("Spiel starten (Engine & Surface)") { launchGame("normal") }
+        val rtInstaller = RuntimeInstaller(this)
+        val rt = rtInstaller.inspect()
+
+        addActionButton("Spiel starten (Box64 + Wine WoW64 + DXVK)") { launchGame("normal") }
         val saves = dataManager.listSaveGames()
         if (saves.isNotEmpty()) {
             addActionButton("Kampagne fortsetzen (${saves.first().name})") { launchGame("continue") }
         }
         addActionButton("Gefecht starten") { launchGame("skirmish") }
+        addActionButton("Runtime automatisch einrichten (Wine WoW64 + DXVK)") {
+            Toast.makeText(this, "Starte automatische Runtime-Einrichtung...", Toast.LENGTH_SHORT).show()
+            Thread {
+                val res = rtInstaller.installAll { msg ->
+                    runOnUiThread { statusBanner.text = msg }
+                }
+                runOnUiThread {
+                    val text = res.fold(
+                        onSuccess = { "Runtime bereit: Box64=${it.hasBox64}, Wine=${it.hasWine}, DXVK=${it.hasDxvk}" },
+                        onFailure = { "Runtime-Fehler: ${it.message}" }
+                    )
+                    Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+                    renderHomeSection()
+                }
+            }.start()
+        }
+        addActionButton("32-Bit Windows Smoke-Test starten") { launchGame("smoke_test") }
         addActionButton("Original-Spieldaten verwalten") { renderManagementSection() }
 
         addInfo(
-            if (st.isReadyToLaunchEngine) {
-                "Status: Bereit zum Start (Spieldaten + Kompatibilitäts-Runtime vorhanden)."
-            } else if (st.isDataComplete) {
-                "Status: Original-Spieldaten vollständig verifiziert. " +
-                    "Hinweis: Für die x86-Ausführung von lotrbfme.exe wird das Box64/Wine/DXVK-Laufzeitpaket in ${dataManager.runtimeDir.name} benötigt."
-            } else {
-                "Benötigte Dateien aus deiner rechtmäßig erworbenen deutschen PC-Version:\n" +
-                    st.missingRequiredFiles.joinToString("\n") { "• $it" }
-            }
+            "Runtime-Status: Box64 ARM64=${if (rt.hasBox64) "OK (eingebettet)" else "FEHLT"} | " +
+                "Wine WoW64=${if (rt.hasWine) "OK" else "nicht installiert"} | " +
+                "DXVK=${if (rt.hasDxvk) "OK" else "WineD3D-Fallback"}\n" +
+                if (st.isDataComplete) {
+                    "Spieldaten: Vollständig verifiziert."
+                } else {
+                    "Benötigte Originaldateien (deutsche PC-Version 1.03):\n" +
+                        st.missingRequiredFiles.joinToString("\n") { "• $it" }
+                }
         )
     }
 
