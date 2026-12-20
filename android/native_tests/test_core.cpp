@@ -80,6 +80,9 @@ void test_big_archive() {
     assert(info.entry_count == 1);
     assert(info.entries.size() == 1);
     assert(info.entries[0].path == name);
+    assert(!bfme::core::parse_big_archive_header(big.data(), 16).valid);
+    big[23] = 100;
+    assert(!bfme::core::parse_big_archive_header(big.data(), big.size()).valid);
 }
 
 void test_options_ini() {

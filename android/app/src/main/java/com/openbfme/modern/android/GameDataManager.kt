@@ -116,11 +116,21 @@ class GameDataManager(private val context: Context) {
     fun inspect(root: File = game): String {
         val exe = resolve(root, "lotrbfme.exe")
         require(exe.length() in 1..33554432L)
-        for (name in listOf("apt/options.big", "INI.big", "Textures.big")) {
-            val file = resolve(root, name)
+        java.io.RandomAccessFile(exe, "r").use { pe ->
+            require(pe.readUnsignedShort() == 0x4d5a) { "Kein DOS-Header" }
+            pe.seek(60)
+            pe.seek(Integer.reverseBytes(pe.readInt()).toLong())
+            require(pe.readInt() == 0x50450000 && pe.readUnsignedShort() == 0x4c01) { "Keine x86-PE-Datei" }
+        }
+        for (name in listOf("apt/options.big", "INI.big", "Textures.big")) resolve(root, name)
+        for (file in root.walkTopDown().filter { it.isFile && it.extension.equals("big",true) }) {
+            val name = file.relativeTo(root).path
             val header = ByteArray(minOf(file.length(), 65536L).toInt())
             file.inputStream().use { java.io.DataInputStream(it).readFully(header) }
-            check(NativeBridge.nativeValidateBigHeader(header).startsWith("OK|")) { "BIG-Fehler: $name" }
+            val result = NativeBridge.nativeValidateBigHeader(header)
+            check(result.startsWith("OK|") && result.substringAfterLast("size=").toLong() == file.length()) {
+                "BIG-Fehler: $name ($result)"
+            }
         }
         val german = root.walkTopDown().filter { it.isFile && it.name.contains("german",true) }
             .take(5).joinToString { it.name }
@@ -149,8 +159,12 @@ class GameDataManager(private val context: Context) {
         if (probe) write(dest, "smoke.exe", context.assets.open("smoke.exe"))
         else {
             inspect()
+            require(game.listFiles()!!.none {
+                it.name.equals("BFME-Options.ini",true) || it.name.equals("BFME-Start.exe",true)
+            }) { "Reservierte Exportnamen bereits in Quelle" }
             copy(game, dest)
             write(dest, "BFME-Options.ini", File(context.filesDir,"profile/Options.ini").inputStream())
+            write(dest, "BFME-Start.exe", context.assets.open("BFME-Start.exe"))
         }
         return safeChild(Environment.getExternalStorageDirectory(), id.substringAfter(':')).absolutePath
     }

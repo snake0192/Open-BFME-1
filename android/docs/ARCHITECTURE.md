@@ -1,63 +1,20 @@
-# BFME Modern Android 1.0 – Architecture & Technical Analysis
+# Android-Runtime-Audit
 
-**Branch:** `alex/android-port`  
-**Reference Base:** `BFME Modern 0.31 – Unified Edition` (`alex/modernization-unified` @ `b762573ac0723bf85460d847428559543e951391`)  
-**Target ABI:** `arm64-v8a`  
-**Minimum Android Version:** Android 8.0 (API 26, `minSdk 26`, `targetSdk 35`) — required for reliable Vulkan 1.0/1.1, AAudio, Storage Access Framework (SAF) document trees, and `DisplayManager` external display support.
+Stand der Ausgangsprüfung [4425054](https://github.com/snake0192/Open-BFME-1/commit/442505426bcecf250fe7a9adebc9b172cf13df88). Der frühere Workflow prüfte native und JVM-Tests sowie Bibliotheksnamen. Box64 wurde mit BOX32=OFF gebaut. Der Launcher setzte DISPLAY und PULSE_SERVER ohne Server, schrieb Eingaben ohne Empfänger, beendete leere Queues und verband die Surface mit keinem Renderer. Er übersprang wineboot und installierte x86-D3D9 in beiden Verzeichnissen. SHA-256 wurde nur ausgegeben. Der ZIP-Import entfernte Unterordner. Die EXE allein belegt keine vollständige Installation.
 
----
+## Aktueller Aufbau
 
-## 1. Evaluation of Porting Approaches
+Der Android-Testbuild installiert nach Bestätigung eine separate, auf Größe und SHA-256 festgelegte [Winlator-11.3-APK](https://github.com/brunodev85/winlator/releases/tag/v11.3.0). Kein ausführbarer ARM-Code aus einem beschreibbaren App-Ordner der BFME-App. Die Runtime besitzt eine eigene Android-UID. Kein Root oder Abschalten von SELinux vorgesehen. Die Freigabe über einen lokalen Download-Unterordner ist ein bewusster Datenaustausch außerhalb der privaten App-Verzeichnisse. Auf neueren Geräten können Herstellerregeln, 16-KiB-Seiten, Treiber und Einschränkungen älterer Target-SDKs die Runtime blockieren.
 
-### Approach A: Pure Native ARM64 C++ Engine Port
-- **State of Open-BFME-1 (`b762573a`):**
-  - Total retail code: `9,702,173` bytes.
-  - Currently linked (even on Windows MSVC 7.1 x86): `3,427,362` bytes (~35.3%), with `87,443` unresolved symbols, `6,589` COMDAT conflicts, `371` raw x86 `gen_asm/` dump files, and `1,151,365` bytes of generated/assembly code.
-  - Engine dependencies: 32-bit x86 MSVC ABI, Win32 API, Direct3D 8/9, Miles Sound System (`mss32.dll`), Bink Video (`binkw32.dll`), STLport.
-- **Verdict:** **Not feasible today** as a standalone playable Android game. Compiling `game/` with Android NDK cannot link a runnable executable until the remaining ~65% of the engine is decompiled and decoupled from Win32/D3D9/Miles/Bink.
+Der [geprüfte Winlator-Quellstand](https://github.com/brunodev85/winlator-app/tree/d8a1a25084afa1530e76cf2739b8aa730624b7f3/app/src/main) exportiert MainActivity. Die Extras container_id und start_path führen zum ContainerFileManagerFragment. Erst die Dateiauswahl öffnet die private XServerDisplayActivity mit exec_path. Diese Schnittstelle ist versionsabhängig. XServerView, GLRenderer, Touch-/Controllerverarbeitung, ALSA- oder PulseAudio-Komponenten, RootFS und Prefix liegen in Winlator. Die alte private Socket-Brücke ist entfernt. Ein Gerätetest muss diese Kette noch bestätigen.
 
-### Approach B: Pure Compatibility-Only Wrapper
-- Running `lotrbfme.exe` inside a generic external emulator (e.g., manual Winlator setup) fails the requirement for a standalone, integrated Android application with RTS-grade controller/touch controls, safe SAF import, 0.31 Unified delta patching, and external display support.
+## Komponenten und Herkunft
 
-### Approach C: Hybrid Android Port (Selected)
-- **Native Android ARM64 Application & C++20 NDK Core (`libbfme_android.so`)**:
-  - Native **BFMD1 Delta Patcher**: Byte-for-byte compatible with `BFME Modern 0.31 – Unified Edition` (`create_unified_delta.py`), applying open-source 0.31 deltas locally to the user's legally imported German 1.03 installation.
-  - Native **BIG Archive Validator**: Parses `BIGF`/`BIG4` headers and entry tables to verify completeness and integrity of imported `.big` archives without shipping copyrighted assets.
-  - Native **Options.ini & 0.31 Config Engine**: Manages Custom LOD, ScrollFactor, Ultrawide Hor+, Camera height/FOV, Anisotropic Filtering, Shadows, Bloom, Water, and Frame Pacer (30/60 FPS) while preserving original simulation speed.
-  - Native **RTS Input Engine**: Full Gamepad/Controller mode (virtual cursor, box-select, camera pan/zoom/rotate/tilt, unit groups, customizable keymaps, deadzone/sensitivity), Touchscreen mode (tap/drag-box/pinch-zoom/pan disambiguation + virtual HUD), and external Mouse & Keyboard pass-through.
-  - Native **GPU Capability Probe & Surface Renderer**: Queries real OpenGL ES 3.0 / Vulkan capabilities (Adreno, Mali, Xclipse) and selects optimal presets and fallbacks.
-  - Native **External Display & RayNeo AR Glasses Manager**: Uses Android `DisplayManager` to detect secondary displays, adjust aspect ratio / Hor+ widescreen, and scale UI.
-  - Native **Compatibility Runtime Orchestrator**: Prepares an isolated Wine WoW64 + Box64 + DXVK (D3D9->Vulkan) / WineD3D (D3D9->GLES) execution environment when a compatible ARM64 runtime bundle is present in app storage, mounting the user's imported BFME 1 installation and isolated 0.31 profile.
+* [Winlator](https://github.com/brunodev85/winlator) 11.3, Hauptprojekt LGPL-2.1, mit eigenen Lizenzen der mitgelieferten Komponenten. Die APK kommt unverändert vom Anbieter. Die BFME-APK enthält keinen Winlator-Code.
+* [Box64](https://github.com/ptitSeb/box64) 0.4.4, MIT. [Wine](https://gitlab.winehq.org/wine/wine) 10.10 Custom laut WineInfo, LGPL-2.1-or-later, mit WineD3D. Im RootFS geprüft wurden bin/wine, wineserver, i386- und x86_64-ntdll, wow64.dll, winepulse.so, winealsa.so, libX11 und libvulkan. Keine vollständige Lizenzprüfung aller Abhängigkeiten oder proprietären Treiber.
+* [DXVK](https://github.com/doitsujin/dxvk) 2.4.1 und 1.10.3, zlib. Im 2.4.1-Archiv per PE-Header bestätigt wurden system32/d3d9.dll als AMD64 PE32+ und syswow64/d3d9.dll als i386 PE32. Die Installation übernimmt der Container.
+* Eigene Win32-Quellen in android/probes, MIT. Die Windows-Testprogramme enthalten keine BFME-Daten.
 
----
+## Nachweise und Grenzen
 
-## 2. Target Hardware Characteristics
-
-- **Retroid Pocket 6 (ARM64 Handheld):** Snapdragon-class Adreno GPU (Vulkan 1.1+ / Turnip-compatible), integrated XInput/Android gamepad controls, 16:9 landscape display, active cooling, USB-C DisplayPort Alt Mode for external screens / RayNeo AR glasses.
-- **Samsung Galaxy Fold 8 (ARM64 Foldable):** Flagship ARM64 SoC (Adreno/Xclipse class GPU, Vulkan 1.1+), dual-aspect displays (cover screen + large inner foldable screen), high-DPI touchscreen ideal for RTS touch gestures + Bluetooth/USB mouse/keyboard/controller, DeX / external display output.
-- **RayNeo AR Glasses / External Displays:** Standard Android secondary display via USB-C DP Alt Mode (typically 1920x1080 16:9 landscape), handled via Android `DisplayManager` with controller input routing.
-
----
-
-## 3. Windows 0.31 Modernization Mapping
-
-| BFME Modern 0.31 Feature | Android Status | Implementation |
-|---|---|---|
-| `BFMD1` Delta Distribution | **Adopted (Native C++)** | `bfmd1_patcher.cpp` in `libbfme_android.so` |
-| Isolated Profile (`069-unified-profile`) | **Adapted** | App-private `files/profile/` with SAF save import/export |
-| `Options.ini` (Custom LOD, ScrollFactor, Hor+, Camera) | **Adopted (Native C++)** | `options_ini.cpp` + Android Graphics/Display UI |
-| `065-modern-gfx` (Aniso, Shadows, Bloom, Terrain) | **Preserved via 0.31 Delta + DXVK/Vulkan** | Applied to user's `lotrbfme.exe` + DXVK config |
-| `066-modern-display` (Widescreen/Ultrawide/FOV) | **Preserved + Android DisplayManager** | Dynamic aspect ratio for Fold/Handheld/External/AR |
-| `067-player-camera` | **Preserved via 0.31 Delta + Input Bridge** | Mapped to Controller right stick & Touch pinch/rotate |
-| `068-frame-pacer` (30/60 FPS, intact sim speed) | **Preserved + Android Frame Pacing** | Configurable 30/60 FPS cap, simulation speed locked |
-| Windows x86 Binary Hooks (direct ARM64) | **Not directly portable** | Executed only inside x86->ARM64 compatibility layer |
-
----
-
-## 4. Long-Term Modularity (BFME 2 / RotWK Ready)
-
-The Android codebase strictly separates:
-1. `cpp/core/` — Platform-independent `BFMD1` patcher, `BIG` archive parser, `Options.ini` model, RTS input state machine.
-2. `cpp/android/` — Android NDK JNI bridge, `ANativeWindow` / GLES3/Vulkan prober, compatibility runtime orchestrator.
-3. `kotlin/ui/` — Material3 Android UI (Home, Graphics, Display, Controls, Performance, Management, Import Wizard).
-4. `kotlin/platform/` — SAF file import/export, `DisplayManager` external display support, `AudioManager` focus/lifecycle, gamepad/touch/mouse input routing.
+[Erster Host-Test](https://github.com/snake0192/Open-BFME-1/actions/runs/50623152602) unter Linux mit Wine32, Xvfb und Software-GL. 452 Frames, Klick empfangen, RGB (36,96,219) und (32,189,96). Ohne Audioausgang meldete waveOut Status 2. Der erweiterte Job prüft zusätzlich einen virtuellen Ausgang. Der lokale x86-64-Lauf unter Kron4ek Wine 12.0-rc2 mit WineD3D lieferte 452 Frames, Klick, waveOut 0 und PCM-Spitzenwert 6984 am PulseAudio-Monitor. Lokales WoW64 scheiterte beim Laden der 32-Bit-ntdll. Der 64-Bit-Starthelfer wurde mit der freien Probe als Kindprozess in einem Pfad mit Leerzeichen geprüft. Keine dieser Messungen belegt Android, DXVK auf einem Gerät oder BFME-Gameplay.

@@ -37,7 +37,9 @@ BigArchiveInfo parse_big_archive_header(const uint8_t* data, size_t size, uint32
     info.entry_count = read_be32(data + 8);
     info.first_entry_offset = read_be32(data + 12);
 
-    if (info.archive_size < 16 || info.first_entry_offset < 16) {
+    if (info.archive_size < 16 || info.first_entry_offset < 16 ||
+        info.first_entry_offset > info.archive_size ||
+        info.entry_count > (info.first_entry_offset - 16) / 9) {
         info.error = "Corrupt BIG archive size or header offset";
         return info;
     }
@@ -48,7 +50,8 @@ BigArchiveInfo parse_big_archive_header(const uint8_t* data, size_t size, uint32
 
     for (uint32_t i = 0; i < to_read; ++i) {
         if (pos + 9 > size) {
-            break;
+            info.error = "Truncated BIG index";
+            return info;
         }
         BigEntry entry;
         entry.offset = read_be32(data + pos);
@@ -65,6 +68,11 @@ BigArchiveInfo parse_big_archive_header(const uint8_t* data, size_t size, uint32
         }
         entry.path.assign(reinterpret_cast<const char*>(data + name_start), pos - name_start);
         ++pos;  // skip null terminator
+        if (pos > info.first_entry_offset || entry.offset > info.archive_size ||
+            entry.size > info.archive_size - entry.offset) {
+            info.error = "BIG entry outside archive";
+            return info;
+        }
         info.entries.push_back(std::move(entry));
     }
 

@@ -38,6 +38,7 @@ jobs:
           sudo apt-get install -y gcc-mingw-w64-i686-posix
           mkdir -p android/app/src/main/assets
           i686-w64-mingw32-gcc-posix android/probes/smoke.c -o android/app/src/main/assets/smoke.exe -s -ld3d9 -lwinmm
+          i686-w64-mingw32-gcc-posix android/probes/launch.c -o android/app/src/main/assets/BFME-Start.exe -municode -mwindows -lshell32 -s
       - name: Run JVM unit tests and build ARM64 APK
         working-directory: android
         run: gradle testDebugUnitTest assembleRelease --no-daemon
@@ -45,9 +46,11 @@ jobs:
         run: |
           mkdir -p dist/android
           cp android/app/build/outputs/apk/release/app-release.apk dist/android/BFME-Modern-Android-test-arm64.apk
+          cp android/docs/*.md dist/android/
           unzip -l dist/android/BFME-Modern-Android-test-arm64.apk | grep "lib/arm64-v8a/libbfme_android.so"
           unzip -l dist/android/BFME-Modern-Android-test-arm64.apk | grep "assets/smoke.exe"
-          sha256sum dist/android/BFME-Modern-Android-test-arm64.apk > dist/android/BFME-Modern-Android-test-arm64.apk.sha256
+          unzip -l dist/android/BFME-Modern-Android-test-arm64.apk | grep "assets/BFME-Start.exe"
+          (cd dist/android && sha256sum BFME-Modern-Android-test-arm64.apk > BFME-Modern-Android-test-arm64.apk.sha256)
           cat dist/android/BFME-Modern-Android-test-arm64.apk.sha256
       - name: Upload ARM64 APK artifact
         uses: actions/upload-artifact@v4
@@ -64,9 +67,10 @@ jobs:
       - run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686-posix wine wine32:i386 libgl1:i386 libgl1-mesa-dri:i386 xvfb xauth xdotool imagemagick python3-pil
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686-posix wine wine32:i386 libpulse0:i386 pulseaudio pulseaudio-utils libgl1:i386 libgl1-mesa-dri:i386 xvfb xauth xdotool imagemagick python3-pil
           mkdir -p android/app/src/main/assets
           i686-w64-mingw32-gcc-posix android/probes/smoke.c -o android/app/src/main/assets/smoke.exe -s -ld3d9 -lwinmm
+          i686-w64-mingw32-gcc-posix android/probes/launch.c -o android/app/src/main/assets/BFME-Start.exe -municode -mwindows -lshell32 -s
           xvfb-run -a -s '-screen 0 800x600x24 -extension MIT-SHM' bash android/probes/test-host.sh
       - uses: actions/upload-artifact@v4
         if: always()

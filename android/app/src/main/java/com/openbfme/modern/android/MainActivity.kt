@@ -1,11 +1,8 @@
 package com.openbfme.modern.android
 
-import android.content.Context
 import android.content.Intent
-import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -13,7 +10,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import java.io.File
 
 class MainActivity : AppCompatActivity() {
     private lateinit var settingsRepo: SettingsRepository
@@ -60,7 +56,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         settingsRepo = SettingsRepository(this)
         dataManager = GameDataManager(this)
-        currentSettings = settingsRepo.load()
+        currentSettings = settingsRepo.load().copy(fpsLimit = 30)
         settingsRepo.syncOptionsIni(currentSettings)
 
         val root = LinearLayout(this).apply {
@@ -81,7 +77,6 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(statusBanner)
 
-        // Navigation bar: Startseite, Grafik, Anzeige, Steuerung, Performance, Verwaltung
         val navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -162,7 +157,7 @@ class MainActivity : AppCompatActivity() {
             val intent = packageManager.getLaunchIntentForPackage("com.winlator")
             if (intent != null) startActivity(intent) else statusBanner.text = "Winlator fehlt"
         }
-        addInfo("Für jeden Export einen leeren Unterordner in Download auswählen. EXE in Winlator selbst öffnen.")
+        addInfo("Für jeden Export einen leeren Unterordner in Download auswählen. In Winlator smoke.exe oder BFME-Start.exe öffnen.")
         addActionButton("Win32 / Direct3D 9 Test exportieren") { probePicker.launch(null) }
         addActionButton("Importiertes Spiel exportieren") { gamePicker.launch(null) }
         addActionButton("Letzten Export in Winlator öffnen") {

@@ -1,81 +1,21 @@
-# BFME Modern Android 1.0 – Installations-, Import- & Testanleitung
+# BFME Modern Android – ARM64-Testbuild
 
-**Zielgeräte:** Retroid Pocket 6, Samsung Galaxy Fold 8, Android-ARM64-Geräte (Android 8.0+ / API 26+)  
-**Zielarchitektur:** `arm64-v8a`  
-**Ausgabedatei:** `BFME-Modern-Android-1.0-arm64.apk`
+## Vorbereitung
 
----
+1. Das GitHub-Actions-Artefakt BFME-Modern-Android-test-arm64 entpacken. Im Ordner mit `sha256sum -c BFME-Modern-Android-test-arm64.apk.sha256` prüfen. ARM64-Gerät ab Android 8 verwenden. APK installieren. Der CI-Debugschlüssel kann wechseln. Vor einer Deinstallation Daten sichern.
+2. Unter Start **Winlator laden und SHA-256 prüfen** wählen. Erwartet werden 157728899 Bytes und `5593adf02d807874fed7a734bdc90b9bbbdd85aae1f4403c38369f17799630dc`. Nur bei erfolgreicher Prüfung die Android-Installation erlauben. Die Berechtigung für unbekannte Apps danach entziehen. Vorhandene Winlator-Installationen erst sichern. Das externe Paket erhält eigenen Speicherzugriff. Nur vertrauenswürdige lokale Dateien öffnen.
+3. Winlator öffnen, Einrichtung abschließen, eigenen Container für BFME anlegen. D muss auf Download zeigen. Mit 1280 × 720, WineD3D und ALSA beginnen. Den Container einmal bis zum Desktop starten und regulär schließen. C:\\windows\\system32 und syswow64 sowie %APPDATA% prüfen. Keine DLLs manuell überschreiben.
 
-## 1. Installation der APK
+## Windows-Test ohne Spiel
 
-1. Übertrage `BFME-Modern-Android-1.0-arm64.apk` auf dein Android-Gerät (USB-C oder Download).
-2. Prüfe optional die SHA-256-Prüfsumme aus `BFME-Modern-Android-1.0-arm64.apk.sha256`.
-3. Erlaube in den Android-Einstellungen die Installation aus unbekannten Quellen für deinen Dateimanager.
-4. Tippe auf `BFME-Modern-Android-1.0-arm64.apk` und installiere die App.
+1. Im BFME-Testbuild den Win32-Test in einen neuen, leeren Ordner unter Download im internen Speicher exportieren. Keine Cloud- oder SD-Karten-Ordner wählen.
+2. **Letzten Export in Winlator öffnen** mit der tatsächlichen vorhandenen Container-ID verwenden. Bei unbekannter ID den Container direkt in Winlator öffnen und über D zum Ordner navigieren.
+3. smoke.exe öffnen. Innerhalb von 15 Sekunden auf das blaue Feld klicken. Es muss grün werden. Zu Beginn sollte ein kurzer 400-Hz-Ton hörbar sein. Mit Touch, Maus und Controller-Mausprofil wiederholen. Bei Stille PulseAudio ausprobieren. Bei Vulkan-Unterstützung mit passendem GPU-Treiber und DXVK 2.4.1 wiederholen und D3D9-Log oder HUD sichern. Bei schwarzem Bild auf WineD3D zurückgehen.
 
-**Signierungs- & Update-Strategie:**  
-Entwicklungs- und Testbuilds sind mit einem reproduzierbaren Debug-Signaturschlüssel signiert. Für spätere produktive Releases sollte ein dedizierter lokaler Release-Keystore (niemals im Git-Repository eingecheckt) verwendet werden, sodass Updates nahtlos über bestehende Installationen gespielt werden können.
+## Lokale Installation und Spieltest
 
----
-
-## 2. Import der rechtmäßig erworbenen Original-Spieldaten (Deutsch, PC 1.03)
-
-Die App enthält **keine** geschützten Originaldateien.
-
-1. Öffne **BFME Modern Android 1.0** und wechsle zum Tab **Daten**.
-2. Wähle **Spielordner importieren (SAF)** oder **ZIP-Archiv importieren (SAF)**.
-3. Wähle den Ordner deiner rechtmäßig erworbenen deutschen PC-Installation von *Der Herr der Ringe: Die Schlacht um Mittelerde 1* (Patch 1.03).
-4. Benötigte Pflichtdateien:
-   - `lotrbfme.exe`
-   - `INI.big`
-   - `Textures.big`
-   - `Audio.big`
-   - `German.big`
-5. Tippe auf **Installation prüfen**: Die App verifiziert SHA-256-Prüfsummen sowie alle `BIGF`/`BIG4`-Archivheader.
-
----
-
-## 3. Steuerung
-
-### Controller-Modus (Retroid Pocket 6 & Bluetooth/USB-Controller)
-- **Linker Analogstick:** Virtueller RTS-Mauszeiger (mit Deadzone-Filter & quadratischer Beschleunigung)
-- **Rechter Analogstick:** Kamerabewegung (Pan)
-- **LT / RT:** Kamerazoom (Heraus / Hinein)
-- **A:** Einheiten-Auswahl / Halten für Auswahlrahmen
-- **B:** Bewegungs- & Angriffsbefehl
-- **D-Pad:** Einheiten-Gruppen & Menünavigation
-
-### Touchscreen-Modus (Samsung Galaxy Fold 8 & Tablets)
-- **Tippen:** Einheiten-Auswahl / Kontextbefehl
-- **1-Finger-Ziehen (> 18 px):** Auswahlrahmen (Box-Select)
-- **2-Finger-Ziehen / Pinch:** Kamerabewegung & Pinch-to-Zoom (konfliktfrei getrennt vom Auswahlrahmen)
-
-### Maus & Tastatur
-- Externe USB-/Bluetooth-Maus und Tastatur werden automatisch erkannt.
-
----
-
-## 4. Empfohlene Grafikeinstellungen
-
-- **Retroid Pocket 6 (1080p / Handheld):** Profil **Ausgewogen** oder **Hoch**, `1920x1080`, `30 FPS` (stabil/akkuschonend) oder `60 FPS` (Leistung).
-- **Samsung Galaxy Fold 8 (Innen-Display):** Profil **Hoch** oder **Ultra**, `2160x1856`, `Hor+` aktiv, `Anisotrope Filterung 8x–16x`.
-- **RayNeo AR-Brille / Externes Display:** `1920x1080`, Querformat, Controller-Modus.
-
----
-
-## 5. Gebündelte Testanleitung (Retroid Pocket 6 & Galaxy Fold 8)
-
-1. **Start & Hardware-Diagnose:** App öffnen -> Prüfen, ob oben NDK-Version (`arm64-v8a`), GPU-Renderer (Adreno/Xclipse) und Display-Anzahl korrekt angezeigt werden.
-2. **Originaldaten-Import:** Tab **Daten** -> Ordner oder ZIP importieren -> **Installation prüfen** -> Verifizieren, dass alle BIG-Archive als gültig gemeldet werden.
-3. **Einstellungen & Options.ini:** Tab **Grafik** (Profil wechseln), Tab **Anzeige** (Auflösung wählen), Tab **Performance** (`30 FPS` / `60 FPS`) -> Prüfen, dass `Options.ini` im isolierten Profil aktualisiert wird.
-4. **Surface & Eingabetest:** Tab **Start** -> **Spiel starten** ->
-   - Auf **Retroid Pocket 6:** Linker Stick bewegt virtuellen Cursor, rechter Stick meldet Kamera-Pan.
-   - Auf **Galaxy Fold 8:** 1-Finger-Ziehen zeichnet grünen Auswahlrahmen; 2-Finger-Geste bricht Auswahlrahmen sauber ab und wechselt in Kamera-Pan.
-5. **Lebenszyklus:** App in den Hintergrund wechseln und zurückkehren -> kein Absturz, sauberer Resume.
-
----
-
-## 6. Bekannte Einschränkungen & Offener Blocker für vollständiges 1.0-Gameplay
-
-- **Open-BFME-1 C++-Engine-Status:** Im Referenzcommit `b762573a` sind ~35,3 % des Codes verlinkt (87.443 offene Symbole, 371 x86-ASM-Dumps). Eine rein native ARM64-Kompilierung der Spielengine ist daher aktuell noch nicht möglich.
-- **Kompatibilitäts-Laufzeitpaket:** Für die tatsächliche Ausführung der importierten x86-`lotrbfme.exe` im hybriden Ansatz wird ein separat paketiertes ARM64-Laufzeitpaket (Box64 + Wine WoW64 + DXVK/WineD3D) in `files/compat_runtime/` benötigt. Dieses Laufzeitpaket sowie ein praktischer Gameplay-Test mit urheberrechtlich geschützten Originaldateien sind in dieser CI-Umgebung nicht enthalten.
+1. Vollständige eigene deutsche Installation einschließlich Spracharchiven, Videos, DLLs und Unterordnern lokal kopieren. Für Quelle, interne Kopie und Export genügend Platz vorsehen. Keine Originaldateien hochladen. Für Unified 0.31 entweder eine fertig eingerichtete eigene Spielkopie verwenden oder im Spielordner einen Unterordner Unified031 mit vertrauenswürdiger Payload.json und zugehörigen Delta-Dateien anlegen. Das Manifest selbst ist nicht signiert. Die deutsche 204800-Byte-Startdatei und game.dat sind keine Ersatzbasis für eine Workshop-EXE.
+2. Über Daten den Spielordner oder dessen ZIP importieren. Die App prüft x86-PE, apt/options.big, INI.big, Textures.big und Länge sowie bis zu 16 Indexeinträge je BIG. Bei Unified031 werden Basis, Patch und beide Zielhashes geprüft. Ohne Payload findet kein Patchen statt. Der Sprachdateiname ist ein Hinweis. Vollständigkeit, DLL-Auflösung und Sprachausgabe sind im Spiel zu bestätigen.
+3. Grafikprofil wählen. In einen weiteren leeren Download-Unterordner exportieren. Den Export wie beim Test öffnen und BFME-Start.exe ausführen. Der Starter verwendet das Spielverzeichnis als Arbeitsordner, erstellt %APPDATA%\\BFME-Modern-031 mit Save, Maps und Replays und kopiert BFME-Options.ini nur bei fehlender Options.ini. Danach startet er lotrbfme.exe. Die Profilumleitung erfordert die passend gepatchte EXE. Vor Profiländerungen sichern. Exporte enthalten private Spieldaten und dürfen nicht geteilt werden.
+4. Hauptmenü, deutsche Stimmen und Musik, Kampagne und Gefecht, Auswahlrahmen, Rechtsklick, Zoom und Kamerabewegung testen. Spielstand erstellen, regulär beenden, neu starten und laden. Save im Container kontrollieren und sichern. Mit identischem Spielstand und PC-Referenz Bauzeiten und Bewegung über 60 Sekunden vergleichen. Das Profil setzt 30 FPS. Die Simulationsgeschwindigkeit ist noch ungemessen.
+5. Für die Abnahme Gerät, Android-Version, GPU/Treiber, Container, Grafik- und Audio-Backend, Startzeit, Fehlermeldungen, Bild und Ton dokumentieren. Bei fehlenden DLLs Wine-Log prüfen. Keine fremden DLL-Downloads verwenden. Die App synchronisiert Spielstände nicht zurück.
