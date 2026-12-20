@@ -274,6 +274,56 @@ try {
     Remove-OldModernReports $managed
     if (@(Get-ModernReports $managed).Count -ne 5) { throw 'Report pruning failed' }
 
+    # Offline recovery without any Modern installation. Exercise the split
+    # source with a simulated retail identification, never a fake production hash.
+    $detect = ${function:Get-OriginalPlusSource}
+    if ((Get-OriginalPlusSource $source) -ne 'Workshop 1.03') { throw 'Workshop recognition failed' }
+    Copy-Item -LiteralPath (Join-Path $source 'apt') -Destination (Join-Path $retailLayout 'apt') -Recurse
+    $fresh = Join-Path $root 'fresh-plus'
+    try {
+        function Get-OriginalPlusSource([string]$Source) { 'Retail-DE' }
+        $failed = $false
+        try { Install-ModernCopy $retailLayout $fresh $Package '' (Join-Path $retailLayout 'lotrbfme.exe') }
+        catch { $failed = $true }
+        if (!$failed -or (Test-Path -LiteralPath $fresh)) { throw 'Invalid donor accepted' }
+        Install-ModernCopy $retailLayout $fresh $Package '' (Join-Path $source 'lotrbfme.exe')
+    } finally { ${function:Get-OriginalPlusSource} = $detect }
+    if ((Get-Item -LiteralPath (Join-Path $retailLayout 'lotrbfme.exe')).Length -ne 204800) { throw 'Source overwritten' }
+    Update-ModernPayload $Package $fresh
+    $originalBackup = (Get-FileHash -LiteralPath (Join-Path $fresh 'Rueckfall/lotrbfme.exe')).Hash
+    [IO.File]::Delete((Join-Path $fresh 'Spiel/lotrbfme.exe'))
+    [IO.File]::WriteAllText((Join-Path $fresh 'Spiel/apt/options.big'),'damaged')
+    Update-ModernPayload $Package $fresh -Repair
+    Assert-ModernPayload (Join-Path $fresh 'Spiel') (Get-ModernPayload $Package)
+    if ((Get-FileHash -LiteralPath (Join-Path $fresh 'Rueckfall/lotrbfme.exe')).Hash -ne $originalBackup) { throw 'Backup changed' }
+    $archive = Disable-OriginalPlus $fresh
+    Assert-ModernPayload (Join-Path $archive 'Spiel') (Get-ModernPayload $Package)
+    Install-ModernCopy $source $fresh $Package
+    Update-ModernPayload $Package $fresh
+    Assert-ModernPayload (Join-Path $fresh 'Spiel') (Get-ModernPayload $Package)
+    if ($ModernProfileLeaf -ne 'BFME-Original-1' -or (Get-ModernDefaultSettings).PacerMode -ne 'Original') { throw 'Unsafe defaults' }
+
+    $before = @($env:LOCALAPPDATA,$env:APPDATA,$env:USERPROFILE)
+    try {
+        $env:LOCALAPPDATA = $root
+        $env:APPDATA = $root
+        $env:USERPROFILE = $root
+        $old = Join-Path $root 'Open-BFME-Modern/Launcher-0.31-Unified/Diagnosen'
+        New-Item -ItemType Directory -Path $old -Force | Out-Null
+        $reportFile = Join-Path $old ('Diagnose-' + [Guid]::NewGuid().ToString('N') + '.json')
+        Write-ModernJson $reportFile @{Version='0.31'; Exitcode=0; DiagnoseEXE='test'}
+        $keep = Join-Path $old 'Save.sav'
+        [IO.File]::WriteAllText($keep,'test')
+        $rows = @(Get-PlusInventory | Where-Object { $_.Hash })
+        if ($rows.Count -ne 1 -or ![IO.File]::Exists($reportFile)) { throw 'Preview changed files or missed report' }
+        $secured = Backup-PlusReport $rows[0]
+        if (![IO.File]::Exists((Join-Path $secured (Split-Path -Leaf $reportFile))) -or [IO.File]::Exists($reportFile) -or ![IO.File]::Exists($keep)) { throw 'Archive or save protection failed' }
+    } finally {
+        $env:LOCALAPPDATA = $before[0]
+        $env:APPDATA = $before[1]
+        $env:USERPROFILE = $before[2]
+    }
+
     # 14. Junction / reparse-point rejection
     $outside = Join-Path $root 'outside'
     New-Item -ItemType Directory -Path $outside | Out-Null
@@ -288,7 +338,7 @@ try {
     catch { $junctionRejected = $true }
     if (!$junctionRejected) { throw 'Reparse point was accepted' }
 
-    Write-Output 'BFME Modern 0.31 Unified Launcher, delta reconstruction, rollback, profile isolation, and safety checks passed.'
+    Write-Output 'BFME Modern Original Plus 1.0 Launcher, delta reconstruction, rollback, profile isolation, and safety checks passed.'
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

@@ -2,7 +2,7 @@
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 . (Join-Path $PSScriptRoot 'ModernLauncher.Core.ps1')
 
-$root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-0.31-Unified'
+$root = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern\Launcher-Original-Plus-1.0'
 $game = Join-Path $root 'Spiel'
 $reports = Join-Path $root 'Diagnosen'
 $settingsPath = Join-Path $root 'Einstellungen.json'
@@ -27,7 +27,7 @@ try {
     }
 
     $form = New-Object Windows.Forms.Form
-    $form.Text = 'BFME Modern 0.31 - Unified Edition'
+    $form.Text = 'BFME Modern – Original Plus 1.0'
     $form.ClientSize = New-Object Drawing.Size(800, 610)
     $form.FormBorderStyle = 'FixedDialog'
     $form.MaximizeBox = $false
@@ -69,7 +69,7 @@ try {
             try { & $Action }
             catch {
                 if ($isSelfTest) { throw }
-                [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'BFME Modern 0.31')
+                [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Original Plus 1.0')
             }
         }.GetNewClosure()
         $b.Tag = $handler
@@ -79,15 +79,15 @@ try {
     }
 
     # --- Top Bar: Retail Source & Profile Presets ---
-    $null = Add-Label $form 'Quellordner (Workshop 1.03 / ältere Modern-Kopie):' 16 14 340
+    $null = Add-Label $form 'Spielordner (Retail / Workshop 1.03):' 16 14 340
     $sourceBox = New-Object Windows.Forms.TextBox
     $sourceBox.Location = New-Object Drawing.Point(16, 36)
     $sourceBox.Size = New-Object Drawing.Size(610, 24)
-    $sourceBox.Text = $settings.Source
+    $sourceBox.Text = if ($settings.Source) { $settings.Source } else { Find-OriginalPlusGame }
     $form.Controls.Add($sourceBox)
     $null = Add-Button $form 'Ordner wählen' 636 33 148 {
         $dialog = New-Object Windows.Forms.FolderBrowserDialog
-        $dialog.Description = 'Vollständigen älteren BFME-Modern-Spielordner oder Workshop 1.03 auswählen'
+        $dialog.Description = 'Vollständige BFME-Installation auswählen'
         try {
             if ($dialog.ShowDialog($form) -eq 'OK') { $sourceBox.Text = $dialog.SelectedPath }
         } finally { $dialog.Dispose() }
@@ -118,7 +118,8 @@ try {
     $tabGraphics = New-Object Windows.Forms.TabPage 'Grafik'
     $tabCamera = New-Object Windows.Forms.TabPage 'Kamera & Steuerung'
     $tabPerf = New-Object Windows.Forms.TabPage 'Performance & Verwaltung'
-    $tabs.TabPages.AddRange(@($tabDisplay, $tabGraphics, $tabCamera, $tabPerf))
+    $service = New-Object Windows.Forms.TabPage 'Installation'
+    $tabs.TabPages.AddRange(@($tabDisplay, $tabGraphics, $tabCamera, $tabPerf, $service))
 
     # ==================== TAB 1: SPIEL & ANZEIGE ====================
     $null = Add-Label $tabDisplay 'Auflösung (16:9, 21:9 Ultrawide, 4K):' 20 24 270
@@ -149,7 +150,7 @@ try {
     $texItems = @('Volle Originaltexturen (100%)', 'Reduziert (50%)', 'Niedrig (0%)')
     $texBox = Add-Combo $tabGraphics 290 52 240 $texItems
 
-    $null = Add-Label $tabGraphics 'Anisotrope Filterung (Unified 8-Stufen + Terrain):' 20 92 260
+    $null = Add-Label $tabGraphics 'Anisotrope Filterung (8 Stufen + Terrain):' 20 92 260
     $afItems = @('Aus', '2x (Retail)', '4x', '8x', '16x')
     $afBox = Add-Combo $tabGraphics 290 88 170 $afItems
 
@@ -244,9 +245,11 @@ try {
     $null = Add-Button $tabPerf 'Update installieren (Delta)' 258 162 225 {
         Assert-GameStopped
         $dialog = New-Object Windows.Forms.FolderBrowserDialog
-        $dialog.Description = 'Entpackten BFME-Modern-0.31-Paketordner mit Payload.json auswählen'
+        $dialog.Description = 'Entpackten Original-Plus-Paketordner mit Payload.json auswählen'
         try {
             if ($dialog.ShowDialog($form) -ne 'OK') { return }
+            $info = Get-Content -LiteralPath (Join-Path $dialog.SelectedPath 'manifest.json') -Raw | ConvertFrom-Json
+            if ($info.profile_leaf -ne $ModernProfileLeaf) { throw 'Bitte ein Original-Plus-Paket auswählen.' }
             Update-ModernPayload $dialog.SelectedPath $root
             Refresh-Storage
             $status.Text = 'Delta-Update geprüft und angewendet.'
@@ -406,15 +409,23 @@ try {
     function Refresh-Storage {
         $bytes = Get-ModernTreeSizeBytes $root
         $backupBytes = Get-ModernTreeSizeBytes (Join-Path $root 'Rueckfall')
-        $installedText = if (Test-Path -LiteralPath (Join-Path $root 'Spielstand.json')) { 'Installiert (0.31-Unified)' } else { 'Noch nicht eingerichtet' }
+        $installedText = if (Test-Path -LiteralPath (Join-Path $root 'Spielstand.json')) { 'Installiert (Original-Plus-1.0)' } else { 'Noch nicht eingerichtet' }
         $status.Text = "$installedText  |  Speicher: $(Format-SizeBytes $bytes)  |  Rückfall: $(Format-SizeBytes $backupBytes)"
     }
 
-    $playBtn = Add-Button $form 'Spielen (BFME Modern 0.31)' 16 530 240 {
-        Assert-GameStopped
-        $current = Save-Settings
+    function Initialize-Plus($current) {
         if (!(Test-Path -LiteralPath $game)) {
-            if (!$current.Source) { throw 'Bitte zuerst einen unterstützten Modern-Spielordner oder Workshop 1.03 auswählen.' }
+            if (!$current.Source) { throw 'Bitte zuerst einen vollständigen Spielordner auswählen.' }
+            $engineSource = ''
+            if ((Get-OriginalPlusSource $current.Source) -eq 'Retail-DE') {
+                $dialog = New-Object Windows.Forms.OpenFileDialog
+                $dialog.Title = 'Deutsche Retail erkannt – eigene Workshop 1.03 lotrbfme.exe als Delta-Basis wählen'
+                $dialog.Filter = 'Workshop 1.03 (lotrbfme.exe)|lotrbfme.exe'
+                try {
+                    if ($dialog.ShowDialog($form) -ne 'OK') { throw 'Ohne separate Workshop-Basis ist die DVD-Installation nicht ausreichend.' }
+                    $engineSource = $dialog.FileName
+                } finally { $dialog.Dispose() }
+            }
             $aptSource = ''
             if (![IO.File]::Exists((Join-Path $current.Source 'apt/options.big'))) {
                 $sources = Get-UnifiedPayload $PSScriptRoot
@@ -423,15 +434,84 @@ try {
                 $dialog.Title = 'Fehlendes apt\options.big aus einer eigenen älteren Modern-Kopie wählen'
                 $dialog.Filter = 'BFME-Optionsarchiv (*.big)|*.big'
                 try {
-                    if ($dialog.ShowDialog($form) -ne 'OK') { return }
+                    if ($dialog.ShowDialog($form) -ne 'OK') { throw 'Archiv fehlt.' }
                     $aptSource = $dialog.FileName
                 } finally { $dialog.Dispose() }
             }
-            Install-ModernCopy $current.Source $root $PSScriptRoot $aptSource
+            Install-ModernCopy $current.Source $root $PSScriptRoot $aptSource $engineSource
         }
         if (!(Test-Path -LiteralPath (Join-Path $root 'Spielstand.json'))) {
             Update-ModernPayload $PSScriptRoot $root
         }
+    }
+    $null = Add-Button $service 'Installieren' 14 12 158 {
+        Assert-GameStopped
+        Initialize-Plus (Save-Settings)
+        Assert-ModernPayload $game (Get-ModernPayload $PSScriptRoot)
+        Refresh-Storage
+    }
+    $null = Add-Button $service 'EXE + APT reparieren' 182 12 172 {
+        Assert-GameStopped
+        Update-ModernPayload $PSScriptRoot $root -Repair
+        $status.Text = 'EXE und Optionsarchiv aus der lokalen Basis wiederhergestellt.'
+    }
+    $null = Add-Button $service 'Profil exportieren' 364 12 166 {
+        Assert-GameStopped
+        $dialog = New-Object Windows.Forms.FolderBrowserDialog
+        try {
+            if ($dialog.ShowDialog($form) -ne 'OK') { return }
+            if (![IO.Directory]::Exists($profileDir)) { throw 'Profil fehlt.' }
+            $dest = Join-Path $dialog.SelectedPath ('Original-Plus-' + [Guid]::NewGuid().ToString('N'))
+            if ($dest.StartsWith($profileDir + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Ziel außerhalb des Profils wählen.' }
+            $result = Import-ModernProfile $profileDir $dest
+            $status.Text = "Exportiert: $($result.CopiedSaves) Spielstände und vorhandene Options.ini."
+        } finally { $dialog.Dispose() }
+    }
+    $null = Add-Button $service 'Deinstallieren' 540 12 185 {
+        Assert-GameStopped
+        if ([Windows.Forms.MessageBox]::Show('Zur Originalinstallation zurückkehren? Spielkopie und Basis werden lokal archiviert. Profil und Einstellungen bleiben erhalten.', 'Original Plus', 'YesNo') -eq 'Yes') {
+            $archive = Disable-OriginalPlus $root
+            [Windows.Forms.MessageBox]::Show("Deinstalliert. Archiv: $archive")
+            Refresh-Storage
+        }
+    }
+    $null = Add-Label $service 'Alte Versionen und Pakete bleiben geschützt. Nur ausgewählte Startberichte werden nach Sicherung entfernt.' 14 55 720 38
+    $grid = New-Object Windows.Forms.DataGridView
+    $grid.Location = New-Object Drawing.Point(14,100)
+    $grid.Size = New-Object Drawing.Size(716,212)
+    $grid.ReadOnly = $true
+    $grid.AllowUserToAddRows = $false
+    $grid.AllowUserToDeleteRows = $false
+    $grid.MultiSelect = $false
+    $grid.SelectionMode = 'FullRowSelect'
+    foreach ($field in @('Version','Kategorie','Bytes','Pfad','Empfehlung')) { $null = $grid.Columns.Add($field,$field) }
+    $grid.Columns[3].Width = 350
+    $grid.Columns[4].Width = 360
+    $service.Controls.Add($grid)
+    $null = Add-Button $service 'Nur scannen' 14 325 190 {
+        $grid.Rows.Clear()
+        foreach ($item in Get-PlusInventory) {
+            $index = $grid.Rows.Add($item.Version,$item.Kategorie,$item.Bytes,$item.Pfad,$item.Empfehlung)
+            $grid.Rows[$index].Tag = $item
+        }
+        $grid.ClearSelection()
+    }
+    $null = Add-Button $service 'Startbericht sichern und entfernen' 220 325 295 {
+        Assert-GameStopped
+        if (!$grid.SelectedRows.Count) { throw 'Erst scannen und einen Startbericht wählen.' }
+        $row = $grid.SelectedRows[0]
+        if (!$row.Tag.Hash) { throw 'Geschützter Fund.' }
+        if ([Windows.Forms.MessageBox]::Show("Sichern und danach löschen? $($row.Tag.Pfad)", 'Original Plus', 'YesNo') -eq 'Yes') {
+            $folder = Backup-PlusReport $row.Tag
+            $grid.Rows.Remove($row)
+            [Windows.Forms.MessageBox]::Show("Sicherung: $folder")
+        }
+    }
+
+    $playBtn = Add-Button $form 'Spielen (Original Plus 1.0)' 16 530 240 {
+        Assert-GameStopped
+        $current = Save-Settings
+        Initialize-Plus $current
         Assert-ManagedGame $game
         Assert-ModernPayload $game (Read-ModernHashes $root)
         # A first-install rollback can contain the vanilla EXE, which uses
@@ -539,6 +619,6 @@ try {
     $null = $form.ShowDialog()
 } catch {
     if ($SelfTest) { throw }
-    [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'BFME Modern 0.31')
+    [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Original Plus 1.0')
     exit 1
 }

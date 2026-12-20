@@ -1,7 +1,7 @@
 name: BFME staged verification
 on:
   push:
-    branches: [alex/limiter-bridge, alex/modernization-unified]
+    branches: [alex/original-plus]
   workflow_dispatch:
 permissions:
   contents: read
@@ -297,7 +297,7 @@ jobs:
           cp build/combined-gates/apt/options.big build/fps-control/apt/
           cp build/combined-gates/SOURCE-COMMIT.txt build/fps-control/
           (cd build/fps-control && sha256sum lotrbfme.exe apt/options.big SOURCE-COMMIT.txt > SHA256SUMS.txt)
-      - name: Build and verify BFME Modern 0.31 Unified Edition delta package
+      - name: Build and verify BFME Modern Original Plus 1.0 delta package
         run: |
           mkdir -p build/modern031-built/apt build/modern031-unified
           python3 tools/modbuild.py --only 020-gameresult --only 031-earlysend --only 033-retrytime --only 048-advancedgfx --only 039-replayctl --only 042-tracksfix --only 043-replaycam --only 040-horplus --only 059-cadence-probe --only 060-render-update-gate --only 062-display-update-gates --only 063-native-draw-dispatch --only 064-overlay-presentation --only 065-modern-gfx --only 066-modern-display --only 067-player-camera --only 068-frame-pacer --only 069-unified-profile -o build/modern031-built/lotrbfme.exe
@@ -346,7 +346,7 @@ jobs:
                   assert image.get_data(gate+3,4) == image.get_data(scene_gate+3,4)
               assert image.get_data(0x6f40a8, 8) == bytes.fromhex("8a44241784c07554")
               payload = cave.get_data()
-              assert b'"payload":"0.31-Unified"' in payload and b'"ev":"end_scene_health"' in payload
+              assert b'"payload":"Original-Plus-1.0"' in payload and b'"ev":"end_scene_health"' in payload
           PYCODE
           BFME_MODERN031_IMAGE="$PWD/build/modern031-built/lotrbfme.exe" \
             python3 -m unittest -v mods/experiments/fps-scheduler/test_modern031_unified.py
@@ -362,7 +362,9 @@ jobs:
           BFME_MODERN031_IMAGE="$PWD/build/modern031-built/lotrbfme.exe" \
           BFME_MIGRATION_PACKAGE="$PWD/build/modern031-unified" \
             python3 -m unittest -v mods.experiments.fps-scheduler.test_modern031_unified.TestModern031Unified.test_all_packaged_legacy_deltas_reconstruct_identical_files
-          cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Play-Modern031-Unified.vbs,Launcher-031-Unified.md,Capture-ModernPresent.ps1,Start-ModernAssetDiagnosis.ps1,Installationsdiagnose.ps1} build/modern031-unified/
+          cp tools/windows/{ModernLauncher.ps1,ModernLauncher.Core.ps1,Capture-ModernPresent.ps1,Start-ModernAssetDiagnosis.ps1,Installationsdiagnose.ps1} build/modern031-unified/
+          cp tools/windows/Play-Modern031-Unified.vbs build/modern031-unified/Original-Plus.vbs
+          cp LICENSE docs/modern/Original-Plus.md build/modern031-unified/
           cp mods/experiments/fps-scheduler/{cadence_analyze.py,frame_budget.py,presentmon_summary.py,correlate_capture.py,asset_diagnose.py} build/modern031-unified/
           git rev-parse HEAD > build/modern031-unified/SOURCE-COMMIT.txt
           python3 - <<'PYCODE'
@@ -373,10 +375,11 @@ jobs:
           assert not (root / "apt" / "options.big").exists(), "Raw retail APT must not be packaged"
           files = sorted(str(p.relative_to(root).as_posix()) for p in root.rglob("*") if p.is_file() and p.name not in ("manifest.json", "SHA256SUMS.txt"))
           payload = json.loads((root / "Payload.json").read_text(encoding="utf-8"))
+          assert all(p.is_file() and p.suffix.lower() in {".delta",".json",".py",".ps1",".vbs",".md",".txt",""} and p.stat().st_size < 512000 for p in root.iterdir())
           manifest = {
-              "version": "0.31-Unified",
+              "version": "Original-Plus-1.0",
               "distribution": "BFMD1-delta",
-              "profile_leaf": "BFME-Modern-031",
+              "profile_leaf": "BFME-Original-1",
               "source_commit": (root / "SOURCE-COMMIT.txt").read_text(encoding="utf-8").strip(),
               "features": [
                   "020-gameresult", "031-earlysend", "033-retrytime", "048-advancedgfx",
@@ -414,7 +417,7 @@ jobs:
           echo "exe_sha256=$(sha256sum build/modern031-built/lotrbfme.exe | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: bfme-modern031-unified-${{ steps.unified-identity.outputs.exe_sha256 }}
+          name: BFME-Modern-Original-Plus-1.0
           path: build/modern031-unified/
           if-no-files-found: error
 
@@ -425,7 +428,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          pattern: bfme-modern031-unified-*
+          pattern: BFME-Modern-Original-Plus-1.0
           merge-multiple: true
           path: build/modern031-unified
       - name: Verify PowerShell AST, SHA256SUMS, local delta reconstruction, rollback, profile isolation, and junction handling on Windows

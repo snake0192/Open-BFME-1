@@ -892,7 +892,7 @@ def build_frame_pacer(pe, feature_dir, probe=False):
 
 
 def build_unified_profile(pe, feature_dir, probe=False):
-    """Redirect retail ANSI and Unicode AppData leaf concatenations to BFME-Modern-031."""
+    """Redirect retail ANSI and Unicode AppData leaf concatenations to BFME-Original-1."""
     ansi_site = 0x85D86
     wide_site = 0x85E68
     ansi_loop = bytes.fromhex("8bd08a084084c975f9")
@@ -906,7 +906,7 @@ def build_unified_profile(pe, feature_dir, probe=False):
     # The JNE at 0x85D8D targets 0x85D88, inside the old five-byte detour.
     # Move the entire scan as one block so its internal relative branch stays
     # valid. The two preceding leaf-selection paths still enter at 0x85D86.
-    ansi_leaf = pe.image_base + pe.alloc(b"BFME-Modern-031\0")
+    ansi_leaf = pe.image_base + pe.alloc(b"BFME-Original-1\0")
     ansi_stub = pe.next_rva()
     body = b"\xb8" + struct.pack("<I", ansi_leaf) + ansi_loop
     continuation = ansi_site + len(ansi_loop)
@@ -916,7 +916,7 @@ def build_unified_profile(pe, feature_dir, probe=False):
     detours = [dict(target=ansi_site, code_rva=ansi_stub,
                     code_len=pe.next_rva() - ansi_stub, entry="unified_profile_leaf")]
 
-    wide_leaf = pe.image_base + pe.alloc("BFME-Modern-031\0".encode("utf-16le"))
+    wide_leaf = pe.image_base + pe.alloc("BFME-Original-1\0".encode("utf-16le"))
     wide_stub = pe.detour(wide_site, payload=b"\xb8" + struct.pack("<I", wide_leaf))
     detours.append(dict(target=wide_site, code_rva=wide_stub,
                         code_len=pe.next_rva() - wide_stub, entry="unified_profile_leaf"))
@@ -983,7 +983,7 @@ DATA = {
 # been tested for the repository bundle.
 UNSHIPPED = {
     "069-unified-profile": (build_unified_profile,
-                            "isolated ANSI/Unicode BFME-Modern-031 user profile leaf"),
+                            "isolated ANSI/Unicode BFME-Original-1 user profile leaf"),
     "068-frame-pacer": (build_frame_pacer,
                         "opt-in CPU-saving original-cadence pacer & experimental 30 Hz QPC pacer"),
     "067-player-camera": (build_player_camera,

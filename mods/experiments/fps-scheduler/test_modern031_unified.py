@@ -10,7 +10,7 @@ Verifies the real MSVC 7.1 compiled .bfmemod payloads injected into lotrbfme.exe
     keyboard controls, Hor+ FOV)
   - 068-frame-pacer (Mode 0 retail dormant, 0.31 Mode 1 CPU-saving original-cadence,
     0.31 Mode 2 experimental 30.000 Hz QPC, TheNetwork & frozen-clock bypass)
-  - 069-unified-profile (ANSI & Unicode BFME-Modern-031 AppData leaf isolation)
+  - 069-unified-profile (ANSI & Unicode BFME-Original-1 AppData leaf isolation)
   - BFMD1 binary delta round-trip & tamper rejection
 """
 
@@ -645,17 +645,17 @@ class TestModern031Unified(unittest.TestCase):
                     UC_X86_REG_EBX: 0x1234,
                     UC_X86_REG_EFLAGS: 0x202,
                 })
-                expected = prefix + b"BFME-Modern-031\0"
+                expected = prefix + b"BFME-Original-1\0"
                 self.assertEqual(bytes(emu.uc.mem_read(destination, len(expected))), expected)
                 self.assertEqual(emu.uc.reg_read(UC_X86_REG_EAX), 16)
                 self.assertEqual(emu.uc.reg_read(UC_X86_REG_EBX), 0x1234)
                 self.assertEqual(emu.uc.reg_read(UC_X86_REG_ESP), esp)
 
-        # Unicode site 0x00085E68 -> [ESP] points to L"BFME-Modern-031\0"
+        # Unicode site 0x00085E68 -> [ESP] points to L"BFME-Original-1\0"
         emu.run_hook(0x00085E68, 8)
         esp = emu.uc.reg_read(UC_X86_REG_ESP)
         wide_ptr = emu._read_u32(esp)
-        expected_wide = "BFME-Modern-031\0".encode("utf-16le")
+        expected_wide = "BFME-Original-1\0".encode("utf-16le")
         self.assertEqual(bytes(emu.uc.mem_read(wide_ptr, len(expected_wide))), expected_wide)
 
     def test_all_packaged_legacy_deltas_reconstruct_identical_files(self):

@@ -268,7 +268,7 @@ def verify(executable, capture_probe=False):
     diagnostic = report["render_diagnostic"]
     assert report["samples"] == 128 and report["update_thread"] == 19
     assert report["end_scene_span"]["samples"] == 126
-    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "0.31-Unified"
+    assert diagnostic["status"] == "samples_received" and diagnostic["payload"] == "Original-Plus-1.0"
     health = diagnostic["health"]
     assert diagnostic["hooks_installed"]
     assert health["pre"] == health["post"] == 129
@@ -365,7 +365,7 @@ def verify_overlay(executable):
 
 
 def verify_unified_profile(executable):
-    """Execute the actual ANSI/wide profile leaf detours for BFME-Modern-031."""
+    """Execute the actual ANSI/wide profile leaf detours for BFME-Original-1."""
     from unicorn.x86_const import UC_X86_REG_EDX
 
     with pefile.PE(str(executable)) as pe:
@@ -373,8 +373,8 @@ def verify_unified_profile(executable):
         mapped = pe.get_memory_mapped_image()
         size = pe.OPTIONAL_HEADER.SizeOfImage
     for site, displacement, field, leaf in (
-            (0x85D86, 9, UC_X86_REG_EDX, b"BFME-Modern-031\0"),
-            (0x85E68, 8, None, "BFME-Modern-031\0".encode("utf-16le"))):
+            (0x85D86, 9, UC_X86_REG_EDX, b"BFME-Original-1\0"),
+            (0x85E68, 8, None, "BFME-Original-1\0".encode("utf-16le"))):
         cpu = Uc(UC_ARCH_X86, UC_MODE_32)
         cpu.mem_map(base, (size + 4095) & ~4095)
         cpu.mem_write(base, mapped)
@@ -385,7 +385,7 @@ def verify_unified_profile(executable):
         assert cpu.reg_read(UC_X86_REG_EIP) == base + site + displacement
         output = cpu.reg_read(field) if field else struct.unpack("<I", cpu.mem_read(stack + 0x7FC, 4))[0]
         assert bytes(cpu.mem_read(output, len(leaf))) == leaf
-    print("Installed ANSI and Unicode profile hooks select the BFME-Modern-031 leaf.")
+    print("Installed ANSI and Unicode profile hooks select the BFME-Original-1 leaf.")
 
 
 if __name__ == "__main__":

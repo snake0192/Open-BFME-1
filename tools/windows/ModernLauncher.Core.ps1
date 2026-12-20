@@ -1,8 +1,8 @@
 ﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ModernVersion = '0.31-Unified'
-$ModernManagedMarker = '0.31-Unified'
-$ModernProfileLeaf = 'BFME-Modern-031'
+$ModernVersion = 'Original-Plus-1.0'
+$ModernManagedMarker = 'Original-Plus-1.0'
+$ModernProfileLeaf = 'BFME-Original-1'
 $ModernFiles = @('lotrbfme.exe', 'apt/options.big')
 $ModernResolutions = @(
     '1280x720', '1600x900', '1920x1080',
@@ -195,7 +195,7 @@ function Get-ModernDefaultSettings {
         ScrollFactor = 50
         ScrollFinePct = 100
         FovPct = 100
-        FreeCamera = $true
+        FreeCamera = $false
         PacerMode = 'Original'
         Diagnose = $false
     }
@@ -521,7 +521,41 @@ function Get-ModernDiagnosticIdentity([string]$Package, [string]$Game) {
     @{ ExeSha256=$actual; ErwarteteExeSha256=$expected }
 }
 
-function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package, [string]$AptSource) {
+function Get-OriginalPlusSource([string]$Source) {
+    $exe = Join-Path $Source 'lotrbfme.exe'
+    Assert-PlainPath $exe
+    if (![IO.File]::Exists($exe)) { throw 'lotrbfme.exe fehlt. Bitte den vollständigen Spielordner auswählen.' }
+    $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+    if ($hash -eq 'AE1BDD0EA74255C05F42402D2C9A415B65831CAB9BFBC2277A28A77BC0088AB5') {
+        $dat = Join-Path $Source 'game.dat'
+        Assert-PlainPath $dat
+        if (![IO.File]::Exists($dat) -or (Get-FileHash -LiteralPath $dat -Algorithm SHA256).Hash -ne '8BBE244A0026BFD177113E0A55EC9A8D0B5FA80FF2473BF50ECF0052442D262E') {
+            throw 'Deutsche Startdatei erkannt. game.dat fehlt oder ist unbekannt. Originalinstallation und offiziellen deutschen Patchstand 1.03 prüfen.'
+        }
+        $apt = Join-Path $Source 'apt/options.big'
+        Assert-PlainPath $apt
+        if (![IO.File]::Exists($apt) -or (Get-FileHash -LiteralPath $apt -Algorithm SHA256).Hash -ne '3FCE60754B4C15A9E28255D8E7606D1C053AB73CBAE8981C8D491413665B3485') {
+            throw 'Deutsche Installation unvollständig oder verändert. apt\options.big aus der Originalinstallation erforderlich.'
+        }
+        $required = @{
+            'ini.big' = 'f5220a9357c467d5ed8499dc9140d2d995e487abd8ba08216dba7496782e8156'
+            '_patch103.big' = 'd106176a3dc369328a7e2fb93d5efab288878292567a38e3c6cc73e7e7618863'
+            '_germanpatch103.big' = 'ebcefc8d04610798a8dbf7d8fbfea48327388b75d3deecdeeee04d728127c229'
+        }
+        foreach ($name in $required.Keys) {
+            $path = Join-Path $Source $name
+            Assert-PlainPath $path
+            if (![IO.File]::Exists($path) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $required[$name]) {
+                throw "Deutsche DVD erkannt. $name fehlt oder weicht ab. Bitte den offiziellen deutschen EA-Patch 1.03 im Original installieren und erneut auswählen."
+            }
+        }
+        return 'Retail-DE'
+    }
+    if ($hash -eq 'C1A907C44B84DF129C1F18DC7365EA25BA438F9B8F39A374B86ED852936FF0A9') { return 'Workshop 1.03' }
+    return 'Andere'
+}
+
+function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package, [string]$AptSource, [string]$EngineSource) {
     $game = Join-Path $Root 'Spiel'
     Assert-PlainPath $game
     if (Test-Path -LiteralPath $game) { throw 'Ein Spielordner ist bereits vorhanden.' }
@@ -537,7 +571,15 @@ function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package, [s
     $entries = Get-UnifiedPayload $Package
     $sourceExe = Join-Path $source 'lotrbfme.exe'
     $sourceApt = Join-Path $source 'apt/options.big'
+    $retail = (Get-OriginalPlusSource $source) -eq 'Retail-DE'
+    if ($retail) {
+        if (!$EngineSource) { throw 'Deutsche Retail-Daten erkannt. Separate eigene Workshop 1.03 lotrbfme.exe als Delta-Basis erforderlich.' }
+        $sourceExe = $EngineSource
+    } elseif ($EngineSource) { throw 'Eine separate Engine ist nur für die geprüfte Retail-Installation erlaubt.' }
     $selectedExe = Select-UnifiedBase $sourceExe $entries['lotrbfme.exe'] 'lotrbfme.exe'
+    if ($retail -and $selectedExe.source -ne 'c1a907c44b84df129c1f18dc7365ea25ba438f9b8f39a374b86ed852936ff0a9') {
+        throw 'Als separate Basis ist ausschließlich die Workshop-1.03-EXE zulässig.'
+    }
     if ($AptSource -and ![IO.File]::Exists($sourceApt)) { $sourceApt = $AptSource }
     $selectedApt = Select-UnifiedBase $sourceApt $entries['apt/options.big'] 'apt/options.big'
     if ($selectedExe.source -ne $entries['lotrbfme.exe'].source -and
@@ -558,6 +600,10 @@ function Install-ModernCopy([string]$Source, [string]$Root, [string]$Package, [s
         if (![IO.File]::Exists((Join-Path $stage 'apt/options.big'))) {
             New-Item -ItemType Directory -Path (Join-Path $stage 'apt') -Force | Out-Null
             Copy-Item -LiteralPath (Join-Path $basisStage 'apt/options.big') -Destination (Join-Path $stage 'apt/options.big')
+        }
+        if ($retail) {
+            if ((Get-OriginalPlusSource $stage) -ne 'Retail-DE') { throw 'Kopie der Retail-Daten verändert.' }
+            [IO.File]::Copy((Join-Path $basisStage 'lotrbfme.exe'), (Join-Path $stage 'lotrbfme.exe'), $true)
         }
         Assert-ModernPayload $stage $sourceHashes
         [IO.File]::WriteAllText((Join-Path $stage '.bfme-modern-managed'), $ModernManagedMarker)
@@ -583,7 +629,7 @@ function Assert-ManagedGame([string]$Game) {
     $marker = Join-Path $Game '.bfme-modern-managed'
     Assert-PlainPath $marker
     if (![IO.File]::Exists($marker) -or ([IO.File]::ReadAllText($marker) -cne $ModernManagedMarker)) {
-        throw 'Der Ordner wurde nicht von BFME Modern 0.31 eingerichtet.'
+        throw 'Der Ordner wurde nicht von Original Plus 1.0 eingerichtet.'
     }
 }
 
@@ -660,7 +706,7 @@ function Restore-ModernRollback([string]$Root) {
     }
 }
 
-function Update-ModernPayload([string]$Package, [string]$Root) {
+function Update-ModernPayload([string]$Package, [string]$Root, [switch]$Repair) {
     $entries = Get-UnifiedPayload $Package
     $hashes = @{}
     $game = Join-Path $Root 'Spiel'
@@ -669,7 +715,7 @@ function Update-ModernPayload([string]$Package, [string]$Root) {
     $metadata = Join-Path $Root 'Spielstand.json'
     Assert-ManagedGame $game
     $null = @(Get-PlainTree $game)
-    if (Test-Path -LiteralPath $metadata) { Assert-ModernPayload $game (Read-ModernHashes $Root) }
+    if (!$Repair -and (Test-Path -LiteralPath $metadata)) { Assert-ModernPayload $game (Read-ModernHashes $Root) }
     $staging = Join-Path $Root ('Patch-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path (Join-Path $staging 'apt') -Force | Out-Null
     try {
@@ -677,6 +723,34 @@ function Update-ModernPayload([string]$Package, [string]$Root) {
             $entry = Select-UnifiedBase (Join-Path $basis $file) $entries[$file] $file
             Expand-UnifiedPatch (Join-Path $basis $file) (Join-Path $Package $entry.patch) (Join-Path $staging $file) $entry
             $hashes[$file] = $entry.target
+        }
+        if ($Repair) {
+            # Never promote a damaged pair to a trusted rollback.
+            $snapshot = Join-Path $Root ('Reparatur-' + [Guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path (Join-Path $snapshot 'apt') -Force | Out-Null
+            $changed = @()
+            try {
+                foreach ($file in $ModernFiles) {
+                    $dest = Join-Path $game $file
+                    Assert-PlainPath $dest
+                    if ([IO.File]::Exists($dest)) { [IO.File]::Copy($dest,(Join-Path $snapshot $file)) }
+                    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
+                    $changed += $file
+                    [IO.File]::Copy((Join-Path $staging $file),$dest,$true)
+                }
+                Assert-ModernPayload $game $hashes
+                Write-ModernJson $metadata $hashes
+            } catch {
+                foreach ($file in $changed) {
+                    $old = Join-Path $snapshot $file
+                    $dest = Join-Path $game $file
+                    if ([IO.File]::Exists($old)) { [IO.File]::Copy($old,$dest,$true) }
+                    else { [IO.File]::Delete($dest) }
+                }
+                throw
+            }
+            Remove-ModernBackupDirectory $snapshot
+            return
         }
         Assert-ModernBackup $backup
         $pending = Join-Path $Root ('Update-Sicherung-' + [Guid]::NewGuid().ToString('N'))
@@ -770,4 +844,107 @@ function Find-ModernPython {
         } catch { continue }
     }
     throw 'Keine funktionsfähige Python-3-Installation gefunden.'
+}
+
+function Find-OriginalPlusGame {
+    foreach ($key in @('HKLM:\SOFTWARE\WOW6432Node\Electronic Arts\EA Games\The Battle for Middle-earth','HKLM:\SOFTWARE\Electronic Arts\EA Games\The Battle for Middle-earth')) {
+        $path = Get-ItemPropertyValue -LiteralPath $key -Name 'InstallPath' -ErrorAction SilentlyContinue
+        if ($path -and [IO.File]::Exists((Join-Path $path 'lotrbfme.exe'))) { return $path }
+    }
+    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if (!$base) { continue }
+        foreach ($leaf in @('Die Schlacht um Mittelerde(tm)','The Battle for Middle-earth (tm)')) {
+            $folder = Join-Path $base "EA GAMES\$leaf"
+            if ([IO.File]::Exists((Join-Path $folder 'lotrbfme.exe'))) { return $folder }
+        }
+    }
+    return ''
+}
+
+function Disable-OriginalPlus([string]$Root) {
+    $game = Join-Path $Root 'Spiel'
+    Assert-ManagedGame $game
+    $archive = Join-Path $Root ('Deinstalliert-' + [Guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($archive) | Out-Null
+    $moved = @()
+    try {
+        foreach ($leaf in @('Spiel','Basis','Rueckfall','Spielstand.json')) {
+            $path = Join-Path $Root $leaf
+            Assert-PlainPath $path
+            if (Test-Path -LiteralPath $path) {
+                Move-Item -LiteralPath $path -Destination (Join-Path $archive $leaf)
+                $moved += $leaf
+            }
+        }
+    } catch {
+        foreach ($leaf in $moved) { Move-Item -LiteralPath (Join-Path $archive $leaf) -Destination (Join-Path $Root $leaf) }
+        throw
+    }
+    return $archive
+}
+
+function Get-PlusInventory {
+    $parent = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern'
+    function Row($path,$version,$kind,$note,$hash='') {
+        $size = try {
+            if ([IO.Directory]::Exists($path)) { Get-ModernTreeSizeBytes $path }
+            else { (Get-Item -LiteralPath $path).Length }
+        } catch { -1 }
+        [pscustomobject]@{Version=$version; Kategorie=$kind; Bytes=$size; Pfad=$path; Empfehlung=$note; Hash=$hash}
+    }
+    foreach ($base in @($parent,$env:APPDATA,(Join-Path $env:USERPROFILE 'Downloads'))) {
+        if (![IO.Directory]::Exists($base)) { continue }
+        Assert-PlainPath $base
+        foreach ($item in Get-ChildItem -LiteralPath $base -Force) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            $v = $item.Name
+            if ($v -match 'Android|Original-Plus|BFME-Original-1') { continue }
+            if ($base -eq $parent -and $item.PSIsContainer -and $v -match '^(Launcher-|0\.[0-9]|BFME-Modern)') {
+                Row $item.FullName $v 'Spiel/Launcher' 'Behalten (Vergleich oder Delta-Basis)'
+                try { Assert-PlainPath $item.FullName } catch { continue }
+                foreach ($child in Get-ChildItem -LiteralPath $item.FullName -Directory) {
+                    if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                    if ($child.Name -match '^(Rueckfall|Basis|Patch-|Import-|Build-|Update-Sicherung-)') {
+                        Row $child.FullName $v 'Sicherung/Build' 'Behalten (Reparatur oder Rückfall)'
+                    }
+                    if ($child.Name -eq 'Diagnosen') {
+                        Row $child.FullName $v 'Diagnoseordner' 'Behalten (Rohdaten)'
+                        foreach ($file in Get-ModernReports $child.FullName) {
+                            if ($file.Name -notmatch '^Diagnose-' -or $file.Length -gt 4MB) { continue }
+                            try {
+                                $report = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+                                if ($null -eq $report.Exitcode -or !$report.Version -or !$report.DiagnoseEXE) { continue }
+                                Row $file.FullName $v 'Startbericht' 'Nach Sicherung entfernbar (keine Spielabhängigkeit)' (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+                            } catch { continue }
+                        }
+                    }
+                }
+            } elseif ($base -eq $env:APPDATA -and $v -match '^BFME-(Modern|Codex|Gemini)') {
+                Row $item.FullName $v 'Profil' 'Behalten (Spielstände und Optionen)'
+            } elseif (!$item.PSIsContainer -and $v -match '^bfme[-_].*\.zip$') {
+                Row $item.FullName $v 'Paket' 'Archivieren (Neuinstallation)'
+            }
+        }
+    }
+}
+
+function Backup-PlusReport($Row) {
+    $path = $Row.Pfad
+    $folder = Split-Path -Parent $path
+    $launcher = Split-Path -Parent $folder
+    $parent = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern'
+    if (!$Row.Hash -or (Split-Path -Parent $launcher) -ne $parent -or
+        (Split-Path -Leaf $launcher) -notmatch '^Launcher-(0\.[0-9]|Codex|Gemini)' -or
+        (Split-Path -Leaf $folder) -ne 'Diagnosen' -or
+        (Split-Path -Leaf $path) -notmatch '^Diagnose-[0-9a-f]{32}\.json$') { throw 'Geschützter Fund.' }
+    Assert-PlainPath $path
+    $dest = Join-Path $parent ('Bericht-Archiv-' + [Guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($dest) | Out-Null
+    $backup = Join-Path $dest (Split-Path -Leaf $path)
+    [IO.File]::Copy($path,$backup)
+    if ((Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash -ne $Row.Hash -or
+        (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $Row.Hash) { throw 'Bericht geändert. Bitte erneut scannen.' }
+    Assert-PlainPath $path
+    [IO.File]::Delete($path)
+    return $dest
 }

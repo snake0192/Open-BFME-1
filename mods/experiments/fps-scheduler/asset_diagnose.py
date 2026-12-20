@@ -243,6 +243,6 @@ def diagnose(root):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installation", type=Path, nargs="?",
-                        default=Path(os.environ.get("LOCALAPPDATA","."))/"Open-BFME-Modern"/"Launcher-0.31-Unified"/"Spiel")
+                        default=Path(os.environ.get("LOCALAPPDATA","."))/"Open-BFME-Modern"/"Launcher-Original-Plus-1.0"/"Spiel")
     args = parser.parse_args()
     print(json.dumps(diagnose(args.installation), indent=2))
