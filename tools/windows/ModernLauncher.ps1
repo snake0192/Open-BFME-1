@@ -409,10 +409,59 @@ try {
     function Refresh-Storage {
         $bytes = Get-ModernTreeSizeBytes $root
         $backupBytes = Get-ModernTreeSizeBytes (Join-Path $root 'Rueckfall')
-        $installedText = if (Test-Path -LiteralPath (Join-Path $root 'Spielstand.json')) { 'Installiert (Original-Plus-1.0)' } else { 'Noch nicht eingerichtet' }
+        $installedText = if ($dvdMode.Checked) { 'DVD-Profil' } elseif (Test-Path -LiteralPath (Join-Path $root 'Spielstand.json')) { 'Installiert (Original-Plus-1.0)' } else { 'Noch nicht eingerichtet' }
         $status.Text = "$installedText  |  Speicher: $(Format-SizeBytes $bytes)  |  Rückfall: $(Format-SizeBytes $backupBytes)"
     }
 
+    $dvdMode = Add-Check $form 'DVD-Profil (ohne EXE-Patches)' 420 10 350
+    $dvdMode.Checked = !(Test-Path -LiteralPath $game)
+    $originalHints = @($dispHint.Text,$gfxHint.Text,$camHint.Text,$profileInfo.Text)
+    function Show-DvdMode {
+        $dvd = $dvdMode.Checked
+        foreach ($control in @($displayBox,$vsyncBox,$skipIntroCheck,$bloomBox,$shadowBufCheck,$zoomBox,$clipBox,$scrollFineBox,$fovBox,$freecamCheck,$tabPerf,$repairBtn,$removeBtn)) {
+            $control.Enabled = !$dvd
+        }
+        if ($dvd) {
+            $dispHint.Text = 'DVD 1.03: Nur Auflösung, Grafik und Scroll-Profil. Der Originalstarter und sein Kopierschutz bleiben unverändert. Kein gesicherter DVD-Start unter Windows 11.'
+            $gfxHint.Text = 'DVD: Bei Custom wirkt anisotrope Filterung nur als Ein/Aus. Keine erzwungenen 4x/8x/16x.'
+            $camHint.Text = 'DVD: Nur Scroll-Profil. Kamera und Sichtfeld bleiben original.'
+            $profileInfo.Text = 'DVD: gemeinsames Originalprofil'
+        } else {
+            $dispHint.Text = $originalHints[0]
+            $gfxHint.Text = $originalHints[1]
+            $camHint.Text = $originalHints[2]
+            $profileInfo.Text = $originalHints[3]
+        }
+    }
+    $dvdMode.Add_CheckedChanged({ Show-DvdMode })
+
+    function Invoke-DvdSetup($current,[switch]$Play) {
+        $start = Get-DvdLaunch $current.Source
+        $profile = Get-DvdProfile
+        $file = Join-Path $profile 'Options.ini'
+        Assert-PlainPath $file
+        $old = if ([IO.File]::Exists($file)) { [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($file)) } else { '' }
+        if ($old -cne (Format-ModernOptionsIni $old $current)) {
+            $question = "Grafik, Auflösung und Scrollen im gemeinsamen DVD-Profil einstellen? Die ursprüngliche Options.ini wird gesichert. Spielstände bleiben erhalten. Keine EXE-Patches.`r`n$file"
+            if ([Windows.Forms.MessageBox]::Show($question,'DVD 1.03','YesNo') -ne 'Yes') { return }
+            Set-DvdOptions $root $profile $current
+        }
+        $status.Text = 'DVD-Profil eingerichtet. Originalstarter erforderlich.'
+        if ($Play) {
+            $process = Start-Process @start
+            if ($process.WaitForExit(1500) -and $process.ExitCode) {
+                throw "DVD-Starter beendet (Code $($process.ExitCode)). Originalstart und DVD-Kompatibilität prüfen."
+            }
+            $status.Text = 'DVD-Starter aufgerufen. Falls kein Menü erscheint, Originalstart separat prüfen.'
+        }
+    }
+    $null = Add-Button $tabDisplay 'DVD-Optionen wiederherstellen' 20 285 290 {
+        Assert-GameStopped
+        if ([Windows.Forms.MessageBox]::Show('Erste DVD-Einstellungen wiederherstellen und aktuelle Options.ini als BAK behalten?', 'DVD', 'YesNo') -eq 'Yes') {
+            Restore-DvdOptions $root (Get-DvdProfile)
+            $status.Text = 'DVD-Optionen wiederhergestellt.'
+        }
+    }
     function Initialize-Plus($current) {
         if (!(Test-Path -LiteralPath $game)) {
             if (!$current.Source) { throw 'Bitte zuerst einen vollständigen Spielordner auswählen.' }
@@ -449,28 +498,31 @@ try {
     }
     $null = Add-Button $service 'Installieren' 14 12 158 {
         Assert-GameStopped
-        Initialize-Plus (Save-Settings)
+        $current = Save-Settings
+        if ($dvdMode.Checked) { Invoke-DvdSetup $current; return }
+        Initialize-Plus $current
         Assert-ModernPayload $game (Get-ModernPayload $PSScriptRoot)
         Refresh-Storage
     }
-    $null = Add-Button $service 'EXE + APT reparieren' 182 12 172 {
+    $repairBtn = Add-Button $service 'EXE + APT reparieren' 182 12 172 {
         Assert-GameStopped
         Update-ModernPayload $PSScriptRoot $root -Repair
         $status.Text = 'EXE und Optionsarchiv aus der lokalen Basis wiederhergestellt.'
     }
-    $null = Add-Button $service 'Profil exportieren' 364 12 166 {
+    $exportBtn = Add-Button $service 'Profil exportieren' 364 12 166 {
         Assert-GameStopped
         $dialog = New-Object Windows.Forms.FolderBrowserDialog
         try {
             if ($dialog.ShowDialog($form) -ne 'OK') { return }
-            if (![IO.Directory]::Exists($profileDir)) { throw 'Profil fehlt.' }
+            $exportProfile = if ($dvdMode.Checked) { Get-DvdProfile } else { $profileDir }
+            if (![IO.Directory]::Exists($exportProfile)) { throw 'Profil fehlt.' }
             $dest = Join-Path $dialog.SelectedPath ('Original-Plus-' + [Guid]::NewGuid().ToString('N'))
-            if ($dest.StartsWith($profileDir + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Ziel außerhalb des Profils wählen.' }
-            $result = Import-ModernProfile $profileDir $dest
+            if ($dest.StartsWith($exportProfile + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Ziel außerhalb des Profils wählen.' }
+            $result = Import-ModernProfile $exportProfile $dest
             $status.Text = "Exportiert: $($result.CopiedSaves) Spielstände und vorhandene Options.ini."
         } finally { $dialog.Dispose() }
     }
-    $null = Add-Button $service 'Deinstallieren' 540 12 185 {
+    $removeBtn = Add-Button $service 'Deinstallieren' 540 12 185 {
         Assert-GameStopped
         if ([Windows.Forms.MessageBox]::Show('Zur Originalinstallation zurückkehren? Spielkopie und Basis werden lokal archiviert. Profil und Einstellungen bleiben erhalten.', 'Original Plus', 'YesNo') -eq 'Yes') {
             $archive = Disable-OriginalPlus $root
@@ -514,6 +566,7 @@ try {
     $playBtn = Add-Button $form 'Spielen (Original Plus 1.0)' 16 530 240 {
         Assert-GameStopped
         $current = Save-Settings
+        if ($dvdMode.Checked) { Invoke-DvdSetup $current -Play; return }
         Initialize-Plus $current
         Assert-ManagedGame $game
         Assert-ModernPayload $game (Read-ModernHashes $root)
@@ -592,9 +645,14 @@ try {
     $null = Add-Button $form 'Beenden' 654 530 130 { $form.Close() } 36
 
     Apply-SettingsToUI $settings
+    Show-DvdMode
     Refresh-Storage
     if ($SelfTest) {
         try {
+            $dvdMode.Checked = $true
+            if ($zoomBox.Enabled -or $vsyncBox.Enabled -or !$resolutionBox.Enabled) { throw 'DVD mode control mismatch' }
+            $dvdMode.Checked = $false
+            if (!$zoomBox.Enabled) { throw 'Native controls remained disabled' }
             foreach ($presetName in @('Original (Klassisch)', 'Modern Ausgewogen', 'Modern Hoch', 'Modern Ultra', 'Große Schlachten')) {
                 $profileBox.SelectedItem = $presetName
                 & $applyProfileBtn.Tag

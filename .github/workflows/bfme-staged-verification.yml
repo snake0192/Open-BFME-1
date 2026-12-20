@@ -545,4 +545,4 @@ jobs:
           fi
           gh release create original-plus-v1.0 "$name.zip" --draft --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
             --title 'BFME Modern – Original Plus 1.0' \
-            --notes "Unveröffentlicht. Neuinstallation und Freigabe durch Alex ausstehend. Deutsche DVD mit EA 1.03 und separate eigene Workshop-1.03-EXE oder vollständige Workshop-1.03-Installation erforderlich. Anleitung im ZIP. $digest"
+            --notes "Unveröffentlicht. Neuinstallation und Freigabe durch Alex ausstehend. Deutsche DVD 1.03 im Optionsmodus. Unveränderter Originalstart erforderlich. Keine nativen EXE-Erweiterungen im DVD-Modus. Anleitung im ZIP. $digest"

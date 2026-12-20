@@ -303,6 +303,25 @@ try {
         [IO.File]::WriteAllBytes((Join-Path $retailLayout '_patch103.big'),[byte[]]::new(112))
         [IO.File]::WriteAllBytes((Join-Path $retailLayout '_germanpatch103.big'),[byte[]]::new(113))
         if ((Get-OriginalPlusSource $retailLayout) -ne 'Retail-DE') { throw 'Patched German layout missed' }
+        $start = Get-DvdLaunch $retailLayout
+        if ($start.FilePath -ne (Join-Path $retailLayout 'lotrbfme.exe') -or $start.WorkingDirectory -ne $retailLayout) { throw 'Wrong retail startup' }
+        $dvdRoot = Join-Path $root 'dvd-launcher'
+        $dvdProfile = Join-Path $root 'dvd-profile'
+        $dvdFile = Join-Path $dvdProfile 'Options.ini'
+        $dvdSettings = Get-ModernDefaultSettings
+        Set-DvdOptions $dvdRoot $dvdProfile $dvdSettings
+        if ((Get-Content -LiteralPath $dvdFile -Raw) -notmatch 'Resolution = 1920 1080') { throw 'No DVD resolution' }
+        Restore-DvdOptions $dvdRoot $dvdProfile
+        if (Test-Path -LiteralPath $dvdFile) { throw 'First run rollback failed' }
+        [IO.File]::WriteAllText($dvdFile,'AudioVolume = 42')
+        Set-DvdOptions $dvdRoot $dvdProfile $dvdSettings
+        $dvdSettings.ScrollFactor = 75
+        Set-DvdOptions $dvdRoot $dvdProfile $dvdSettings
+        $ini = Get-Content -LiteralPath $dvdFile -Raw
+        if ($ini -notmatch 'ScrollFactor = 75' -or $ini -notmatch 'AudioVolume = 42') { throw 'DVD preferences lost' }
+        Restore-DvdOptions $dvdRoot $dvdProfile
+        if ([IO.File]::ReadAllText($dvdFile) -cne 'AudioVolume = 42') { throw 'Original DVD options lost' }
+        if (Test-Path -LiteralPath (Join-Path $dvdRoot 'Spiel')) { throw 'Unexpected game copy' }
         $failed = $false
         try { Install-ModernCopy $retailLayout $fresh $Package '' (Join-Path $retailLayout 'lotrbfme.exe') }
         catch { $failed = $true }

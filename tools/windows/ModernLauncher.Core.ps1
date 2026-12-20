@@ -957,3 +957,82 @@ function Backup-PlusReport($Row) {
     [IO.File]::Delete($path)
     return $dest
 }
+
+# Retail uses the registered AppData leaf, never the native profile hook.
+function Get-DvdProfile {
+    $key = 'HKLM:\SOFTWARE\WOW6432Node\Electronic Arts\EA Games\The Battle for Middle-earth'
+    if (![Environment]::Is64BitProcess) { $key = $key.Replace('WOW6432Node\','') }
+    $leaf = $null
+    if (Test-Path -LiteralPath $key) { $leaf = Get-ItemProperty -LiteralPath $key | Select-Object -ExpandProperty UserDataLeafName -ErrorAction SilentlyContinue }
+    if (!$leaf) { $leaf = 'Meine Die Schlacht um Mittelerde-Dateien' }
+    if ($leaf -notin @('Meine Die Schlacht um Mittelerde-Dateien','My Battle for Middle-earth Files')) {
+        throw 'Unbekannter DVD-Profilname. Keine Einstellungen geändert.'
+    }
+    $folder = Join-Path $env:APPDATA $leaf
+    Assert-PlainPath $folder
+    return $folder
+}
+
+function Get-DvdLaunch([string]$Source) {
+    $folder = (Resolve-Path -LiteralPath $Source).ProviderPath
+    if ((Get-OriginalPlusSource $folder) -ne 'Retail-DE') { throw 'Deutsche DVD 1.03 erforderlich.' }
+    return @{ FilePath=(Join-Path $folder 'lotrbfme.exe'); WorkingDirectory=$folder; PassThru=$true }
+}
+
+function Set-DvdOptions([string]$Root,[string]$Profile,$Settings) {
+    $file = Join-Path $Profile 'Options.ini'
+    $backup = Join-Path $Root 'DVD-Original'
+    Assert-PlainPath $file
+    Assert-PlainPath $backup
+    $existed = [IO.File]::Exists($file)
+    if ($existed) {
+        $raw = [IO.File]::ReadAllBytes($file)
+        if ($raw -contains 0 -or ($raw.Length -ge 3 -and $raw[0] -eq 239 -and $raw[1] -eq 187 -and $raw[2] -eq 191)) {
+            throw 'Unbekanntes Options.ini-Format. Datei bleibt unverändert.'
+        }
+    }
+    if (![IO.Directory]::Exists($backup)) {
+        $stage = Join-Path $Root ('DVD-' + [Guid]::NewGuid().ToString('N'))
+        [IO.Directory]::CreateDirectory($stage) | Out-Null
+        $hash = 'missing'
+        if ($existed) {
+            $copy = Join-Path $stage 'Options.ini'
+            [IO.File]::Copy($file,$copy)
+            $hash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+        }
+        Write-ModernJson (Join-Path $stage 'Original.json') @{Profile=$Profile; Hash=$hash}
+        [IO.Directory]::Move($stage,$backup)
+    }
+    $null = Get-DvdBackup $Root $Profile
+    [IO.Directory]::CreateDirectory($Profile) | Out-Null
+    Set-ModernOptionsFile $file $Settings
+}
+
+function Get-DvdBackup([string]$Root,[string]$Profile) {
+    $backup = Join-Path $Root 'DVD-Original'
+    $state = Join-Path $backup 'Original.json'
+    Assert-PlainPath $state
+    $info = Get-Content -LiteralPath $state -Raw | ConvertFrom-Json
+    if ($info.Profile -ne $Profile) { throw 'Die Sicherung gehört zu einem anderen Profil.' }
+    if ($info.Hash -ne 'missing') {
+        $copy = Join-Path $backup 'Options.ini'
+        Assert-PlainPath $copy
+        if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $info.Hash) { throw 'DVD-Sicherung beschädigt.' }
+        return $copy
+    }
+}
+
+function Restore-DvdOptions([string]$Root,[string]$Profile) {
+    $copy = Get-DvdBackup $Root $Profile
+    $file = Join-Path $Profile 'Options.ini'
+    Assert-PlainPath $file
+    $suffix = [Guid]::NewGuid().ToString('N')
+    $previous = "$file.$suffix.bak"
+    if ($copy) {
+        $temp = "$file.$suffix.tmp"
+        [IO.File]::Copy($copy,$temp)
+        if ([IO.File]::Exists($file)) { [IO.File]::Replace($temp,$file,$previous) }
+        else { [IO.File]::Move($temp,$file) }
+    } elseif ([IO.File]::Exists($file)) { [IO.File]::Move($file,$previous) }
+    [IO.Directory]::Move((Join-Path $Root 'DVD-Original'),(Join-Path $Root "DVD-Archiv-$suffix"))
+}
