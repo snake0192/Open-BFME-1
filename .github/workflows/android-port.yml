@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: android
       - name: Configure and build native C++ core tests
         run: |
           cmake -S android/native_tests -B build/android_native_tests
@@ -24,6 +26,8 @@ jobs:
     needs: native-core-tests
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: android
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -64,6 +68,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: android
       - run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
@@ -78,5 +84,6 @@ jobs:
           name: wine32-host
           path: |
             probe.log
+            monitor.raw
             blue.png
             green.png

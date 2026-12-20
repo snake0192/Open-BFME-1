@@ -8,7 +8,7 @@ pactl set-default-sink bfmetest
 export PULSE_SINK=bfmetest
 wineboot -i
 wine cmd /c ver
-parec --device=bfmetest.monitor --raw --format=s16le --channels=1 --rate=8000 > monitor.raw &
+parec --latency-msec=10 --device=bfmetest.monitor --raw --format=s16le --channels=1 --rate=8000 > monitor.raw &
 recorder=$!
 sleep 3
 wine android/app/src/main/assets/smoke.exe >probe.log &
