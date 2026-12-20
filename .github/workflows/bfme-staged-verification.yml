@@ -516,3 +516,33 @@ jobs:
             g++ -O1 -g -std=c++03 -fsanitize=address,undefined -fno-sanitize-recover=all "test_${test}.cpp" -o "/tmp/bfme-san-$test"
             "/tmp/bfme-san-$test"
           done
+
+  prepare-original-plus-draft:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/alex/original-plus' && contains(github.event.head_commit.message, '[prepare-original-plus-draft]')
+    needs: [windows-launcher, snapshot-native-checks]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Save verified ZIP as an unpublished draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name=BFME-Modern-Original-Plus-1.0
+          repo="repos/$GITHUB_REPOSITORY"
+          artifact=$(gh api "$repo/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="BFME-Modern-Original-Plus-1.0") | [.id,.digest] | @tsv')
+          read -r id digest <<< "$artifact"
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          gh api "$repo/actions/artifacts/$id/zip" > "$name.zip"
+          echo "${digest#sha256:}  $name.zip" | sha256sum -c
+          unzip -tq "$name.zip"
+          echo "$name.zip $digest" >> "$GITHUB_STEP_SUMMARY"
+          if gh release view original-plus-v1.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing release or draft retained."
+            exit 0
+          fi
+          gh release create original-plus-v1.0 "$name.zip" --draft --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
+            --title 'BFME Modern – Original Plus 1.0' \
+            --notes "Unveröffentlicht. Neuinstallation und Freigabe durch Alex ausstehend. Deutsche DVD mit EA 1.03 und separate eigene Workshop-1.03-EXE oder vollständige Workshop-1.03-Installation erforderlich. Anleitung im ZIP. $digest"

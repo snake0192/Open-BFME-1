@@ -5,18 +5,14 @@ $ErrorActionPreference = 'Stop'
 if (!$Installation) {
     $oldRoot = Join-Path $env:LOCALAPPDATA 'Open-BFME-Modern'
     $Installation = @(
-        (Join-Path ${env:ProgramFiles(x86)} 'EA GAMES\Die Schlacht um Mittelerde(tm)')
-        (Join-Path $oldRoot '0.1-dev-Test')
-        (Join-Path $oldRoot '0.9-dev-Test')
-        (Join-Path $oldRoot '0.9-Graphics-A')
-        (Join-Path $oldRoot '0.9-Graphics-C-ecd49029')
-        (Join-Path $oldRoot 'Launcher-0.10\Spiel')
-        (Join-Path $oldRoot 'Launcher-0.10\Rueckfall')
-    )
+        Find-OriginalPlusGame
+        (Join-Path $oldRoot 'Launcher-Original-Plus-1.0\Spiel')
+        (Join-Path $oldRoot 'Launcher-Original-Plus-1.0\Basis')
+    ) | Where-Object { $_ -and [IO.Directory]::Exists($_) }
 }
 $entries = Get-UnifiedPayload $PSScriptRoot
 $report = foreach ($folder in $Installation) {
-    $files = foreach ($name in @('lotrbfme.exe', 'game.dat', 'apt/options.big', 'apt-options.big')) {
+    $files = foreach ($name in @('lotrbfme.exe', 'game.dat', 'apt/options.big', 'ini.big', '_patch103.big', '_germanpatch103.big')) {
         $path = Join-Path $folder $name
         try {
             Assert-PlainPath $path
@@ -35,6 +31,6 @@ $report = foreach ($folder in $Installation) {
     }
     [ordered]@{ Ordner=$folder; Dateien=@($files) }
 }
-$output = Join-Path $env:TEMP ('BFME-031-Installationsdiagnose-' + [Guid]::NewGuid().ToString('N') + '.json')
+$output = Join-Path $env:TEMP ('BFME-Original-Plus-Installationsdiagnose-' + [Guid]::NewGuid().ToString('N') + '.json')
 Write-ModernJson $output @($report)
 Write-Output "Bericht mit Dateinamen, Groessen und SHA256 gespeichert: $output"

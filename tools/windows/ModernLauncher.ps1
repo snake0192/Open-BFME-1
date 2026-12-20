@@ -416,6 +416,9 @@ try {
     function Initialize-Plus($current) {
         if (!(Test-Path -LiteralPath $game)) {
             if (!$current.Source) { throw 'Bitte zuerst einen vollständigen Spielordner auswählen.' }
+            if (![IO.File]::Exists((Join-Path $current.Source 'ini.big'))) {
+                throw 'ini.big fehlt. Bitte vollständigen installierten Spielordner wählen, keinen Ordner mit Einzeldateien.'
+            }
             $engineSource = ''
             if ((Get-OriginalPlusSource $current.Source) -eq 'Retail-DE') {
                 $dialog = New-Object Windows.Forms.OpenFileDialog

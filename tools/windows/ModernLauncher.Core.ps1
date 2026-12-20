@@ -104,7 +104,7 @@ function Select-UnifiedBase([string]$Path, $Entry, [string]$Label) {
     $expected = ($candidates | ForEach-Object { $_.source }) -join "`r`n"
     throw ("Inkompatible Basis für $Label. $detected`r`nPfad: $Path`r`n" +
            "Erwartet: Workshop-1.03 oder eine unterstützte Modern-Datei. SHA256:`r`n$expected`r`n" +
-           'Bitte den vollständigen alten Modern-Spielordner wählen, z. B. 0.9-Graphics-C-ecd49029. ' +
+           'Bitte die deutsche DVD mit EA 1.03 und eigener Workshop-EXE oder die vollständige Workshop-Installation wählen. ' +
            'Das Archiv liegt unter apt\options.big. Falls die Prüfung weiterhin fehlschlägt, Installationsdiagnose.ps1 starten.')
 }
 
@@ -526,6 +526,15 @@ function Get-OriginalPlusSource([string]$Source) {
     Assert-PlainPath $exe
     if (![IO.File]::Exists($exe)) { throw 'lotrbfme.exe fehlt. Bitte den vollständigen Spielordner auswählen.' }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+    if ([IO.File]::Exists((Join-Path $Source 'game.dat')) -and
+        ![IO.File]::Exists((Join-Path $Source '_patch103.big')) -and
+        [IO.File]::Exists((Join-Path $Source 'ini.big'))) {
+        $level = '1.00 oder unbekannt'
+        foreach ($v in @('101','102')) {
+            if ([IO.File]::Exists((Join-Path $Source "_patch$v.big"))) { $level = "Hinweis auf 1.0$($v.Substring(2))" }
+        }
+        throw "Patch 1.03 fehlt ($level). Bei deutscher Anthologie offiziellen deutschen EA-Patch 1.03 installieren, dann erneut auswählen."
+    }
     if ($hash -eq 'AE1BDD0EA74255C05F42402D2C9A415B65831CAB9BFBC2277A28A77BC0088AB5') {
         $dat = Join-Path $Source 'game.dat'
         Assert-PlainPath $dat

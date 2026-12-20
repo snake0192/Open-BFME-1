@@ -74,7 +74,7 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $retailLayout 'game.dat'), [byte[]]::new(17945597))
     $retailRejected = $false
     try { Install-ModernCopy $retailLayout (Join-Path $root 'retail-target') $Package }
-    catch { $retailRejected = $_.Exception.Message -like '*204800 Bytes*SHA256*0.9-Graphics-C*' }
+    catch { $retailRejected = $_.Exception.Message -like '*204800 Bytes*SHA256*Workshop*' }
     if (!$retailRejected -or (Test-Path -LiteralPath (Join-Path $root 'retail-target'))) {
         throw 'Unknown retail bootstrap must be rejected before copying'
     }
@@ -276,18 +276,39 @@ try {
 
     # Offline recovery without any Modern installation. Exercise the split
     # source with a simulated retail identification, never a fake production hash.
-    $detect = ${function:Get-OriginalPlusSource}
     if ((Get-OriginalPlusSource $source) -ne 'Workshop 1.03') { throw 'Workshop recognition failed' }
     Copy-Item -LiteralPath (Join-Path $source 'apt') -Destination (Join-Path $retailLayout 'apt') -Recurse
     $fresh = Join-Path $root 'fresh-plus'
     try {
-        function Get-OriginalPlusSource([string]$Source) { 'Retail-DE' }
+        # Only simulate absent DVD files. APT, Workshop, deltas and their
+        # verification still use the real Get-FileHash implementation.
+        $dvd = @{
+            204800 = 'AE1BDD0EA74255C05F42402D2C9A415B65831CAB9BFBC2277A28A77BC0088AB5'
+            17945597 = '8BBE244A0026BFD177113E0A55EC9A8D0B5FA80FF2473BF50ECF0052442D262E'
+            111 = 'f5220a9357c467d5ed8499dc9140d2d995e487abd8ba08216dba7496782e8156'
+            112 = 'd106176a3dc369328a7e2fb93d5efab288878292567a38e3c6cc73e7e7618863'
+            113 = 'ebcefc8d04610798a8dbf7d8fbfea48327388b75d3deecdeeee04d728127c229'
+        }
+        function Get-FileHash([string]$LiteralPath,[string]$Algorithm) {
+            $length = [int](Get-Item -LiteralPath $LiteralPath).Length
+            if ($dvd.ContainsKey($length) -and (Split-Path -Leaf $LiteralPath) -in @('lotrbfme.exe','game.dat','ini.big','_patch103.big','_germanpatch103.big')) {
+                return @{ Hash=$dvd[$length] }
+            }
+            Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm $Algorithm
+        }
+        [IO.File]::WriteAllBytes((Join-Path $retailLayout 'ini.big'),[byte[]]::new(111))
+        $failed = $false
+        try { Get-OriginalPlusSource $retailLayout } catch { $failed = $_.Exception.Message -like '*Patch 1.03 fehlt*' }
+        if (!$failed) { throw 'Unpatched DVD accepted' }
+        [IO.File]::WriteAllBytes((Join-Path $retailLayout '_patch103.big'),[byte[]]::new(112))
+        [IO.File]::WriteAllBytes((Join-Path $retailLayout '_germanpatch103.big'),[byte[]]::new(113))
+        if ((Get-OriginalPlusSource $retailLayout) -ne 'Retail-DE') { throw 'Patched German layout missed' }
         $failed = $false
         try { Install-ModernCopy $retailLayout $fresh $Package '' (Join-Path $retailLayout 'lotrbfme.exe') }
         catch { $failed = $true }
         if (!$failed -or (Test-Path -LiteralPath $fresh)) { throw 'Invalid donor accepted' }
         Install-ModernCopy $retailLayout $fresh $Package '' (Join-Path $source 'lotrbfme.exe')
-    } finally { ${function:Get-OriginalPlusSource} = $detect }
+    } finally { Remove-Item Function:Get-FileHash }
     if ((Get-Item -LiteralPath (Join-Path $retailLayout 'lotrbfme.exe')).Length -ne 204800) { throw 'Source overwritten' }
     Update-ModernPayload $Package $fresh
     $originalBackup = (Get-FileHash -LiteralPath (Join-Path $fresh 'Rueckfall/lotrbfme.exe')).Hash
