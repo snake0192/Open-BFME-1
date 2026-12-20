@@ -1,0 +1,14 @@
+{
+  "product": "BFME Modern Android 1.0 (Hybrid Development Release)",
+  "branch": "alex/android-port",
+  "reference_commit": "b762573ac0723bf85460d847428559543e951391",
+  "artifact": "BFME-Modern-Android-1.0-arm64.apk",
+  "abi": "arm64-v8a",
+  "min_sdk": 26,
+  "target_sdk": 35,
+  "ndk_version": "27.2.12479018",
+  "native_library": "lib/arm64-v8a/libbfme_android.so",
+  "sha256": "fa04cf4b231729e10578e028b6c91bbe4874f1b1cf770bfd389191b60009a2f7",
+  "license": "GPL-3.0 (Open-BFME-1) / Apache-2.0 (AndroidX & Material Components)",
+  "contains_copyrighted_game_data": false
+}

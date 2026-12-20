@@ -1,0 +1,49 @@
+name: BFME Modern Android (ARM64)
+
+on:
+  push:
+    branches: [ "alex/android-port" ]
+  pull_request:
+    branches: [ "alex/android-port" ]
+  workflow_dispatch:
+
+jobs:
+  native-core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build native C++ core tests
+        run: |
+          cmake -S android/native_tests -B build/android_native_tests
+          cmake --build build/android_native_tests --parallel
+      - name: Run native C++ unit tests
+        run: ctest --test-dir build/android_native_tests --output-on-failure
+
+  android-arm64-apk:
+    runs-on: ubuntu-latest
+    needs: native-core-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android NDK 27 and CMake 3.22.1
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Run JVM unit tests and build ARM64 APK
+        working-directory: android
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+      - name: Package APK, verify arm64-v8a & generate SHA-256
+        run: |
+          mkdir -p dist/android
+          cp android/app/build/outputs/apk/release/app-release.apk dist/android/BFME-Modern-Android-1.0-arm64.apk
+          unzip -l dist/android/BFME-Modern-Android-1.0-arm64.apk | grep "lib/arm64-v8a/libbfme_android.so"
+          sha256sum dist/android/BFME-Modern-Android-1.0-arm64.apk > dist/android/BFME-Modern-Android-1.0-arm64.apk.sha256
+          cat dist/android/BFME-Modern-Android-1.0-arm64.apk.sha256
+      - name: Upload ARM64 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BFME-Modern-Android-1.0-arm64
+          path: dist/android/
